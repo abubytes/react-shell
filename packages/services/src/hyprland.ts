@@ -446,10 +446,26 @@ export function createHyprlandService(options: HyprlandServiceOptions = {}): Hyp
     if (reply !== 'ok') throw new Error(`Hyprland rejected "dispatch ${command}": ${reply}`);
   }
 
+  // Hyprland >= 0.56 with a Lua config only accepts `hl.dsp.*` dispatchers;
+  // older versions only accept the legacy text form. Try one, remember which works.
+  let luaDispatch: boolean | undefined;
+  async function dispatchCompat(legacy: string, lua: string): Promise<void> {
+    if (luaDispatch === true) return dispatch(lua);
+    try {
+      await dispatch(legacy);
+      luaDispatch = false;
+    } catch (error) {
+      if (luaDispatch === false || !String(error).includes('hl.dispatch')) throw error;
+      await dispatch(lua);
+      luaDispatch = true;
+    }
+  }
+
   return {
     store,
     dispatch,
-    exec: (command) => dispatch(`exec ${command}`),
+    exec: (command) =>
+      dispatchCompat(`exec ${command}`, `hl.dsp.exec_cmd(${JSON.stringify(command)})`),
     async switchWorkspace(target) {
       let selector = String(target);
       if (typeof target === 'number') {
@@ -462,7 +478,8 @@ export function createHyprlandService(options: HyprlandServiceOptions = {}): Hyp
         setActive(target);
       }
       try {
-        await dispatch(`workspace ${selector}`);
+        const luaTarget = /^-?\d+$/.test(selector) ? selector : JSON.stringify(selector);
+        await dispatchCompat(`workspace ${selector}`, `hl.dsp.focus({ workspace = ${luaTarget} })`);
       } catch (error) {
         console.error('[services]', error);
       }
