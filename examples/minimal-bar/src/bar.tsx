@@ -1,64 +1,62 @@
 import { Icon, Pressable, renderShell, Shell, Surface, Text, View } from '@react-shell/core';
 import { useAnimatedStyle, useSpringValue } from '@react-shell/animation';
-import { useAudio, useClock, useHyprlandWorkspaces, useMpris } from '@react-shell/services';
+import { useAudio, useClock, useHyprlandWorkspaces } from '@react-shell/services';
+import { tw } from '@react-shell/style';
 
-function Workspace({ name, active, onPress }: { name: string; active: boolean; onPress: () => void }) {
-  const width = useSpringValue(active ? 40 : 24, { stiffness: 420, damping: 28 });
-  const pill = useAnimatedStyle(() => ({ width: width.value }), [width]);
-  return (
-    <Pressable onPress={onPress}>
-      <View
-        className={`h-6 items-center justify-center rounded-full ${active ? 'bg-indigo-500' : 'bg-white/10'}`}
-        animatedStyle={pill}
-      >
-        <Text className="text-xs font-semibold">{name}</Text>
-      </View>
-    </Pressable>
-  );
-}
+const BAR_HEIGHT = 40;
+const SLOT = 32;
+const label = tw('text-xs font-semibold text-slate-200');
 
+/** One pill slides between fixed slots, so a switch animates without re-rendering or relayout. */
 function Workspaces() {
-  const { workspaces, switchWorkspace } = useHyprlandWorkspaces();
-  return workspaces.map(({ id, name, isActive }) => (
-    <Workspace key={id} name={name} active={isActive} onPress={() => switchWorkspace(id)} />
-  ));
-}
-
-function Media() {
-  const { title, artist, status, playPause } = useMpris();
+  const { workspaces, activeId, switchWorkspace } = useHyprlandWorkspaces();
+  const index = Math.max(0, workspaces.findIndex(({ id }) => id === activeId));
+  const x = useSpringValue(index * SLOT, { stiffness: 420, damping: 32 });
+  const slide = useAnimatedStyle(() => ({ transform: { translateX: x.value } }), [x]);
   return (
-    <Pressable onPress={playPause}>
-      <View className="flex-row items-center gap-2">
-        <Icon name={status === 'Playing' ? 'pause' : 'play'} size={14} />
-        <Text className="max-w-[240px] text-xs truncate">{title ? `${title} · ${artist}` : 'Nothing playing'}</Text>
+    <View className="flex-row items-center">
+      <View className="absolute left-0 top-0">
+        <View className="w-8 h-6 rounded-full bg-indigo-500" animatedStyle={slide} />
       </View>
-    </Pressable>
+      {workspaces.map(({ id, name, isOccupied }) => (
+        <Pressable key={id} onPress={() => void switchWorkspace(id)}>
+          <View className="w-8 h-6 items-center justify-center">
+            <Text style={[label, !isOccupied && id !== activeId && { opacity: 0.45 }]}>{name}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
+/** Click to mute, scroll to change. */
 function Volume() {
   const { volume, muted, toggleMute, stepVolume } = useAudio();
   return (
     <View onScroll={({ deltaY }) => deltaY && stepVolume(deltaY < 0 ? 5 : -5)}>
       <Pressable onPress={toggleMute}>
-        <View className="flex-row items-center gap-1">
-          <Icon name={muted ? 'volume-mute' : 'volume'} size={16} />
-          <Text className="text-xs">{`${volume}%`}</Text>
+        <View className="flex-row items-center gap-1.5">
+          <Icon name={muted ? 'volume-mute' : 'volume'} size={16} color="#e2e8f0" />
+          <Text style={label}>{muted ? 'Muted' : `${volume}%`}</Text>
         </View>
       </Pressable>
     </View>
   );
 }
 
+function Clock() {
+  const { timeShort } = useClock(60_000);
+  return <Text className="text-sm font-bold text-white">{timeShort}</Text>;
+}
+
 export function MinimalBar() {
-  const { timeShort } = useClock();
   return (
     <Shell>
-      <Surface id="minimal-bar" anchor={['top', 'left', 'right']} height={40} exclusiveZone={40}>
-        <View className="flex-row items-center w-full h-full px-3 bg-zinc-950 text-slate-200">
-          <View className="flex-1 flex-row items-center gap-1"><Workspaces /></View>
-          <Text className="text-sm font-bold">{timeShort}</Text>
-          <View className="flex-1 flex-row items-center justify-end gap-4"><Media /><Volume /></View>
+      <Surface namespace="minimal-bar" anchor={['top', 'left', 'right']} height={BAR_HEIGHT} exclusiveZone={BAR_HEIGHT} keyboardInteractivity="none">
+        <View className="flex-row items-center w-full h-full px-3 bg-zinc-950/90">
+          <View className="flex-1 items-start"><Workspaces /></View>
+          <Clock />
+          <View className="flex-1 items-end"><Volume /></View>
         </View>
       </Surface>
     </Shell>
