@@ -1,0 +1,30 @@
+{
+  "name": "react-shell-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build:native": "bun run --cwd packages/native build",
+    "demo": "bun run apps/demo-shell/src/entry.wayland.tsx",
+    "demo:web": "bun run apps/demo-shell/src/server.web.ts",
+    "perf": "bun run packages/perf/src/bench.ts"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-reconciler": "0.34.0",
+    "yoga-layout": "3.2.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "bun-types": "latest",
+    "typescript": "^5.8.0"
+  }
+}
