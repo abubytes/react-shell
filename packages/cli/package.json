@@ -1,0 +1,12 @@
+{
+  "name": "@react-shell/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "react-shell": "./src/main.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}
