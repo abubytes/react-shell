@@ -248,9 +248,15 @@ function applyAnimatedStyle(
     return () => {};
   }
 
+  // styleToCss emits Yoga defaults for every call; an animation tick must only
+  // write the properties it actually drives, or it clobbers the static style.
+  const defaults = styleToCss({} as ShellStyle) as Record<string, unknown>;
+  const driven = new Set<string>();
   const apply = (partial: Record<string, unknown>) => {
     const css = styleToCss(partial as ShellStyle);
     for (const [key, value] of Object.entries(css)) {
+      if (defaults[key] === value && !driven.has(key)) continue;
+      driven.add(key);
       const cssKey = key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
       el.style.setProperty(cssKey, String(value));
     }

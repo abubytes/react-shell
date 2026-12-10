@@ -10,7 +10,9 @@ function cssColor(value: ColorValue): string {
   return parsed ? rgbaToCss(parsed) : value;
 }
 
-function cssTransform(t: TransformStyle): string {
+function cssTransform(t: TransformStyle | string): string {
+  // Animated styles may pass a ready CSS transform string.
+  if (typeof t === 'string') return t || 'none';
   const parts: string[] = [];
   if (t.translateX !== undefined || t.translateY !== undefined) {
     parts.push(`translate(${t.translateX ?? 0}px, ${t.translateY ?? 0}px)`);
