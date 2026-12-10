@@ -1,8 +1,9 @@
 // Pointer, scroll, keyboard and focus dispatch over the scene graph.
-import { hitTest } from '@react-shell/layout';
 import { collectSurfaces, walkNodes, type ShellNode } from './nodes.ts';
+import { applyTransform, boundsOf, contains, EVERYWHERE, intersect, type Matrix } from './geometry.ts';
+import { isPainted, paintOrder } from './painter.ts';
 import { runDiscrete } from './reconciler.ts';
-import type { BackendEvent, KeyEvent, PointerEvent, ScrollEvent, ShellEvent } from './types.ts';
+import type { BackendEvent, KeyEvent, PointerEvent, Rect, ScrollEvent, ShellEvent } from './types.ts';
 
 type EventOf<T extends BackendEvent['type']> = Extract<BackendEvent, { type: T }>;
 
@@ -47,10 +48,83 @@ function bubble(path: ShellNode[], handler: string, event: ShellEvent): void {
   }
 }
 
+function hitNode(node: ShellNode, x: number, y: number, path: ShellNode[]): boolean {
+  const style = node.style;
+  if (style.display === 'none' || (style.opacity ?? 1) < 0.004) return false;
+  const rect = node.rect;
+
+  const t = style.transform;
+  if (t) {
+    const sx = t.scaleX ?? t.scale ?? 1;
+    const sy = t.scaleY ?? t.scale ?? 1;
+    if (!sx || !sy) return false;
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    const dx = x - cx - (t.translateX ?? 0);
+    const dy = y - cy - (t.translateY ?? 0);
+    const angle = (-(t.rotateDeg ?? 0) * Math.PI) / 180;
+    x = cx + (dx * Math.cos(angle) - dy * Math.sin(angle)) / sx;
+    y = cy + (dx * Math.sin(angle) + dy * Math.cos(angle)) / sy;
+  }
+
+  const inside = x >= rect.x && y >= rect.y && x < rect.x + rect.width && y < rect.y + rect.height;
+  const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
+  if (inside || !clips) {
+    const children = paintOrder(node);
+    for (let i = children.length - 1; i >= 0; i--) {
+      if (hitNode(children[i]!, x, y, path)) {
+        path.push(node);
+        return true;
+      }
+    }
+  }
+  if (inside) path.push(node);
+  return inside;
+}
+
 /** Nodes under a point, deepest first. */
 export function nodesAt(surface: ShellNode, x: number, y: number): ShellNode[] {
-  const hit = hitTest(surface.layoutNode, x, y);
-  return hit ? hit.path.map((n) => n.data) : [];
+  const path: ShellNode[] = [];
+  hitNode(surface, x, y, path);
+  return path;
+}
+
+const POINTER_HANDLERS = [
+  'onClick', 'onPress', 'onPressIn', 'onPressOut', 'onPressChange', 'onHoverChange', 'onHoverIn', 'onHoverOut',
+  'onPointerMove', 'onScroll', 'onWheel',
+];
+
+function takesPointer(node: ShellNode): boolean {
+  if (node.isScrollable || node.props.focusable) return true;
+  return POINTER_HANDLERS.some((name) => typeof node.props[name] === 'function');
+}
+
+/**
+ * The parts of a surface that take pointer input: painted boxes and nodes with
+ * pointer handlers. Clicks elsewhere go to whatever is below the surface.
+ */
+export function inputRegion(surface: ShellNode): Rect[] {
+  const rects: Rect[] = [];
+  const visit = (node: ShellNode, matrix: Matrix | null, clip: Rect) => {
+    const style = node.style;
+    if (style.display === 'none' || (style.opacity ?? 1) < 0.004) return;
+    matrix = applyTransform(node, matrix);
+    const bounds = intersect(boundsOf(node.rect, matrix), clip);
+    const visible = bounds.width > 0 && bounds.height > 0;
+    if (visible && (isPainted(node) || takesPointer(node))) {
+      const x = Math.floor(bounds.x);
+      const y = Math.floor(bounds.y);
+      const rect = { x, y, width: Math.ceil(bounds.x + bounds.width) - x, height: Math.ceil(bounds.y + bounds.height) - y };
+      if (!rects.some((r) => contains(r, rect))) rects.push(rect);
+    }
+    if (style.overflow === 'hidden' || style.overflow === 'scroll') {
+      if (!visible) return;
+      clip = bounds;
+    }
+    for (const child of node.layoutNode.children) visit(child.data, matrix, clip);
+  };
+  visit(surface, null, EVERYWHERE);
+  return rects;
 }
 
 function isWithin(node: ShellNode, ancestor: ShellNode): boolean {
@@ -95,28 +169,46 @@ export class InputDispatcher {
 
   pointerMove(surface: ShellNode, x: number, y: number): void {
     this.pointer = { surface, x, y };
-    this.refreshHover();
+    runDiscrete(() => {
+      this.refreshHover();
+      // A press captures the pointer, so drags keep working outside the node.
+      const path = this.pressed?.surface === surface ? this.pressed.path : this.hovered;
+      if (path.some((n) => n.props.onPointerMove)) {
+        const button = this.pressed?.button ?? -1;
+        bubble(path, 'onPointerMove', createEvent<PointerEvent>({ type: 'pointermove', x, y, button }));
+      }
+    });
   }
 
   pointerLeave(surface: ShellNode): void {
     if (this.pointer?.surface !== surface) return;
     this.pointer = null;
-    this.releasePress();
-    this.refreshHover();
+    runDiscrete(() => {
+      this.releasePress(-1, -1);
+      this.refreshHover();
+    });
   }
 
   /** Re-evaluates what is under the pointer; call after layout changes. */
   refreshHover(): void {
+    runDiscrete(() => this.updateHover());
+  }
+
+  private updateHover(): void {
     const pointer = this.pointer;
     const path = pointer && !pointer.surface.disposed ? nodesAt(pointer.surface, pointer.x, pointer.y) : [];
     const previous = this.hovered;
     this.hovered = path;
     for (const node of previous) {
-      if (!path.includes(node)) call(node, 'onHoverChange', false);
+      if (path.includes(node)) continue;
+      call(node, 'onHoverChange', false);
+      call(node, 'onHoverOut', undefined);
     }
     // Outermost first, like DOM pointerenter.
     for (let i = path.length - 1; i >= 0; i--) {
-      if (!previous.includes(path[i]!)) call(path[i]!, 'onHoverChange', true);
+      if (previous.includes(path[i]!)) continue;
+      call(path[i]!, 'onHoverChange', true);
+      call(path[i]!, 'onHoverIn', undefined);
     }
 
     this.cursor = 'default';
@@ -130,6 +222,10 @@ export class InputDispatcher {
   }
 
   pointerButton(surface: ShellNode, event: EventOf<'pointerbutton'>): void {
+    runDiscrete(() => this.handleButton(surface, event));
+  }
+
+  private handleButton(surface: ShellNode, event: EventOf<'pointerbutton'>): void {
     const { x, y, button, pressed } = event;
     this.pointer = { surface, x, y };
     const path = nodesAt(surface, x, y);
@@ -137,33 +233,39 @@ export class InputDispatcher {
     if (pressed) {
       this.pressed = { surface, path, button };
       if (button === 0) {
-        this.focus(path.find((n) => n.props.focusable) ?? null);
+        // Clicking elsewhere keeps the focus, so a launcher's list doesn't take typing away from its search field.
+        const focusable = path.find((n) => n.props.focusable);
+        if (focusable) this.focus(focusable);
         for (const node of path) call(node, 'onPressChange', true);
+        bubble(path, 'onPressIn', createEvent<PointerEvent>({ type: 'pointerdown', x, y, button }));
       }
       return;
     }
 
     const press = this.pressed;
-    this.releasePress();
+    this.releasePress(x, y);
     if (!press || press.surface !== surface || press.button !== button || button !== 0) return;
     // A click lands on whatever was under both the press and the release.
     const clicked = path.filter((n) => press.path.includes(n) && !n.disposed);
     bubble(clicked, 'onClick', createEvent<PointerEvent>({ type: 'click', x, y, button }));
   }
 
-  private releasePress(): void {
+  private releasePress(x: number, y: number): void {
     const press = this.pressed;
     this.pressed = null;
     if (press && press.button === 0) {
       for (const node of press.path) call(node, 'onPressChange', false);
+      bubble(press.path, 'onPressOut', createEvent<PointerEvent>({ type: 'pointerup', x, y, button: 0 }));
     }
   }
 
-  scroll(surface: ShellNode, input: EventOf<'scroll'>): void {
-    const { x, y, deltaX, deltaY } = input;
+  scroll(surface: ShellNode, deltaX: number, deltaY: number): void {
+    if (this.pointer?.surface !== surface) return;
+    const { x, y } = this.pointer;
     const path = nodesAt(surface, x, y);
     const event = createEvent<ScrollEvent>({ type: 'scroll', x, y, deltaX, deltaY });
     bubble(path, 'onScroll', event);
+    if (!event.propagationStopped) bubble(path, 'onWheel', event);
     if (event.defaultPrevented) return;
 
     // Default action: scroll the innermost ScrollView that can still move that way.
@@ -215,6 +317,8 @@ export class InputDispatcher {
       this.focus(null);
     }
     this.hovered = this.hovered.filter((n) => !n.disposed);
+    if (this.pointer?.surface.disposed) this.pointer = null;
+    if (this.pressed?.surface.disposed) this.pressed = null;
 
     for (const surface of surfaces) {
       for (const node of focusables(surface)) {
@@ -223,6 +327,12 @@ export class InputDispatcher {
         this.focus(node);
       }
     }
+  }
+
+  /** Call when a surface leaves the screen; its state must not outlive it. */
+  surfaceGone(surface: ShellNode): void {
+    if (this.pointer?.surface === surface) this.pointerLeave(surface);
+    if (this.pressed?.surface === surface) this.pressed = null;
   }
 
   reset(): void {

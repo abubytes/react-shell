@@ -1,0 +1,425 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { useEffect, useState } from 'react';
+import { AnimatedValue, createAnimatedStyle, getFrameClock, useAnimatedStyle, useSpringValue, withTiming } from '@react-shell/animation';
+import { inputRegion, nodesAt } from './input.ts';
+import { useOutputs } from './outputs.ts';
+import { Input, Pressable, ScrollView, Shell, Surface, Text, View } from './primitives.tsx';
+import { ShellRuntime } from './runtime.ts';
+import { FakeBackend, settle } from './testing.ts';
+
+let backend: FakeBackend;
+let runtime: ShellRuntime;
+
+beforeEach(() => {
+  backend = new FakeBackend();
+  runtime = new ShellRuntime(backend);
+});
+afterEach(() => runtime.destroy());
+
+/** Renders, configures and shows the first frame. */
+async function show(element: React.ReactNode) {
+  runtime.render(element);
+  await settle();
+  await backend.configure();
+  await backend.vblank();
+  await backend.vblank();
+  return backend.live[0]!;
+}
+
+describe('surfaces', () => {
+  test('creates surfaces with the right configuration', async () => {
+    const bar = await show(
+      <Shell>
+        <Surface id="bar" anchor={['top', 'left', 'right']} exclusiveZone={40} margin={{ top: 4 }} />
+        <Surface layer="overlay" anchor={{ right: true }} width={300} height={200} keyboardInteractivity="exclusive" />
+        <Surface visible={false} width={10} height={10} />
+      </Shell>,
+    );
+    expect(backend.live).toHaveLength(2);
+    expect(bar.config).toMatchObject({
+      layer: 'top', width: 0, height: 40, exclusiveZone: 40, keyboardInteractivity: 'on_demand',
+      anchor: { top: true, left: true, right: true, bottom: false }, margin: { top: 4, left: 0 }, namespace: 'react-shell-bar',
+    });
+    expect(backend.live[1]!.config).toMatchObject({ layer: 'overlay', width: 300, height: 200, keyboardInteractivity: 'exclusive' });
+  });
+
+  test('sizes a surface to its content and follows it', async () => {
+    const App = ({ text }: { text: string }) => (
+      <Surface anchor={['bottom']}><View className="p-2"><Text style={{ fontSize: 10, lineHeight: 12 }}>{text}</Text></View></Surface>
+    );
+    const surface = await show(<App text="abcd" />);
+    expect([surface.config.width, surface.config.height]).toEqual([36, 28]);
+    runtime.render(<App text="abcdefgh" />);
+    await backend.vblank();
+    expect(surface.config.width).toBe(56);
+    expect(backend.surfaces).toHaveLength(1);
+  });
+
+  test('updates in place, but recreates for what cannot change', async () => {
+    const first = await show(<Surface width={100} height={20} />);
+    await show(<Surface width={150} height={20} margin={3} />);
+    expect(backend.live).toEqual([first]);
+    expect(first.config).toMatchObject({ width: 150, margin: { left: 3 } });
+    await show(<Surface width={150} height={20} layer="bottom" />);
+    expect(first.destroyed).toBe(true);
+    expect(backend.live).toHaveLength(1);
+  });
+
+  test('hiding removes the surface but keeps state', async () => {
+    let bump!: () => void;
+    const Counter = () => {
+      const [n, setN] = useState(0);
+      bump = () => setN((v) => v + 1);
+      return <Text>{`n=${n}`}</Text>;
+    };
+    const App = ({ visible }: { visible: boolean }) => <Surface width={99} height={20} visible={visible}><Counter /></Surface>;
+    const first = await show(<App visible />);
+    bump();
+    await backend.vblank();
+    await show(<App visible={false} />);
+    expect(first.destroyed).toBe(true);
+    const second = await show(<App visible />);
+    expect(second.frames[0]!.calls.find(([op]) => op === 'drawText')?.[1]).toBe('n=1');
+  });
+
+  test('output="all" gives each monitor a copy', async () => {
+    const App = () => <><Text>{`${useOutputs().length}`}</Text><Surface output="all" width={50} height={10} /></>;
+    await show(<App />);
+    expect(backend.live.map((s) => s.config.output)).toEqual(['FAKE-1']);
+    backend.outputList = [...backend.outputList, { ...backend.outputList[0]!, index: 1, name: 'FAKE-2' }];
+    await backend.send({ type: 'outputs' });
+    expect(backend.live.map((s) => s.config.output)).toEqual(['FAKE-1', 'FAKE-2']);
+    backend.outputList = backend.outputList.slice(0, 1);
+    await backend.send({ type: 'outputs' });
+    expect(backend.live.map((s) => s.config.output)).toEqual(['FAKE-1']);
+  });
+
+  test('a new runtime takes over surfaces it also has', async () => {
+    const [a, b] = (await show(<><Surface id="a" width={50} height={10} /><Surface id="b" width={50} height={10} /></>), backend.live);
+    const keep = runtime.release();
+    runtime = new ShellRuntime(backend, { keep });
+    runtime.render(<Surface id="a" width={50} height={10}><Text>new</Text></Surface>);
+    await settle();
+    expect([a!.destroyed, b!.destroyed]).toEqual([false, true]);
+    expect(backend.surfaces).toHaveLength(2);
+    expect(a!.frames.at(-1)!.calls.some(([op, text]) => op === 'drawText' && text === 'new')).toBe(true);
+  });
+});
+
+describe('frames', () => {
+  test('draws at most once per frame event and stops when nothing changes', async () => {
+    let set!: (n: number) => void;
+    const App = () => {
+      const [n, setN] = useState(0);
+      set = setN;
+      return <Surface width={100} height={20}><Text>{`${n}`}</Text></Surface>;
+    };
+    const surface = await show(<App />);
+    const before = surface.frames.length;
+    for (let i = 1; i <= 5; i++) {
+      set(i);
+      await Bun.sleep(1);
+    }
+    expect(surface.frames.length).toBe(before + 1);
+    await backend.vblank();
+    expect(surface.frames.length).toBe(before + 2);
+    await backend.vblank();
+    await backend.vblank();
+    expect(surface.frames.length).toBe(before + 2);
+  });
+
+  test('retries when the compositor holds every buffer', async () => {
+    const App = ({ c }: { c: string }) => <Surface width={100} height={20} className={c} />;
+    const surface = await show(<App c="bg-red-500" />);
+    const before = surface.frames.length;
+    surface.busy = true;
+    runtime.render(<App c="bg-blue-500" />);
+    await settle();
+    expect(surface.frames.length).toBe(before);
+    surface.busy = false;
+    await Bun.sleep(40);
+    expect(surface.frames.length).toBe(before + 1);
+  });
+
+  test('repaints only what changed', async () => {
+    const App = ({ c, x, show = true }: { c: string; x: number; show?: boolean }) => (
+      <Surface width={200} height={100}>
+        <View className={`absolute top-[10px] left-[10px] w-[20px] h-[20px] ${c}`} />
+        <View className="absolute top-[50px] w-[20px] h-[20px] bg-white" style={{ left: x }} />
+        {show ? <View className="absolute top-[80px] left-[150px] w-[10px] h-[10px] bg-white" /> : null}
+      </Surface>
+    );
+    const surface = await show(<App c="bg-red-500" x={100} />);
+    const next = async (element: React.ReactNode) => {
+      runtime.render(element);
+      await backend.vblank();
+      return surface.frames.at(-1)!;
+    };
+    let frame = await next(<App c="bg-blue-500" x={100} />);
+    expect(frame.damage).toEqual({ x: 8, y: 8, width: 24, height: 24 });
+    expect(frame.calls.filter(([op]) => op === 'fillRect')).toHaveLength(1);
+    frame = await next(<App c="bg-blue-500" x={60} />);
+    expect(frame.damage).toEqual({ x: 58, y: 48, width: 64, height: 24 }); // old and new place
+    frame = await next(<App c="bg-blue-500" x={60} show={false} />);
+    expect(frame.damage!.x).toBeLessThanOrEqual(149);
+    expect(frame.damage!.x + frame.damage!.width).toBeGreaterThanOrEqual(160);
+  });
+});
+
+describe('animation', () => {
+  test('animated styles reach the scene without React renders, one step per frame', async () => {
+    let renders = 0;
+    const x = new AnimatedValue(0);
+    const handle = createAnimatedStyle(() => ({ transform: `translateX(${x.value}px)`, opacity: 1 - x.value / 200, width: 20 + x.value }));
+    const App = () => {
+      renders++;
+      return <Surface width={300} height={50}><View className="h-4 bg-white" animatedStyle={handle} /></Surface>;
+    };
+    const surface = await show(<App />);
+    const node = () => runtime.container.root.children[0]!.children[0]!;
+    const before = [surface.frames.length, renders];
+    x.animate(withTiming(100, { duration: 120 }));
+    await settle();
+    for (let i = 0; i < 20; i++) {
+      await Bun.sleep(10);
+      await backend.vblank();
+    }
+    expect(x.value).toBe(100);
+    expect(node().style).toMatchObject({ width: 120, opacity: 0.5, transform: { translateX: 100 } });
+    expect(node().rect.width).toBe(120);
+    expect(renders).toBe(before[1]!);
+    expect(surface.frames.length - before[0]!).toBeGreaterThan(5);
+    const settled = surface.frames.length;
+    await Bun.sleep(60);
+    await backend.vblank();
+    expect(surface.frames.length).toBe(settled);
+    expect((getFrameClock() as any).wanted).toBe(false);
+  });
+
+  test('keeps moving without frame events, and unsubscribes on unmount', async () => {
+    let value!: AnimatedValue;
+    const App = ({ to }: { to: number }) => {
+      value = useSpringValue(to, { stiffness: 400, damping: 30 });
+      const style = useAnimatedStyle(() => ({ opacity: value.value }), [value]);
+      return <Surface width={30} height={50}><View className="h-4 bg-white" animatedStyle={style} /></Surface>;
+    };
+    await show(<App to={0} />);
+    runtime.render(<App to={1} />);
+    await Bun.sleep(350); // no vblank: the screen is off
+    expect(value.value).toBeGreaterThan(0);
+    runtime.render(null);
+    await settle();
+    expect(value._dependents.size).toBe(0);
+    expect(value.isAnimating).toBe(false);
+  });
+
+  test('a hidden surface still lets animations finish', async () => {
+    const v = new AnimatedValue(0);
+    runtime.render(<Surface visible={false} width={1} height={1} />);
+    v.animate(withTiming(1, { duration: 50 }));
+    await Bun.sleep(200);
+    expect(v.value).toBe(1);
+  });
+});
+
+describe('pointer', () => {
+  test('hit-tests through transforms, clips and z-order', async () => {
+    await show(
+      <Surface width={200} height={100}>
+        <View {...({ id: 'a' } as object)} className="absolute w-[20px] h-[20px]" style={{ transform: { translateX: 100, scale: 2, rotateDeg: 45 } }} />
+        <View {...({ id: 'clip' } as object)} className="absolute top-[50px] w-[30px] h-[30px] overflow-hidden">
+          <View {...({ id: 'b' } as object)} className="absolute w-[100px] h-[30px]" />
+        </View>
+        <View {...({ id: 'c' } as object)} className="absolute top-[50px] left-[60px] w-[30px] h-[30px]" style={{ zIndex: 5 }} />
+        <View {...({ id: 'd' } as object)} className="absolute top-[50px] left-[60px] w-[30px] h-[30px]" />
+      </Surface>,
+    );
+    const surface = runtime.container.root.children[0]!;
+    const at = (x: number, y: number) => nodesAt(surface, x, y)[0]?.props.id;
+    expect(at(110, 10)).toBe('a');
+    expect(at(110, 34)).toBe('a'); // the rotated corner
+    expect(at(126, 26)).toBeUndefined(); // in the bounding box, outside the diamond
+    expect(at(10, 10)).toBeUndefined(); // where it would be without the transform
+    expect(at(10, 60)).toBe('b');
+    expect(at(45, 60)).toBeUndefined(); // clipped
+    expect(at(70, 60)).toBe('c');
+    expect(at(500, 500)).toBeUndefined();
+  });
+
+  test('hover, press, click and cursor', async () => {
+    const log: string[] = [];
+    const surface = await show(
+      <Surface width={200} height={100}>
+        <View onClick={() => log.push('outer click')}>
+          <Pressable
+            className="w-[50px] h-[20px] bg-white" hoverClassName="bg-red-500" pressedClassName="w-[60px]"
+            onPress={() => log.push('press')} onClick={(e) => { log.push('click'); e.stopPropagation(); }}
+            onPressIn={() => log.push('in')} onPressOut={() => log.push('out')}
+            onHoverIn={() => log.push('hover')} onHoverOut={() => log.push('leave')}
+          />
+        </View>
+      </Surface>,
+    );
+    const node = runtime.container.root.children[0]!.children[0]!.children[0]!;
+    await backend.move(surface, 10, 10);
+    expect([backend.cursor, node.props.className]).toEqual(['pointer', 'w-[50px] h-[20px] bg-white bg-red-500']);
+    await backend.button(surface, 10, 10, true);
+    expect(node.props.className).toContain('w-[60px]');
+    await backend.button(surface, 10, 10, false);
+    await backend.move(surface, 10, 90);
+    expect(backend.cursor).toBe('default');
+    expect(log).toEqual(['hover', 'in', 'out', 'press', 'click', 'leave']);
+    // Dragged off before releasing: no click.
+    log.length = 0;
+    await backend.move(surface, 10, 10);
+    await backend.button(surface, 10, 10, true);
+    await backend.button(surface, 190, 90, false);
+    expect(log).toEqual(['hover', 'in', 'out']);
+  });
+
+  test('drags stay with the pressed node; disabled pressables ignore input', async () => {
+    const xs: number[] = [];
+    let pressed = 0;
+    const surface = await show(
+      <Surface width={200} height={100}>
+        <View className="w-[20px] h-[20px]" onPointerMove={(e) => e.button === 0 && xs.push(e.x)} />
+        <Pressable disabled className="w-[20px] h-[20px]" onPress={() => pressed++} />
+      </Surface>,
+    );
+    await backend.button(surface, 5, 5, true);
+    await backend.move(surface, 150, 90);
+    await backend.button(surface, 150, 90, false);
+    await backend.move(surface, 8, 8);
+    expect(xs).toEqual([150]);
+    await backend.click(surface, 5, 30);
+    expect(pressed).toBe(0);
+  });
+
+  test('a throwing handler does not stop the others', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    let outer = 0;
+    const surface = await show(
+      <Surface width={200} height={100} style={{}}>
+        <View onClick={() => outer++}><View className="h-4" onClick={() => { throw new Error('x'); }} /></View>
+      </Surface>,
+    );
+    await backend.click(surface, 5, 5);
+    expect(outer).toBe(1);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  test('wheel events bubble, then scroll a ScrollView', async () => {
+    const deltas: number[] = [];
+    let stop = false;
+    const surface = await show(
+      <Surface width={100} height={50}>
+        <ScrollView className="h-[50px]" onScroll={(e) => { deltas.push(e.deltaY); if (stop) e.preventDefault(); }}>
+          <View className="h-[120px] shrink-0 bg-white" />
+        </ScrollView>
+      </Surface>,
+    );
+    const scroll = () => backend.send({ type: 'scroll', surfaceId: surface.id, deltaX: 0, deltaY: 50 });
+    const view = runtime.container.root.children[0]!.children[0]!;
+    await backend.move(surface, 10, 10);
+    await scroll();
+    expect(view.scrollY).toBe(50);
+    await backend.vblank();
+    expect(view.children[0]!.rect.y).toBe(-50);
+    await scroll();
+    expect(view.scrollY).toBe(70);
+    stop = true;
+    await backend.send({ type: 'scroll', surfaceId: surface.id, deltaX: 0, deltaY: -50 });
+    expect(view.scrollY).toBe(70);
+    expect(deltas).toEqual([50, 50, -50]);
+  });
+
+  test('only painted and interactive areas take input', async () => {
+    const surface = await show(
+      <Surface width={200} height={100}>
+        <View className="absolute left-[10px] top-[10px] w-[20px] h-[20px] bg-white"><Pressable className="w-[5px] h-[5px]" /></View>
+        <View className="absolute left-[100px] top-[10px] w-[20px] h-[20px]" onClick={() => {}} style={{ transform: { translateX: 10 } }} />
+        <View className="absolute left-[150px] w-[20px] h-[20px]"><Text>just text</Text></View>
+        <View className="absolute left-[180px] w-[20px] h-[20px] bg-white opacity-0" />
+      </Surface>,
+    );
+    expect(surface.region).toEqual([
+      { x: 10, y: 10, width: 20, height: 20 },
+      { x: 110, y: 10, width: 20, height: 20 },
+    ]);
+    expect(inputRegion(runtime.container.root.children[0]!)).toEqual(surface.region);
+  });
+});
+
+describe('keyboard', () => {
+  function Field({ initial = '', onSubmit, onKey }: { initial?: string; onSubmit?: () => void; onKey?: (k: string) => void }) {
+    const [value, setValue] = useState(initial);
+    return (
+      <Surface width={200} height={30} onKeyDown={(e) => onKey?.(e.key)}>
+        <Input autoFocus value={value} onChangeText={setValue} onSubmit={onSubmit} placeholder="Search" className="h-[30px]" />
+      </Surface>
+    );
+  }
+  const value = () => runtime.container.root.children[0]!.children[0]!.children[0]!;
+
+  test('typing, moving and deleting in an Input', async () => {
+    let submitted = 0;
+    const surface = await show(<Field onSubmit={() => submitted++} />);
+    expect([value().textContent, value().props.caretIndex]).toEqual(['Search', 0]);
+    for (const key of ['h', 'é', 'l', 'o', 'ArrowLeft', 'l', 'Home', '>', 'End', '😀', 'Backspace', '!']) await backend.key(surface, key);
+    expect(value().textContent).toBe('>héllo!');
+    await backend.key(surface, ' ');
+    await backend.key(surface, 'x');
+    await backend.key(surface, 'w', { ctrlKey: true });
+    expect(value().textContent).toBe('>héllo! ');
+    await backend.key(surface, 'u', { ctrlKey: true });
+    expect(value().textContent).toBe('Search');
+    await backend.key(surface, 'Enter');
+    expect(submitted).toBe(1);
+  });
+
+  test('keys typed before React re-renders are not lost', async () => {
+    const surface = await show(<Field />);
+    await Promise.all(['a', 'b', 'c'].map((k) => backend.key(surface, k)));
+    expect(value().textContent).toBe('abc');
+  });
+
+  test('unfocused keys reach the surface; clicking focuses and Tab cycles', async () => {
+    const keys: string[] = [];
+    const focus: string[] = [];
+    const Box = ({ id }: { id: string }) => <View {...({ focusable: true, onFocusChange: (f: boolean) => focus.push(`${id}${f ? '+' : '-'}`) } as object)} className="h-[10px]" />;
+    const surface = await show(<Surface width={100} height={40} onKeyDown={(e) => keys.push(e.key)}><Box id="a" /><Box id="b" /></Surface>);
+    await backend.key(surface, 'Escape');
+    expect(keys).toEqual(['Escape']);
+    await backend.click(surface, 5, 5);
+    await backend.key(surface, 'Tab');
+    await backend.key(surface, 'Tab', { shiftKey: true });
+    await backend.click(surface, 5, 35); // keeps the focus
+    expect(focus).toEqual(['a+', 'a-', 'b+', 'b-', 'a+']);
+  });
+
+  test('autofocus works again when a surface is shown again', async () => {
+    const App = ({ visible }: { visible: boolean }) => (
+      <Surface width={100} height={30} visible={visible}><Input autoFocus value="" onChangeText={() => {}} /></Surface>
+    );
+    await show(<App visible />);
+    expect(runtime.input.focused).not.toBeNull();
+    await show(<App visible={false} />);
+    expect(runtime.input.focused).toBeNull();
+    await show(<App visible />);
+    expect(runtime.input.focused).not.toBeNull();
+  });
+});
+
+test('destroy unmounts, removes surfaces and restores the clock', async () => {
+  let cleaned = false;
+  const App = () => {
+    useEffect(() => () => void (cleaned = true), []);
+    return <Surface width={10} height={10} />;
+  };
+  await show(<App />);
+  const during = getFrameClock();
+  runtime.destroy();
+  expect([cleaned, backend.live.length, backend.destroyed]).toEqual([true, 0, true]);
+  expect(getFrameClock()).not.toBe(during);
+});

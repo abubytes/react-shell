@@ -1,6 +1,7 @@
 import { isAnimatedStyle } from '@react-shell/animation';
 import { defaultTextMeasure, LayoutNode } from '@react-shell/layout';
 import { mergeStyles, type ShellStyle, type TransformStyle } from '@react-shell/style';
+import { union } from './geometry.ts';
 import type { AnimatedStyleProp, FontSpec, MeasureText, Rect, TextLayoutOptions } from './types.ts';
 
 export type ShellNodeType = 'root' | 'surface' | 'view' | 'text' | 'icon';
@@ -20,6 +21,32 @@ const LAYOUT_KEYS: ReadonlyArray<keyof ShellStyle> = [
   'borderWidth', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
   'fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'letterSpacing', 'numberOfLines', 'ellipsize',
 ];
+
+const LAYOUT_KEY_SET: ReadonlySet<string> = new Set(LAYOUT_KEYS);
+
+/** Props besides style that change what is drawn. */
+const PAINT_PROPS = ['name', 'color', 'size', 'caretIndex'];
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function styleChange(a: Record<string, any>, b: Record<string, any>): 'none' | 'paint' | 'layout' {
+  let result: 'none' | 'paint' = 'none';
+  for (const key in a) {
+    if (sameValue(a[key], b[key])) continue;
+    if (LAYOUT_KEY_SET.has(key)) return 'layout';
+    result = 'paint';
+  }
+  for (const key in b) {
+    if (key in a) continue;
+    if (LAYOUT_KEY_SET.has(key)) return 'layout';
+    result = 'paint';
+  }
+  return result;
+}
 
 // ---------------------------------------------------------------- text measurement
 
@@ -147,6 +174,16 @@ export class ShellNode {
   /** Only meaningful on `surface` nodes. */
   needsLayout = true;
   needsPaint = true;
+  /** Area left behind by removed children. Only on `surface` nodes. */
+  staleArea: Rect | null = null;
+
+  /** Must be redrawn, with everything inside it. Cleared by `collectDamage`. */
+  paintDirty = true;
+  /** What this node alone / its whole subtree covered when last painted, in surface pixels. */
+  ownBounds: Rect | null = null;
+  /** Height of the text as last measured. */
+  inkHeight = 0;
+  bounds: Rect | null = null;
 
   scrollX = 0;
   scrollY = 0;
@@ -161,6 +198,7 @@ export class ShellNode {
   private subscribed: AnimatedStyleProp | null = null;
   private textKey = '';
   private hasMeasure = false;
+  private initialized = false;
 
   constructor(type: ShellNodeType, props: Record<string, any> = {}, isRawText = false) {
     this.type = type;
@@ -184,7 +222,10 @@ export class ShellNode {
   }
 
   setProps(props: Record<string, any>): void {
-    const previousHandle = this.props.animatedStyle;
+    const previousProps = this.props;
+    const previousHandle = previousProps.animatedStyle;
+    const previousStyle = this.computedStyle;
+    const previousText = this.textContent;
     this.props = props;
     this.computedStyle = mergeStyles(props.className, props.style);
 
@@ -209,9 +250,18 @@ export class ShellNode {
       if (this.unsubscribe) this.subscribeAnimation();
     }
 
-    this.effective = null;
-    this.applyLayoutStyle();
-    this.markDirty(true);
+    const change = this.initialized ? styleChange(previousStyle, this.computedStyle) : 'layout';
+    this.initialized = true;
+    const textChanged = previousText !== this.textContent;
+    if (change === 'layout' || handle !== previousHandle) {
+      this.effective = null;
+      this.applyLayoutStyle();
+      this.markDirty(true);
+    } else if (change === 'paint' || textChanged || PAINT_PROPS.some((k) => previousProps[k] !== props[k])) {
+      this.effective = null;
+      this.markDirty(textChanged);
+    }
+    if (textChanged) this.parent?.refreshText();
   }
 
   /** Connects `props.animatedStyle`. Updates mutate this node directly; React is not involved. */
@@ -240,7 +290,7 @@ export class ShellNode {
       if (a === b) continue;
       if (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b)) continue;
       changed = true;
-      if ((LAYOUT_KEYS as readonly string[]).includes(key)) layoutChanged = true;
+      if (LAYOUT_KEY_SET.has(key)) layoutChanged = true;
     }
     if (!changed) return;
     this.animatedOverrides = next as Partial<ShellStyle>;
@@ -254,13 +304,16 @@ export class ShellNode {
     this.effective = null;
     this.applyLayoutStyle();
     this.markDirty(true);
+    this.parent?.refreshText();
   }
 
   private applyLayoutStyle(): void {
     this.layoutNode.applyStyle(toLayoutStyle(this.style));
   }
 
-  markDirty(layout: boolean): void {
+  /** Asks for a redraw, after a new layout if `layout`. `paint: false` leaves what this node draws alone. */
+  markDirty(layout: boolean, paint = true): void {
+    if (paint) this.paintDirty = true;
     let node: ShellNode = this;
     let foundSurface = false;
     for (;;) {
@@ -303,7 +356,6 @@ export class ShellNode {
     }
     this.refreshText();
     child.markDirty(true);
-    this.markDirty(true);
   }
 
   private detachChild(child: ShellNode): void {
@@ -311,9 +363,14 @@ export class ShellNode {
     if (index === -1) return;
     this.children.splice(index, 1);
     child.parent = null;
+    if (child.bounds && child.type !== 'surface') {
+      const surface = this.surface;
+      if (surface) surface.staleArea = union(surface.staleArea, child.bounds);
+      child.bounds = child.ownBounds = null;
+    }
     this.layoutNode.removeChild(child.layoutNode);
     this.refreshText();
-    this.markDirty(true);
+    this.markDirty(true, false);
   }
 
   /** Removes a child for good: unsubscribes animations and frees the Yoga subtree. */
@@ -343,8 +400,10 @@ export class ShellNode {
 
   /** Recomputes a `<Text>`'s content from its string and nested `<Text>` children. */
   private refreshText(): void {
-    if (this.type !== 'text' || this.children.length === 0) return;
-    this.textContent = this.children.map((c) => (c.hidden ? '' : c.textContent)).join('');
+    if (this.type !== 'text' || this.isRawText) return;
+    const text = this.children.map((c) => (c.hidden ? '' : c.textContent)).join('');
+    if (text === this.textContent) return;
+    this.textContent = text;
     this.markDirty(true);
     this.parent?.refreshText();
   }
@@ -406,6 +465,7 @@ export class ShellNode {
     if (!text) return { width: 0, height: 0 };
     const maxWidth = widthMode === 'undefined' || isInput ? undefined : width;
     const size = measureText(text, font, this.textOptions(maxWidth, align));
+    this.inkHeight = Math.ceil(size.height);
     let measured = Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
@@ -425,6 +485,12 @@ export class ShellNode {
   }
 
   // ------------------------------------------------------------ queries
+
+  /** The surface this node is on. */
+  get surface(): ShellNode | null {
+    for (let node: ShellNode | null = this; node; node = node.parent) if (node.type === 'surface') return node;
+    return null;
+  }
 
   get isScrollable(): boolean {
     return this.style.overflow === 'scroll';

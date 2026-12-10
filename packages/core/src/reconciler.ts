@@ -24,6 +24,8 @@ const HOST_TYPES: Record<string, ShellNodeType> = {
 };
 
 let updatePriority = NoEventPriority;
+/** Containers whose updates must all be flushable synchronously. */
+let syncContainers = 0;
 const noop = () => {};
 
 const isTextContent = (type: string, props: Props) =>
@@ -99,7 +101,8 @@ const hostConfig: Record<string, unknown> = {
   setCurrentUpdatePriority(priority: number) {
     updatePriority = priority;
   },
-  resolveUpdatePriority: () => (updatePriority !== NoEventPriority ? updatePriority : DefaultEventPriority),
+  resolveUpdatePriority: () =>
+    syncContainers > 0 ? DiscreteEventPriority : (updatePriority !== NoEventPriority ? updatePriority : DefaultEventPriority),
   shouldAttemptEagerTransition: () => false,
   trackSchedulerEvent: noop,
   resolveEventType: () => null,
@@ -130,15 +133,19 @@ const hostConfig: Record<string, unknown> = {
 
 export const ShellReconciler = createReconciler(hostConfig);
 
-/** Runs an input handler at user-input priority and commits its updates before returning. */
+let discreteDepth = 0;
+
+/** Runs an input handler at user-input priority; its updates are committed when the outermost call returns. */
 export function runDiscrete<T>(fn: () => T): T {
   const previous = updatePriority;
   updatePriority = DiscreteEventPriority;
+  discreteDepth++;
   try {
     return fn();
   } finally {
+    discreteDepth--;
     updatePriority = previous;
-    ShellReconciler.flushSyncWork();
+    if (discreteDepth === 0) ShellReconciler.flushSyncWork();
   }
 }
 
@@ -147,6 +154,10 @@ export interface ShellContainerOptions {
   onCommit?: () => void;
   /** Runs when a node changes outside React, e.g. an animation tick, and after commits. */
   onInvalidate?: () => void;
+  /** Makes `flush` complete every update, not just urgent ones. For rendering without an event loop. */
+  sync?: boolean;
+  /** Double-invokes renders and effects in development, as `<StrictMode>` does. */
+  strictMode?: boolean;
   /** Errors that no error boundary caught. Default: log them. */
   onError?: (error: unknown) => void;
 }
@@ -163,6 +174,8 @@ export interface ShellContainer {
 
 export function createShellContainer(options: ShellContainerOptions = {}): ShellContainer {
   const root = new ShellNode('root');
+  let mounted = true;
+  if (options.sync) syncContainers++;
   root.onInvalidate = options.onInvalidate ?? null;
   const container: Container = { root, onCommit: () => options.onCommit?.() };
   const report =
@@ -172,7 +185,7 @@ export function createShellContainer(options: ShellContainerOptions = {}): Shell
     container,
     ConcurrentRoot,
     null, // hydration callbacks
-    false, // strict mode
+    options.strictMode ?? false,
     null,
     '', // useId prefix
     report,
@@ -184,7 +197,7 @@ export function createShellContainer(options: ShellContainerOptions = {}): Shell
   const flush = () => {
     ShellReconciler.flushSyncWork();
     // Effects may set state, which may schedule more effects.
-    for (let i = 0; i < 10 && ShellReconciler.flushPassiveEffects(); i++) ShellReconciler.flushSyncWork();
+    for (let i = 0; i < 10 && (ShellReconciler.flushPassiveEffects() || i === 0); i++) ShellReconciler.flushSyncWork();
     ShellReconciler.flushSyncWork();
   };
 
@@ -198,8 +211,11 @@ export function createShellContainer(options: ShellContainerOptions = {}): Shell
     render: update,
     flush,
     unmount() {
+      if (!mounted) return;
+      mounted = false;
       update(null);
       root.onInvalidate = null;
+      if (options.sync) syncContainers--;
     },
   };
 }

@@ -1,6 +1,7 @@
 import { parseColor, type ColorValue, type RGBA, type ShellStyle } from '@react-shell/style';
 import { drawIcon } from './icons.ts';
 import { measureText, type ShellNode } from './nodes.ts';
+import { overlaps } from './geometry.ts';
 import type { Radii, Rect, SurfacePaintContext } from './types.ts';
 
 const DEFAULT_TEXT_COLOR: RGBA = { r: 0.945, g: 0.961, b: 0.976, a: 1 };
@@ -63,22 +64,21 @@ function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: 
   if (color.a <= 0) return;
 
   if (top === right && right === bottom && bottom === left) {
-    // Strokes are centered on the path, so inset by half to stay inside the box.
-    const half = top / 2;
-    ctx.strokeRect(
-      { x: rect.x + half, y: rect.y + half, width: rect.width - top, height: rect.height - top },
-      radii.map((r) => Math.max(0, r - half)) as Radii,
-      top,
-      color,
-    );
+    ctx.strokeRect(rect, radii, top, color);
     return;
   }
   const square: Radii = [0, 0, 0, 0];
   const { x, y, width, height } = rect;
+  const rounded = radii.some((r) => r > 0);
+  if (rounded) {
+    ctx.save();
+    ctx.clipRect(rect, radii);
+  }
   if (top > 0) ctx.fillRect({ x, y, width, height: top }, square, color);
   if (bottom > 0) ctx.fillRect({ x, y: y + height - bottom, width, height: bottom }, square, color);
   if (left > 0) ctx.fillRect({ x, y, width: left, height }, square, color);
   if (right > 0) ctx.fillRect({ x: x + width - right, y, width: right, height }, square, color);
+  if (rounded) ctx.restore();
 }
 
 function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
@@ -89,8 +89,7 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
 
   if (caretIndex === undefined) {
     if (!node.textContent || box.width <= 0) return;
-    // One pixel of slack keeps text measured to fit from wrapping on rounding error.
-    ctx.drawText(node.textContent, box.x, box.y, font, rgba, node.textOptions(box.width + 1, align));
+    ctx.drawText(node.textContent, box.x, box.y, box.height, font, rgba, node.textOptions(box.width, align));
     return;
   }
 
@@ -103,7 +102,7 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
 
   ctx.save();
   ctx.clipRect({ x: box.x, y: box.y, width: box.width, height: Math.max(box.height, lineHeight) }, [0, 0, 0, 0]);
-  if (node.textContent) ctx.drawText(node.textContent, box.x - scroll, box.y, font, rgba, unbounded);
+  if (node.textContent) ctx.drawText(node.textContent, box.x - scroll, box.y, 0, font, rgba, unbounded);
   if (caretIndex >= 0) {
     // The caret uses the input's own text color, not the dimmed placeholder color.
     const caretColor = toRGBA(node.parent?.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
@@ -116,16 +115,32 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
   ctx.restore();
 }
 
+/** Whether a node draws a box of its own (background or border). */
+export function isPainted(node: ShellNode): boolean {
+  const style = node.style;
+  if (style.backgroundGradient) return true;
+  const background = toRGBA(style.backgroundColor);
+  if (background && background.a > 0) return true;
+  return borderWidths(style).some((w) => w > 0) && (toRGBA(style.borderColor)?.a ?? 1) > 0;
+}
+
+/** Children in the order they are painted. Surfaces nested in the tree are not among them. */
+export function paintOrder(node: ShellNode): ShellNode[] {
+  return byZIndex(node.layoutNode.children.map((c) => c.data));
+}
+
 function byZIndex(children: ShellNode[]): ShellNode[] {
   if (children.every((c) => !c.style.zIndex)) return children;
   return [...children].sort((a, b) => (a.style.zIndex ?? 0) - (b.style.zIndex ?? 0));
 }
 
-export function paintNode(ctx: SurfacePaintContext, node: ShellNode): void {
+/** Paints a subtree, skipping what lies outside `cull` (see `collectDamage`). */
+export function paintNode(ctx: SurfacePaintContext, node: ShellNode, cull: Rect | null = null): void {
   const style = node.style;
   if (style.display === 'none') return;
+  if (cull && !(node.bounds && overlaps(node.bounds, cull))) return;
   const opacity = Math.min(1, style.opacity ?? 1);
-  if (opacity <= 0) return;
+  if (opacity < 0.004) return; // below one 8-bit step
 
   const rect = node.rect;
   const radii = radiiOf(style, rect);
@@ -164,17 +179,15 @@ export function paintNode(ctx: SurfacePaintContext, node: ShellNode): void {
     drawIcon(ctx, node.props.name, contentRect(node), color);
   } else {
     // Surfaces nested in the tree paint into their own buffers.
-    for (const child of byZIndex(node.layoutNode.children.map((c) => c.data))) paintNode(ctx, child);
+    for (const child of paintOrder(node)) paintNode(ctx, child, cull);
   }
 
   if (clips) ctx.restore();
-  if (opacity < 1) ctx.popOpacity(opacity);
+  if (opacity < 1) ctx.popOpacity();
   ctx.restore();
 }
 
 /** Paints one surface. Layout must be up to date (`computeSurfaceLayout`). */
-export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode): void {
-  ctx.clear();
-  paintNode(ctx, surface);
-  surface.needsPaint = false;
+export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode, damage: Rect | null = null): void {
+  paintNode(ctx, surface, damage);
 }

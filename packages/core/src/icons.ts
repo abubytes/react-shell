@@ -173,6 +173,49 @@ const ICONS: Record<string, Shape[]> = {
   'chevron-left': [{ stroke: line(14.5, 5.5, 8, 12, 14.5, 18.5), width: 2.3 }],
   'chevron-right': [{ stroke: line(9.5, 5.5, 16, 12, 9.5, 18.5), width: 2.3 }],
   'chevron-up': [{ stroke: line(5.5, 14.5, 12, 8, 18.5, 14.5), width: 2.3 }],
+  stop: [{ fill: roundRect(6, 6, 12, 12, 2) }],
+  info: [{ stroke: circle(12, 12, 9) }, { stroke: line(12, 11.5, 12, 16.5), width: 2.2 }, { fill: circle(12, 7.8, 1.3) }],
+  'wifi-off': [
+    { stroke: [...arc(12, 18.5, 13, 225, 315), ...arc(12, 18.5, 8.5, 225, 315), ...line(4, 3.5, 20, 20.5)], width: 2.2 },
+    { fill: circle(12, 18.5, 1.7) },
+  ],
+  ethernet: [
+    { stroke: roundRect(4, 4, 16, 16, 2), width: 1.8 },
+    { fill: polygon(8, 19, 8, 13, 16, 13, 16, 19) },
+    { stroke: [...line(9, 7.5, 9, 9.5), ...line(12, 7.5, 12, 9.5), ...line(15, 7.5, 15, 9.5)], width: 1.6 },
+  ],
+  bluetooth: [{ stroke: line(7, 7.5, 17, 16.5, 12, 21, 12, 3, 17, 7.5, 7, 16.5) }],
+  mic: [
+    { fill: roundRect(9, 2.5, 6, 11, 3) },
+    { stroke: [...arc(12, 11, 6.5, 0, 180), ...line(12, 18, 12, 21.5)] },
+  ],
+  sun: [
+    { fill: circle(12, 12, 4.4) },
+    {
+      stroke: [0, 45, 90, 135, 180, 225, 270, 315].flatMap((d) => [
+        ...line(12 + 8 * Math.cos(d * DEG), 12 + 8 * Math.sin(d * DEG), 12 + 10 * Math.cos(d * DEG), 12 + 10 * Math.sin(d * DEG)),
+      ]),
+    },
+  ],
+  moon: [
+    {
+      fill: [
+        { op: 'M', x: 14.5, y: 3.4 },
+        curve(8, 2, 3.2, 6.5, 3.2, 12.2),
+        curve(3.2, 17.5, 7.3, 20.8, 12, 20.8),
+        curve(16, 20.8, 19, 18.6, 20.4, 15),
+        curve(13.5, 16.8, 9.5, 9.5, 14.5, 3.4),
+        { op: 'Z' },
+      ],
+    },
+  ],
+  lock: [{ fill: roundRect(5, 10.5, 14, 10, 2) }, { stroke: [{ op: 'M', x: 7.8, y: 11 }, { op: 'L', x: 7.8, y: 8 }, { op: 'A', cx: 12, cy: 8, r: 4.2, start: PI, end: 2 * PI }, { op: 'L', x: 16.2, y: 11 }], width: 2.2 }],
+  user: [{ fill: circle(12, 8, 4.2) }, { fill: [{ op: 'M', x: 4, y: 20.5 }, curve(4, 11.5, 20, 11.5, 20, 20.5), { op: 'Z' }] }],
+  grid: [{ fill: [4, 13.5].flatMap((x) => [4, 13.5].flatMap((y) => roundRect(x, y, 6.5, 6.5, 1.5))) }],
+  menu: [{ stroke: [6.5, 12, 17.5].flatMap((y) => line(4, y, 20, y)), width: 2.2 }],
+  file: [{ stroke: [...roundRect(5, 3, 14, 18, 2), ...line(9, 9, 15, 9), ...line(9, 13, 15, 13)], width: 1.8 }],
+  'log-out': [{ stroke: [...line(10, 4, 4.5, 4, 4.5, 20, 10, 20), ...line(9.5, 12, 20, 12), ...line(16, 8, 20, 12, 16, 16)] }],
+  refresh: [{ stroke: arc(12, 12, 7.5, -20, 270), width: 2.2 }, { fill: polygon(11, 0.8, 16, 4.5, 11, 8.2) }],
   'chevron-down': [{ stroke: line(5.5, 9.5, 12, 16, 18.5, 9.5), width: 2.3 }],
 };
 
@@ -187,6 +230,14 @@ const ALIASES: Record<string, string> = {
   gear: 'settings',
   next: 'skip-next',
   previous: 'skip-prev',
+  apps: 'grid',
+  web: 'browser',
+  'volume-off': 'volume-mute',
+  brightness: 'sun',
+  logout: 'log-out',
+  reboot: 'refresh',
+  suspend: 'moon',
+  shutdown: 'power',
 };
 
 /** Shown for unknown names: visibly a placeholder, never a missing-glyph box. */
@@ -195,7 +246,7 @@ const FALLBACK: Shape[] = [{ stroke: circle(12, 12, 8) }, { fill: circle(12, 12,
 export const iconNames: readonly string[] = Object.keys(ICONS);
 
 export function hasIcon(name: string): boolean {
-  return (ALIASES[name] ?? name) in ICONS;
+  return Object.hasOwn(ICONS, ALIASES[name] ?? name);
 }
 
 /** Draws `name` centered in `rect`, scaled to its shorter side. */

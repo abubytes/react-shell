@@ -1,0 +1,231 @@
+// The Wayland RenderBackend, on top of @react-shell/native.
+import * as native from '@react-shell/native';
+import type { DrawContext } from '@react-shell/native';
+import type { LinearGradient, RGBA } from '@react-shell/style';
+import type {
+  BackendEvent,
+  BackendSurface,
+  FontSpec,
+  MeasureText,
+  OutputInfo,
+  PathCommand,
+  Radii,
+  Rect,
+  RenderBackend,
+  SurfaceConfig,
+  SurfacePaintContext,
+  TextLayoutOptions,
+} from './types.ts';
+
+function textStyle(font: FontSpec, options: TextLayoutOptions) {
+  return {
+    family: font.family,
+    size: font.size,
+    weight: font.weight,
+    // The C side reads values up to 4 as multipliers.
+    lineHeight: font.lineHeight > 4 ? font.lineHeight : 0,
+    letterSpacing: font.letterSpacing,
+    maxWidth: options.maxWidth ?? 0,
+    maxLines: options.ellipsize ? options.maxLines || 1 : 0,
+  };
+}
+
+const MEASURE_CACHE = 2000;
+const measured = new Map<string, { width: number; height: number }>();
+
+export const measureNativeText: MeasureText = (text, font, options) => {
+  const style = textStyle(font, options);
+  const key = `${style.size}|${style.weight}|${style.lineHeight}|${style.letterSpacing}|${style.maxWidth}|${style.maxLines}|${style.family}|${text}`;
+  let size = measured.get(key);
+  if (!size) {
+    size = native.measureText(text, style);
+    if (measured.size >= MEASURE_CACHE) measured.clear();
+    measured.set(key, size);
+  }
+  return { ...size };
+};
+
+/** Adapts the native drawing calls to what the painter expects. */
+export class NativePaintContext implements SurfacePaintContext {
+  constructor(private readonly draw: DrawContext) {}
+
+  save(): void {
+    this.draw.save();
+  }
+  restore(): void {
+    this.draw.restore();
+  }
+  translate(x: number, y: number): void {
+    this.draw.translate(x, y);
+  }
+  scale(x: number, y: number): void {
+    this.draw.scale(x, y);
+  }
+  rotate(radians: number): void {
+    this.draw.rotate(radians);
+  }
+  pushOpacity(alpha: number): void {
+    this.draw.pushOpacity(alpha);
+  }
+  popOpacity(): void {
+    this.draw.popOpacity();
+  }
+  fillRect(r: Rect, radii: Radii, color: RGBA): void {
+    this.draw.roundedRect(r.x, r.y, r.width, r.height, radii, color);
+  }
+  fillGradient(r: Rect, radii: Radii, gradient: LinearGradient): void {
+    this.draw.linearGradient(r.x, r.y, r.width, r.height, radii, gradient.angleDeg, gradient.stops);
+  }
+  strokeRect(r: Rect, radii: Radii, width: number, color: RGBA): void {
+    this.draw.strokeRoundedRect(r.x, r.y, r.width, r.height, radii, width, color);
+  }
+  drawShadow(r: Rect, radii: Radii, shadow: Parameters<SurfacePaintContext['drawShadow']>[2]): void {
+    const { spread } = shadow;
+    const radius = Math.max(...radii);
+    this.draw.shadow(
+      r.x - spread, r.y - spread, r.width + spread * 2, r.height + spread * 2,
+      radius > 0 ? Math.max(0, radius + spread) : 0,
+      shadow,
+    );
+  }
+  clipRect(r: Rect, radii: Radii): void {
+    this.draw.clipRoundedRect(r.x, r.y, r.width, r.height, radii);
+  }
+  drawText(text: string, x: number, y: number, height: number, font: FontSpec, color: RGBA, options: TextLayoutOptions): void {
+    this.draw.text(text, x, y, color, {
+      ...textStyle(font, options),
+      align: options.align,
+      ellipsize: options.ellipsize,
+      maxHeight: height,
+    });
+  }
+  fillPath(path: PathCommand[], color: RGBA): void {
+    this.draw.fillPath(path, color);
+  }
+  strokePath(path: PathCommand[], width: number, color: RGBA): void {
+    this.draw.strokePath(path, width, color);
+  }
+}
+
+function toNativeOptions(config: SurfaceConfig) {
+  return {
+    layer: config.layer,
+    anchor: (['top', 'bottom', 'left', 'right'] as const).filter((side) => config.anchor[side]),
+    width: config.width,
+    height: config.height,
+    exclusiveZone: config.exclusiveZone,
+    margin: config.margin,
+    keyboard: config.keyboardInteractivity === 'on_demand' ? ('on-demand' as const) : config.keyboardInteractivity,
+  };
+}
+
+class WaylandSurface implements BackendSurface {
+  readonly id: number;
+  private readonly context: NativePaintContext;
+
+  constructor(private readonly surface: native.Surface) {
+    this.id = surface.id;
+    this.context = new NativePaintContext(surface.draw);
+  }
+
+  get size() {
+    const { width, height, configured } = this.surface.size;
+    return configured ? { width, height } : null;
+  }
+
+  update(config: SurfaceConfig): void {
+    this.surface.updateConfig(toNativeOptions(config));
+  }
+
+  paint(damage: Rect | null, draw: (ctx: SurfacePaintContext, damage: Rect | null) => void): boolean {
+    const started = damage ? this.surface.beginFrameDamage(damage) : this.surface.beginFrame() && 'full';
+    if (!started) return false;
+    try {
+      draw(this.context, started === 'partial' ? damage : null);
+    } finally {
+      this.surface.endFrame(true);
+    }
+    return true;
+  }
+
+  setInputRegion(rects: Rect[]): void {
+    this.surface.setInputRects(rects);
+  }
+
+  destroy(): void {
+    this.surface.destroy();
+  }
+}
+
+function translate(event: native.NativeEvent): BackendEvent {
+  const { surfaceId } = event;
+  switch (event.type) {
+    case 'configure':
+    case 'frame':
+    case 'closed':
+      return event;
+    case 'pointer-enter':
+      return { type: 'pointerenter', surfaceId, x: event.x, y: event.y };
+    case 'pointer-leave':
+      return { type: 'pointerleave', surfaceId };
+    case 'pointer-motion':
+      return { type: 'pointermove', surfaceId, x: event.x, y: event.y };
+    case 'pointer-button':
+      return { type: 'pointerbutton', surfaceId, x: event.x, y: event.y, button: event.button, pressed: event.pressed };
+    case 'pointer-axis':
+      return { type: 'scroll', surfaceId, deltaX: event.deltaX, deltaY: event.deltaY };
+    case 'keyboard-enter':
+      return { type: 'keyboardenter', surfaceId };
+    case 'keyboard-leave':
+      return { type: 'keyboardleave', surfaceId };
+    case 'key':
+      return {
+        type: 'key',
+        surfaceId,
+        pressed: event.pressed,
+        repeat: event.repeat,
+        key: event.key,
+        text: event.text,
+        keysym: event.keysym,
+        ctrlKey: event.modifiers.ctrl,
+        shiftKey: event.modifiers.shift,
+        altKey: event.modifiers.alt,
+        metaKey: event.modifiers.super,
+      };
+    case 'outputs-changed':
+      return { type: 'outputs' };
+  }
+}
+
+/** Connects to the compositor. Throws if there is none or it lacks layer-shell. */
+export function connectWayland(displayName?: string): RenderBackend {
+  const display = native.Display.connect(displayName);
+  return {
+    createSurface(config) {
+      const { output } = config;
+      const outputs = display.outputs();
+      const name = typeof output === 'number' ? outputs[output]?.name : output;
+      return new WaylandSurface(
+        display.createSurface({ ...toNativeOptions(config), namespace: config.namespace, output: name }),
+      );
+    },
+    listen(onEvent) {
+      return display.watch(
+        (event) => onEvent(translate(event)),
+        () => onEvent({ type: 'disconnected' }),
+      );
+    },
+    measureText: measureNativeText,
+    outputs: (): OutputInfo[] =>
+      display.outputs().map((o, index) => ({
+        index,
+        name: o.name,
+        width: Math.round(o.width / o.scale),
+        height: Math.round(o.height / o.scale),
+        scale: o.scale,
+        refreshHz: o.refresh,
+      })),
+    setCursor: (cursor) => display.setCursor(cursor),
+    destroy: () => display.disconnect(),
+  };
+}

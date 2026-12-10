@@ -1,4 +1,5 @@
 import { createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
+import { useOutputs } from './outputs.ts';
 import type {
   IconProps,
   InputProps,
@@ -21,8 +22,16 @@ function NativeShell({ children }: ShellProps) {
   return createElement('shell-root', null, children);
 }
 
-function NativeSurface(props: SurfaceProps) {
+function NativeSurface(props: SurfaceProps): ReactElement {
+  if (props.output === 'all') return createElement(SurfacePerOutput, props);
   return createElement('shell-surface', props as object, props.children);
+}
+
+function SurfacePerOutput(props: SurfaceProps) {
+  const outputs = useOutputs();
+  return outputs.map((output) =>
+    createElement('shell-surface', { ...props, key: output.name, output: output.name } as object, props.children),
+  ) as unknown as ReactElement;
 }
 
 function NativeView(props: ViewProps) {
@@ -43,7 +52,13 @@ function NativePressable({
   onClick,
   onHoverChange,
   onScroll,
+  onWheel,
   onKeyDown,
+  onHoverIn,
+  onHoverOut,
+  onPressIn,
+  onPressOut,
+  onPointerMove,
   disabled = false,
   children,
 }: PressableProps) {
@@ -60,8 +75,14 @@ function NativePressable({
       onHoverChange: (next: boolean) => {
         setHovered(next);
         if (!next) setPressed(false);
-        if (!disabled || !next) onHoverChange?.(next);
+        if (disabled && next) return;
+        onHoverChange?.(next);
+        (next ? onHoverIn : onHoverOut)?.();
       },
+      onPressIn: disabled ? undefined : onPressIn,
+      onPressOut,
+      onPointerMove: disabled ? undefined : onPointerMove,
+      onWheel: disabled ? undefined : onWheel,
       onPressChange: disabled ? undefined : setPressed,
       onClick:
         disabled || (!onPress && !onClick)
