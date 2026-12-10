@@ -3,6 +3,17 @@
 Runs [Effect UI](https://ui.effect.website) components on react-shell's scene graph and, unchanged, in a browser.
 Findings and the plan: [docs/research-effect-ui.md](../../docs/research-effect-ui.md).
 
+An Effect UI component goes anywhere inside a react-shell surface:
+
+```tsx
+<Surface anchor={['top', 'right']}>
+  <Text>React</Text>
+  <EffectView component={VolumeCard} props={{ title }} layer={VolumeCardLive} />
+</Surface>
+```
+
+It uses react-shell only through public entries: `@react-shell/core`, `core/scene`, `services/vanilla`, `style` and `web`.
+
 Standalone on purpose: `packages/*` is a workspace glob, so a package.json there would rewrite the root lockfile.
 
     bun install                          # in this directory only

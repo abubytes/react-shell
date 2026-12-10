@@ -268,6 +268,16 @@ Merging rules, which differ from CSS:
 | `uppercase` `italic` `underline` `tabular-nums` | transform the string; the others have no equivalent |
 | `ring-*` `outline-*` `blur-*` | `border-*` |
 
+### Variants
+
+```tsx
+<View className="bg-zinc-800 hover:bg-zinc-700 active:bg-indigo-500 data-[open=true]:rounded-b-none" data-open={open} />
+```
+
+`hover:` `active:` `focus:` `disabled:` follow the element, and natively without rendering. `data-[name]:` `data-[name=value]:` `aria-name:` follow its attributes. Several can be combined: `hover:data-[open]:bg-x`. Classes with variants beat those without. Others, like `sm:` and `group-hover:`, are ignored.
+
+`tw(className, state)` resolves them for a given `{ hovered, pressed, focused, disabled, attributes }`.
+
 ### ShellStyle
 
 The object form, for values computed at run time. The full type is in [types.ts](../packages/style/src/types.ts).
@@ -534,6 +544,8 @@ Ticks on the wall clock. Pass `60_000` if you do not show seconds.
 
 `{ cpuPercent: number; ramPercent: number; ramUsedBytes: number; ramTotalBytes: number; isMock: boolean }`
 
+Renders at each poll, as some byte count always changes. `useSystemStat('cpuPercent')` gives one number and renders when that does.
+
 ### useApps()
 
 ```ts
@@ -640,6 +652,8 @@ function Dialog({ onClose }: { onClose: () => void }) {
 
 `KeyEvent` has a DOM-style `key` (`'a'`, `'Enter'`, `'ArrowLeft'`), the `text` it types, and `ctrlKey` `shiftKey` `altKey` `metaKey`. Click and scroll events carry `x` and `y` in surface pixels. All have `stopPropagation()` and `preventDefault()`.
 
+`onPointerDown` and `onPointerUp` come from every mouse button, told apart by `event.button` (0 left, 1 middle, 2 right); `onContextMenu` from the right one. `onPressIn`, `onPressOut` and `onClick` are the left button's. `onKeyUp` bubbles like `onKeyDown`.
+
 **Global shortcuts** belong to the compositor, and there is no command to toggle part of a running shell (**planned**). For now either start a one-shot process from a Hyprland `bind`, as [minimal-launcher](../examples/minimal-launcher) does, or open a Unix socket of your own.
 
 ## Multi-monitor
@@ -703,6 +717,34 @@ createRoot(document.getElementById('root')!).render(
 Keep `renderShell` behind `if (import.meta.main)`, as the examples do, so importing the component does not open a window.
 
 **The preview is for layout and look, not pixels.** It differs in text rendering, focus rules, exclusive zones (drawn but not reserved), `backdrop-blur` (web only) and the sizes of surfaces, which scale with the window.
+
+## Below React
+
+Two entries are for code that isn't React:
+
+`@react-shell/core/scene` is the tree of nodes that React draws with: `ShellNode`, `createShellContainer`, `InputDispatcher` and others, documented in [scene.ts](../packages/core/src/scene.ts). Another UI library can draw into a `<SceneView>` (native only):
+
+```tsx
+function Host() {
+  const mount = (node: ShellNode | null) => {
+    if (!node) return;
+    const child = new ShellNode('view', { className: 'w-10 h-10 bg-white', focusable: true });
+    node.appendChild(child);
+    child.focus();
+    return () => node.removeChild(child);
+  };
+  return <Surface width={100} height={100} keyboardInteractivity="exclusive"><SceneView ref={mount} /></Surface>;
+}
+```
+
+It is an inner API: expect it to change. The [Effect UI spike](../spikes/effect-ui) is built on it.
+
+`@react-shell/services/vanilla` has the services without their hooks:
+
+```ts
+const clock = createClockService();
+const stop = clock.store.subscribe(() => console.log(clock.store.get().time));
+```
 
 ## Testing
 

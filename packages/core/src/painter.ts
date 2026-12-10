@@ -257,10 +257,11 @@ function paintLayered(ctx: SurfacePaintContext, node: ShellNode, opacity: number
   if (fresh || node.layerDamage.length > 0) {
     const damage = fresh ? null : node.layerDamage.map(toPixels);
     const areas = damage && damage.map((r) => ({ ...r, x: r.x - x, y: r.y - y }));
+    const cull = damage && damage.map(widen);
     layer.paint(areas, (inner) => {
       inner.save();
       inner.translate(-x, -y);
-      paintContent(inner, node, 1, damage, null);
+      paintContent(inner, node, 1, cull, null);
       inner.restore();
     });
   }
@@ -271,9 +272,12 @@ function paintLayered(ctx: SurfacePaintContext, node: ShellNode, opacity: number
   ctx.restore();
 }
 
+/** Backends clear a little more than the damage, for antialiased edges, so what is there has to be painted too. */
+const widen = ({ x, y, width, height }: Rect): Rect => ({ x: x - 2, y: y - 2, width: width + 4, height: height + 4 });
+
 /** Paints one surface. Layout must be up to date (`computeSurfaceLayout`). */
 export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode, damage: Rect[] | null = null): void {
-  paintNode(ctx, surface, damage);
+  paintNode(ctx, surface, damage && damage.map(widen));
 }
 
 const TRANSPARENT: RGBA = { r: 0, g: 0, b: 0, a: 0 };

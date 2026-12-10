@@ -1,5 +1,7 @@
 # Effect UI on react-shell
 
+**Update, 2026-12-11:** plan step 1 is done but for moving the spike to a package. [What changed](#changes-needed-elsewhere-in-priority-order).
+
 Researched 2026-12-10 against Effect UI commit `9a74c82` (2026-12-01) and `effect` 4.1.6.
 Paths starting with `packages/ui*` are in [Effect-TS/ui](https://github.com/Effect-TS/ui). The proof is in [spikes/effect-ui](../spikes/effect-ui).
 
@@ -66,7 +68,7 @@ React tree (packages/web)
 ```
 
 - React owns one container node and Effect UI owns its children. Neither diffs the other's nodes.
-- Classes resolve through our `tw()`. The adapter handles `hover:`, `active:`, `focus:`, `disabled:`, `data-[x]:` and `aria-x:` before calling it.
+- Classes resolve through our `tw()`, `hover:`, `active:`, `focus:`, `disabled:`, `data-[x]:` and `aria-x:` included.
 - On the web a style sheet is generated from the same `tw()`, one rule per class string, so no Tailwind build is needed.
 - `Host.runsMounts` may be a function that stands in for each mount and sends the result its body would have sent. That is the route to popups: one native implementation per mount name (`TrackPosition`, `TrackPanel`, `TrackDialog`, `TrackMenu`, `TrackSelect`, …).
 
@@ -85,9 +87,9 @@ WebKitGTK 6 is installed on this machine. A layer-shell WebKit window would run 
 
 ## What works today
 
-Evidence is in `artifacts/effect-ui/`: `wayland-crop.png` (headless Hyprland), `native-initial.png`, `native-after-input.png` (Cairo, after synthetic input) and `web.png` (Chrome).
+Evidence is in `artifacts/effect-ui/`: `wayland-crop.png` and `wayland-after-input.png` (an `<EffectView>` between React components in one surface on headless Hyprland, before and after real pointer clicks and keys), `native-initial.png`, `native-after-input.png` (Cairo, after synthetic input) and `web.png` (Chrome).
 
-Covered by tests (12 pass):
+Covered by tests (13 pass):
 
 - Kit Button, Switch and Progress draw; presses run Commands; disabled buttons ignore presses.
 - Tab and Enter work. A controlled input edits, and gives way when the Model rejects text.
@@ -109,43 +111,52 @@ Drawing isn't working. Of the mount-using ones I pressed:
 | Tabs | The new panel appears, the old one stays |
 | Accordion, Collapsible, Menu, Select, NumberField | No visible response |
 
-I did not diagnose each. Missing mounts (exit transitions never report finishing) and missing `pointerdown` payloads are the likely causes.
+I did not diagnose each. Missing mounts are the likely cause (exit transitions never report finishing). Pointer events now carry coordinates and buttons; pressing these again gave the same results.
 
 Measured on this machine, inside Bun: importing Effect UI adds **33 MB RSS** (42 to 75 MB) and about **450 ms** of startup from unbundled files. A service change reaches the scene in **0.6 ms** at the median and 3 to 7 ms at p95, before layout and paint.
 
-Not verified: real pointer clicks on Wayland (the compositor run only shows drawing), HiDPI, accessibility, DevTools, Effect UI's routing and queries on our host.
+Not verified: HiDPI, accessibility, DevTools, Effect UI's routing and queries on our host.
 
 ## Known gaps in the adapter
 
 - Inline text flow is approximated by wrapping rows; mixed bold and plain text won't wrap like a paragraph.
 - `svg`, `img`, `canvas`, `select`, `textarea`, `dialog` and `table` throw a clear error.
 - Inputs have no selection, clipboard or IME.
-- Pointer events carry no coordinates except on click. No `contextmenu`, drag, or document-level listeners.
+- No drag or document-level listeners. Pointer enter and leave carry no coordinates.
 - `group-*`, `sm:` and `not-*` variants and CSS custom properties are ignored.
 - On the web, focus and hover come from the browser, so `focus:` rules can differ slightly.
 
 ## Changes needed elsewhere, in priority order
 
+### Done
+
+| | Where |
+| --- | --- |
+| The scene API: `ShellNode`, `walkNodes`, `computeSurfaceLayout`, `createShellContainer`, `InputDispatcher`, and `SceneView` to host foreign nodes | `@react-shell/core/scene` |
+| Focusing a node | `node.focus()`, `node.blur()`, `handle.focus(node)` |
+| Pointer events with coordinates and the button; right click; key up | `onPointerDown`, `onPointerUp`, `onContextMenu`, `onKeyUp` |
+| `hover:`, `active:`, `focus:`, `disabled:`, `data-[x]:`, `aria-x:` | `tw(className, state)`; `variantRules` for style sheets. Scene nodes keep track of their own state, so they also work in `className` of any `<View>` |
+| Services without React | `@react-shell/services/vanilla` |
+| Compiling under `exactOptionalPropertyTypes` | all packages the spike uses |
+| `<EffectView>` | [EffectView.native.tsx](../spikes/effect-ui/src/EffectView.native.tsx) |
+
 ### packages/core
 
-1. **Export the scene API**: `ShellNode`, `walkNodes`, `computeSurfaceLayout`, `createShellContainer`, `InputDispatcher` and the native primitives' `ref` type, from a `@react-shell/core/scene` entry. The spike imports source files by path.
-2. **Expose focus**: a way to focus a node on the running shell (`handle.focus(node)`). `HtmlCommand.focus` needs it, and the dispatcher is private to the runtime.
-3. **Press events with coordinates and button on every node**, plus right click (`contextmenu`) and key up. `onPressChange` gives only a boolean. `onPressIn`, `onPressOut` and `onPointerMove` in the new `types.ts` cover much of this.
-4. **Anchored popups**: an xdg-popup or overlay surface placed against a node's rect, dismissed by an outside press. This unlocks Menu, Select, Combobox, Tooltip and Popover, and React components need it too.
-5. **Export the input editor** as a pure function (text, caret, key) so React's `Input` and this host share one.
-6. **Placeholder and input text is clipped at the left edge**: the "T" of "Type a note" loses its overhang in `native-initial.png`. `paintText` clips to the content box.
+1. **Anchored popups**: an xdg-popup or overlay surface placed against a node's rect, dismissed by an outside press. This unlocks Menu, Select, Combobox, Tooltip and Popover, and React components need it too. Of the pieces, `onPressOutside` exists, on surfaces with exclusive keyboard focus and on Hyprland only. What is missing is:
+   - `get_popup` and an `xdg_positioner` in the C library, with the events `configure` and `popup_done`;
+   - a scene node that becomes one, and stays inside its parent in the React tree;
+   - a host element in the adapter for `popover`, and stand-ins for the kit's `TrackPosition`, `TrackPanel`, `TrackMenu`, `TrackSelect` and `TrackDialog` mounts.
+2. **Export the input editor** as a pure function (text, caret, key) so React's `Input` and this host share one.
+3. **Placeholder and input text is clipped at the left edge**: the "T" of "Type a note" loses its overhang in `native-initial.png`. `paintText` clips to the content box.
 
 ### packages/style
 
-1. **Variants in `tw()`**: move the `hover:`, `data-[]:`, `aria-*:` and `disabled:` resolution from `spikes/effect-ui/src/css.ts` here. React's `hoverClassName` could then go.
-2. **Compile under `exactOptionalPropertyTypes`** (`tw.ts:294`, `tw.ts:471`; also `core/src/nodes.ts:437`).
-3. **`styleToCssText`**: a string form of `styleToCss`, for style sheets.
-4. Inline SVG or an image node in the painter would lift the `svg` and `img` errors.
+1. **`styleToCssText`**: a string form of `styleToCss`, for style sheets.
+2. An SVG node, for `svg` written out in a view. `<img>` can now be mapped to the `image` node; the adapter doesn't do it yet.
 
 ### packages/services
 
-1. **Export the non-React creators from a React-free entry** (`createAudioService` and friends with `types.ts`). Today each file also imports React hooks.
-2. **Publish an Effect entry** (`@react-shell/services/effect`) with one `Context.Service` per service and `changes(store)`. Keep `effect` an optional peer.
+1. **Publish an Effect entry** (`@react-shell/services/effect`) with one `Context.Service` per service and `changes(store)`. Keep `effect` an optional peer.
 
 ### Repository
 
@@ -156,7 +167,7 @@ Not verified: real pointer clicks on Wayland (the compositor run only shows draw
 
 | Step | Work | Estimate |
 | --- | --- | --- |
-| 1 | Core 1 to 3, style 1; move the spike to `packages/effect-ui` | 3 days |
+| 1 | ~~Scene API, focus, events, variants~~ done; move the spike to `packages/effect-ui` | 1 day |
 | 2 | `@react-shell/services/effect` for every service | 2 days |
 | 3 | Mount stand-ins for transitions and focus: Accordion, Collapsible, Tabs, Toast | 1 week |
 | 4 | Anchored popups: Positioning, Menu, Select, Combobox, Tooltip, Popover | 2 weeks |

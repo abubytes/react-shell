@@ -4,8 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { useState } from 'react';
 import { AnimatedValue, createAnimatedStyle } from '@react-shell/animation';
+import { OffscreenSurface } from '@react-shell/native';
+import { collectDamage } from './damage.ts';
+import { computeSurfaceLayout } from './nodes.ts';
+import { paintSurface } from './painter.ts';
+import { createShellContainer } from './reconciler.ts';
 import { ShellRuntime } from './runtime.ts';
 import { FakeBackend, settle } from './testing.ts';
+import { NativePaintContext } from './wayland.ts';
 import { Icon, iconNames, Image, Input, renderOffscreen, renderToPng, Surface, Text, View, type OffscreenRender } from './index.ts';
 
 let render: OffscreenRender | null = null;
@@ -264,4 +270,43 @@ describe('Image', () => {
     r.update(<App color="blue" />);
     expect(rgb(5, 5)).toEqual([0, 0, 255, 255]);
   });
+});
+
+test('a partial repaint leaves no seams, not even at the edges of clipped boxes', async () => {
+  // What a compositor sees: only the damage is redrawn. Compared with drawing everything.
+  const target = new OffscreenSurface(120, 60);
+  const context = new NativePaintContext(target.draw);
+  const Scene = ({ n = 0, y = 20 }) => (
+    <Surface width={120} height={60}>
+      <View className={`absolute left-0 top-0 w-[40px] bg-emerald-500`} style={{ height: y, opacity: n % 2 ? 0.5 : 1 }} />
+      <View className="absolute left-[4px] w-[100px] h-[8px] rounded-full bg-zinc-700 overflow-hidden" style={{ top: 20 }}>
+        <View className="w-[60px] h-full rounded-full bg-sky-400" />
+      </View>
+    </Surface>
+  );
+  const reference = renderOffscreen(<Scene />);
+  const container = createShellContainer({ sync: true });
+  try {
+    for (const [i, scene] of [<Scene />, <Scene n={1} />, <Scene n={2} y={18} />, <Scene n={3} y={18} />, <Scene n={4} y={18} />, <Scene n={5} y={19} />, <Scene n={6} y={19} />, <Scene n={7} y={17} />, <Scene n={8} y={17} />, <Scene n={4} y={20} />].entries()) {
+      container.render(scene);
+      const surface = container.root.children[0]!;
+      computeSurfaceLayout(surface, 120, 60);
+      const damage = collectDamage(surface);
+      const partial = i > 0 && target.beginFrameDamage(damage) === 'partial';
+      if (i === 0) target.beginFrame();
+      paintSurface(context, surface, partial ? damage : null);
+      target.endFrame();
+      reference.update(scene);
+      for (let py = 0; py < 60; py++) {
+        for (let px = 0; px < 120; px++) {
+          const [a, b] = [target.getPixel(px, py), reference.pixel(px, py)];
+          if (a.r !== b.r || a.g !== b.g || a.b !== b.b || a.a !== b.a) throw new Error(`step ${i}, ${px},${py}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
+        }
+      }
+    }
+  } finally {
+    target.destroy();
+    reference.dispose();
+    container.unmount();
+  }
 });
