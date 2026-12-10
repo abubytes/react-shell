@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "paths": {
+      "@react-shell/style": ["../../packages/style/src/index.ts"],
+      "@react-shell/animation": ["../../packages/animation/src/index.ts"],
+      "@react-shell/layout": ["../../packages/layout/src/index.ts"],
+      "@react-shell/services": ["../../packages/services/src/index.ts"],
+      "@react-shell/web": ["../../packages/web/src/index.ts"]
+    }
+  },
+  "include": ["src/**/*", "test/**/*"]
+}
