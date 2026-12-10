@@ -111,6 +111,8 @@ RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid);
  * (first frame, resize), so always issue all drawing that touches the rect; on 1, all of it. */
 RS_API int rs_surface_begin_frame_damage(rs_display_t *d, int32_t sid, double x, double y, double w,
                                          double h);
+/* The same for up to 8 rectangles at once: x, y, w, h of each. */
+RS_API int rs_surface_begin_frame_rects(rs_display_t *d, int32_t sid, const double *rects, int count);
 RS_API int rs_surface_end_frame(rs_display_t *d, int32_t sid, int request_frame_callback);
 /* Ask for a FRAME event without drawing. -1 if the surface is not on screen yet. */
 RS_API int rs_surface_request_frame(rs_display_t *d, int32_t sid);

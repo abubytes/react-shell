@@ -1,8 +1,7 @@
 // Keeps on-screen surfaces in sync with the React tree: layout, painting, input and animation frames.
 import { getFrameClock, setFrameClock, type FrameCallback, type FrameClock } from '@react-shell/animation';
 import type { ReactNode } from 'react';
-import { collectDamage } from './damage.ts';
-import { union } from './geometry.ts';
+import { addDamage, collectDamage } from './damage.ts';
 import { InputDispatcher, inputRegion } from './input.ts';
 import { collectSurfaces, computeSurfaceLayout, setTextMeasurer, type ShellNode } from './nodes.ts';
 import { getOutputs, setOutputs } from './outputs.ts';
@@ -93,7 +92,8 @@ interface SurfaceView {
   configured: boolean;
   /** A frame is on its way to the screen; don't draw until its `frame` event. */
   waiting: boolean;
-  damage: Rect | null;
+  /** Areas to redraw. */
+  damage: Rect[];
   region: string;
 }
 
@@ -399,9 +399,9 @@ export class ShellRuntime {
 
     let start = performance.now();
     node.needsPaint = false;
-    view.damage = union(view.damage, collectDamage(node));
+    for (const rect of collectDamage(node)) addDamage(view.damage, rect);
     const { damage } = view;
-    if (damage) {
+    if (damage.length > 0) {
       const region = inputRegion(node);
       const regionKey = JSON.stringify(region);
       if (regionKey !== view.region) {
@@ -411,22 +411,21 @@ export class ShellRuntime {
     }
     this.stats.otherMs += performance.now() - start;
 
-    if (damage) {
+    if (damage.length > 0) {
       start = performance.now();
-      const area = { x: 0, y: 0, width: view.width, height: view.height };
-      const whole = damage.x <= 0 && damage.y <= 0 && damage.x + damage.width >= area.width && damage.y + damage.height >= area.height;
+      const whole = damage.some(({ x, y, width, height }) => x <= 0 && y <= 0 && x + width >= view.width && y + height >= view.height);
       let drew = false;
       try {
-        drew = view.native.paint(whole ? null : damage, (ctx, area) => {
-          if (area) this.stats.partialFrames++;
-          paintSurface(ctx, node, area);
+        drew = view.native.paint(whole ? null : damage, (ctx, areas) => {
+          if (areas) this.stats.partialFrames++;
+          paintSurface(ctx, node, areas);
         });
       } catch (error) {
         console.error('[react-shell] painting failed:', error);
         drew = true;
       }
       if (drew) {
-        view.damage = null;
+        view.damage = [];
         view.waiting = true;
         this.stats.frames++;
         this.stats.paintMs += performance.now() - start;
@@ -437,6 +436,8 @@ export class ShellRuntime {
             surface: view.config.namespace,
             ms: performance.now() - begun,
             paintMs: performance.now() - start,
+            layout: laidOut,
+            damage: whole ? 'all' : damage.map(({ x, y, width, height }) => [x, y, width, height]),
             cpuMs: (cpu.user + cpu.system) / 1000,
           });
         }
@@ -583,7 +584,7 @@ export class ShellRuntime {
       height: size?.height ?? 0,
       configured: size !== null,
       waiting: false,
-      damage: null,
+      damage: [],
       region: '',
     });
   }

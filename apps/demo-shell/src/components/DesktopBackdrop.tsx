@@ -1,17 +1,36 @@
 import { Surface, View, Text, Icon } from '@react-shell/core';
-import { useClock, useSystemStats, useHyprlandWorkspaces } from '@react-shell/services';
+import { useClock, useSystemStat, useHyprlandWorkspaces } from '@react-shell/services';
 
 const FONT = { fontFamily: 'IBM Plex Sans, system-ui, sans-serif' } as const;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function DesktopBackdrop() {
-  const { time, weekday, date } = useClock();
-  const { cpuPercent, ramPercent } = useSystemStats();
-  const { workspaces, activeId } = useHyprlandWorkspaces();
+// What changes every second is in components of its own, so that the rest doesn't render with it.
 
-  const cpu = clamp(cpuPercent, 0, 100);
-  const ram = clamp(ramPercent, 0, 100);
+function Clock() {
+  const { time, weekday, date } = useClock();
+  return (
+    <View className="flex flex-col gap-1">
+      <Text className="text-[52px] leading-none font-bold text-white/90 tracking-tight" style={FONT}>
+        {time}
+      </Text>
+      <Text className="text-base text-slate-300/90 font-medium" style={FONT}>
+        {`${weekday}, ${date}`}
+      </Text>
+    </View>
+  );
+}
+
+function Percent({ stat }: { stat: 'cpuPercent' | 'ramPercent' }) {
+  return (
+    <Text className="text-[11px] text-slate-300 font-medium tabular-nums" style={FONT}>
+      {`${Math.round(clamp(useSystemStat(stat), 0, 100))}%`}
+    </Text>
+  );
+}
+
+export function DesktopBackdrop() {
+  const { workspaces, activeId } = useHyprlandWorkspaces();
 
   const visibleWorkspaces = [...workspaces]
     .filter((ws) => ws.id > 0)
@@ -30,26 +49,15 @@ export function DesktopBackdrop() {
     >
       <View className="flex flex-col justify-end w-full h-full gap-3">
         <View className="flex flex-row items-end justify-between w-full">
-          <View className="flex flex-col gap-1">
-            <Text className="text-[52px] leading-none font-bold text-white/90 tracking-tight" style={FONT}>
-              {time}
-            </Text>
-            <Text className="text-base text-slate-300/90 font-medium" style={FONT}>
-              {`${weekday}, ${date}`}
-            </Text>
-          </View>
+          <Clock />
 
           <View className="flex flex-col items-end gap-2 pb-1">
             <View className="flex flex-row items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
               <Icon name="cpu" size={13} color="#22d3ee" />
-              <Text className="text-[11px] text-slate-300 font-medium tabular-nums" style={FONT}>
-                {`${Math.round(cpu)}%`}
-              </Text>
+              <Percent stat="cpuPercent" />
               <View className="w-[1px] h-3 bg-white/10 mx-0.5" />
               <Icon name="memory" size={13} color="#a78bfa" />
-              <Text className="text-[11px] text-slate-300 font-medium tabular-nums" style={FONT}>
-                {`${Math.round(ram)}%`}
-              </Text>
+              <Percent stat="ramPercent" />
             </View>
           </View>
         </View>

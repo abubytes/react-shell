@@ -28,17 +28,37 @@ function inkRect(node: ShellNode): Rect {
   return { x: x - left, y: y - top, width: width + left + right, height: height + top + bottom };
 }
 
+const MAX_RECTS = 4;
+
+const area = (r: Rect) => r.width * r.height;
+
+/** Adds to a list of areas to redraw, joining those that are cheaper to redraw as one. */
+export function addDamage(list: Rect[], rect: Rect | null): void {
+  if (!rect || isEmpty(rect)) return;
+  for (let i = 0; i < list.length; i++) {
+    const joined = union(list[i]!, rect)!;
+    if (list.length === MAX_RECTS || area(joined) <= (area(list[i]!) + area(rect)) * 1.5 + 4096) {
+      list.splice(i, 1);
+      return addDamage(list, joined);
+    }
+  }
+  list.push(rect);
+}
+
 /**
- * Refreshes every node's painted bounds and returns the area that changed since
- * the last call, or null if nothing did. Layout must be up to date.
+ * Refreshes every node's painted bounds and returns the areas that changed since
+ * the last call. Layout must be up to date.
  */
-export function collectDamage(surface: ShellNode): Rect | null {
-  let damage = surface.staleArea;
+export function collectDamage(surface: ShellNode): Rect[] {
+  const damage: Rect[] = [];
+  addDamage(damage, surface.staleArea);
   surface.staleArea = null;
+  const { moved } = surface;
+  surface.moved = false;
 
   const forget = (node: ShellNode) => {
     if (!node.bounds) return;
-    damage = union(damage, node.bounds);
+    addDamage(damage, node.bounds);
     const stack = [node];
     for (let n = stack.pop(); n; n = stack.pop()) {
       n.bounds = n.ownBounds = null;
@@ -47,6 +67,9 @@ export function collectDamage(surface: ShellNode): Rect | null {
   };
 
   const visit = (node: ShellNode, matrix: Matrix | null, clip: Rect, forced: boolean): Rect | null => {
+    // Nothing changed in here, nor around it.
+    if (!forced && !moved && !node.treeDirty) return node.bounds;
+    node.treeDirty = false;
     const style = node.style;
     if (style.display === 'none' || (style.opacity ?? 1) < 0.004) {
       node.paintDirty = false;
@@ -59,7 +82,10 @@ export function collectDamage(surface: ShellNode): Rect | null {
 
     const visible = intersect(boundsOf(inkRect(node), matrix), clip);
     const own = isEmpty(visible) ? null : visible;
-    if (forced || !sameRect(own, node.ownBounds)) damage = union(damage, union(node.ownBounds, own));
+    if (forced || !sameRect(own, node.ownBounds)) {
+      addDamage(damage, node.ownBounds);
+      addDamage(damage, own);
+    }
     node.ownBounds = own;
 
     if (style.overflow === 'hidden' || style.overflow === 'scroll') clip = intersect(clip, boundsOf(node.rect, matrix));
@@ -70,13 +96,9 @@ export function collectDamage(surface: ShellNode): Rect | null {
   };
 
   visit(surface, null, EVERYWHERE, false);
-  if (!damage) return null;
-  const x = Math.floor(damage.x) - 1;
-  const y = Math.floor(damage.y) - 1;
-  return {
-    x,
-    y,
-    width: Math.ceil(damage.x + damage.width) + 1 - x,
-    height: Math.ceil(damage.y + damage.height) + 1 - y,
-  };
+  return damage.map((r) => {
+    const x = Math.floor(r.x) - 1;
+    const y = Math.floor(r.y) - 1;
+    return { x, y, width: Math.ceil(r.x + r.width) + 1 - x, height: Math.ceil(r.y + r.height) + 1 - y };
+  });
 }

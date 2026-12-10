@@ -162,13 +162,14 @@ function isPlainFill(node: ShellNode): boolean {
 export function paintNode(
   ctx: SurfacePaintContext,
   node: ShellNode,
-  cull: Rect | null = null,
+  cull: Rect[] | null = null,
   /** The ancestors' transforms; null is the identity. */
   matrix: Matrix | null = null,
 ): void {
   const style = node.style;
   if (style.display === 'none') return;
-  if (cull && !(node.bounds && overlaps(node.bounds, cull))) return;
+  const { bounds } = node;
+  if (cull && !(bounds && cull.some((area) => overlaps(bounds, area)))) return;
   const opacity = Math.min(1, style.opacity ?? 1);
   if (opacity < 0.004) return; // below one 8-bit step
 
@@ -222,6 +223,6 @@ export function paintNode(
 }
 
 /** Paints one surface. Layout must be up to date (`computeSurfaceLayout`). */
-export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode, damage: Rect | null = null): void {
+export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode, damage: Rect[] | null = null): void {
   paintNode(ctx, surface, damage);
 }

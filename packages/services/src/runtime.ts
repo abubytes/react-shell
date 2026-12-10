@@ -186,6 +186,60 @@ export function every(fn: () => void, ms: number): () => void {
   return () => clearInterval(timer);
 }
 
+interface WallClockTask {
+  fn: () => void;
+  intervalMs: number;
+  due: number;
+}
+
+const wallClockTasks = new Set<WallClockTask>();
+let cancelWallClock: (() => void) | null = null;
+
+const nextBoundary = (now: number, intervalMs: number) => now + intervalMs - (now % intervalMs);
+
+function armWallClock(): void {
+  cancelWallClock?.();
+  cancelWallClock = null;
+  if (wallClockTasks.size === 0) return;
+  const now = Date.now();
+  let next = Infinity;
+  for (const task of wallClockTasks) {
+    // The clock was set back.
+    if (task.due > now + task.intervalMs) task.due = nextBoundary(now, task.intervalMs);
+    next = Math.min(next, task.due);
+  }
+  cancelWallClock = delay(runWallClock, Math.max(0, next - now));
+}
+
+function runWallClock(): void {
+  const now = Date.now();
+  for (const task of [...wallClockTasks]) {
+    // Timers may fire a hair early; what isn't due yet waits out the rest.
+    if (task.due > now || !wallClockTasks.has(task)) continue;
+    task.due = nextBoundary(now, task.intervalMs);
+    try {
+      task.fn();
+    } catch (error) {
+      console.error('[services] timer threw:', error);
+    }
+  }
+  armWallClock();
+}
+
+/**
+ * Runs `fn` on every wall-clock multiple of `intervalMs`. Everything due at the same moment
+ * runs in one go, so that it wakes the process and repaints the screen only once.
+ * Never keeps the process alive. Returns cancel.
+ */
+export function onWallClock(fn: () => void, intervalMs: number): () => void {
+  const task = { fn, intervalMs, due: nextBoundary(Date.now(), intervalMs) };
+  wallClockTasks.add(task);
+  armWallClock();
+  return () => {
+    if (wallClockTasks.delete(task)) armWallClock();
+  };
+}
+
 export interface BackoffOptions {
   minMs: number;
   maxMs: number;

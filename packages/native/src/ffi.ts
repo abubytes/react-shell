@@ -78,7 +78,7 @@ const library = dlopen(libraryPath, {
   rs_offscreen_destroy: { args: [s], returns: 'void' },
 
   rs_surface_begin_frame: { args: [d, s], returns: 'i32' },
-  rs_surface_begin_frame_damage: { args: [d, s, ...box], returns: 'i32' },
+  rs_surface_begin_frame_rects: { args: [d, s, 'ptr', 'i32'], returns: 'i32' },
   rs_surface_end_frame: { args: [d, s, 'i32'], returns: 'i32' },
   rs_surface_request_frame: { args: [d, s], returns: 'i32' },
   rs_surface_save_png: { args: [d, s, 'ptr'], returns: 'i32' },

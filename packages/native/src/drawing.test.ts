@@ -231,6 +231,33 @@ test('a damage frame keeps the rest of the picture', () => {
   expectPixel(s, 90, 10, 255, 0, 0, 255);
 });
 
+test('a damage frame of several areas keeps what is between them', () => {
+  const s = surface(100, 20);
+  s.beginFrame();
+  s.draw.roundedRect(0, 0, 100, 20, 0, red);
+  s.endFrame();
+  expect(s.beginFrameDamage([{ x: 0, y: 0, width: 20, height: 20 }, { x: 80, y: 0, width: 20, height: 20 }])).toBe('partial');
+  s.draw.roundedRect(0, 0, 100, 20, 0, rgba(0, 0, 1, 1));
+  s.endFrame();
+  for (const x of [10, 90]) expectPixel(s, x, 10, 0, 0, 255, 255);
+  for (const x of [30, 50, 70]) expectPixel(s, x, 10, 255, 0, 0, 255);
+});
+
+test('a shadow redrawn in part, inside or beside its box, looks the same', () => {
+  const scene = (g: DrawContext) => {
+    g.shadow(30, 30, 60, 40, 10, { offsetX: 0, offsetY: 4, blur: 12, color: rgba(0, 0, 0, 1) });
+    g.roundedRect(30, 30, 60, 40, 10, rgba(1, 0, 0, 0.5));
+  };
+  const whole = render(120, 100, scene);
+  const s = render(120, 100, scene);
+  for (const [x, y, width, height] of [[45, 32, 20, 30], [31, 45, 50, 10], [32, 32, 10, 10], [85, 60, 30, 30], [0, 0, 9, 9]] as const) {
+    s.beginFrameDamage({ x, y, width, height });
+    scene(s.draw);
+    s.endFrame();
+  }
+  for (let y = 0; y < 100; y += 3) for (let x = 0; x < 120; x += 3) expect(s.getPixel(x, y)).toEqual(whole.getPixel(x, y));
+});
+
 test('the first damage frame is a full one', () => {
   const s = surface(20, 20);
   expect(s.beginFrameDamage({ x: 0, y: 0, width: 1, height: 1 })).toBe('full');

@@ -27,7 +27,7 @@ export class FakeSurface implements BackendSurface {
   size: { width: number; height: number } | null = null;
   destroyed = false;
   /** One entry per painted frame. */
-  frames: { damage: Rect | null; calls: PaintCall[] }[] = [];
+  frames: { damage: Rect[] | null; calls: PaintCall[] }[] = [];
   region: Rect[] = [];
   updates: SurfaceConfig[] = [];
   /** Simulates a compositor that holds every buffer. */
@@ -42,7 +42,7 @@ export class FakeSurface implements BackendSurface {
     this.config = config;
     this.updates.push(config);
   }
-  paint(damage: Rect | null, draw: (ctx: SurfacePaintContext, damage: Rect | null) => void): boolean {
+  paint(damage: Rect[] | null, draw: (ctx: SurfacePaintContext, damage: Rect[] | null) => void): boolean {
     if (this.busy) return false;
     const ctx = recordingContext();
     const area = this.frames.length === 0 ? null : damage;

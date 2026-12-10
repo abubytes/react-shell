@@ -5,7 +5,7 @@ import {
   useAudio,
   useBattery,
   useNetwork,
-  useSystemStats,
+  useSystemStat,
 } from '@react-shell/services';
 import { usePlayer } from './usePlayer.ts';
 import { COLOR, FONT, PANEL_CLASS, PANEL_SHADOW, SPRING_PANEL, clamp } from './theme.ts';
@@ -203,7 +203,6 @@ function Panel({ open, onClose, dndEnabled, onToggleDnd }: ControlCenterProps) {
   const audio = useAudio();
   const battery = useBattery();
   const mpris = usePlayer();
-  const stats = useSystemStats();
 
   // Entrance animation (scale + vertical slide + opacity)
   const enter = useSpringValue(open ? 1 : 0, { ...SPRING_PANEL, from: 0 });
@@ -283,12 +282,8 @@ function Panel({ open, onClose, dndEnabled, onToggleDnd }: ControlCenterProps) {
     [springMedia],
   );
 
-  const cpu = clamp(Math.round(readNumber(stats, ['cpuPercent', 'cpu', 'cpuUsage'])), 0, 100);
-  const ram = clamp(
-    Math.round(readNumber(stats, ['ramPercent', 'memory', 'ram', 'mem', 'memoryPercent'])),
-    0,
-    100,
-  );
+  const cpu = clamp(Math.round(useSystemStat('cpuPercent')), 0, 100);
+  const ram = clamp(Math.round(useSystemStat('ramPercent')), 0, 100);
   const springCpu = useSpringValue(cpu, SPRING_TELEMETRY);
   const springRam = useSpringValue(ram, SPRING_TELEMETRY);
   const cpuBarStyle = useAnimatedStyle(

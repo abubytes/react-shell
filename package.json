@@ -15,7 +15,8 @@
     "demo": "NODE_ENV=production bun run apps/demo-shell/src/entry.wayland.tsx",
     "demo:web": "bun run apps/demo-shell/src/server.web.ts",
     "perf": "bun run packages/perf/src/bench.ts",
-    "perf:demo": "bash -c \"source scripts/hypr-env.sh && dbus-run-session -- bun packages/perf/src/demo-bench.ts\""
+    "perf:demo": "bash -c \"source scripts/hypr-env.sh && dbus-run-session -- bun packages/perf/src/demo-bench.ts\"",
+    "perf:idle": "bash -c \"source scripts/hypr-env.sh && dbus-run-session -- bun packages/perf/src/idle-bench.ts\""
   },
   "dependencies": {
     "react": "19.3.1",

@@ -9,7 +9,7 @@ import {
   useHyprlandWorkspaces,
   useNetwork,
   useNotifications,
-  useSystemStats,
+  useSystemStat,
 } from '@react-shell/services';
 import { usePlayer } from './usePlayer.ts';
 
@@ -293,13 +293,8 @@ function Percent({ value, className }: { value: number; className: string }) {
 }
 
 export function SystemStats() {
-  const stats = useSystemStats();
-  const cpu = clamp(readNumber(stats, ['cpu', 'cpuPercent', 'cpuUsage']), 0, 100);
-  const memory = clamp(
-    readNumber(stats, ['memory', 'ram', 'mem', 'memoryPercent', 'ramPercent', 'memPercent', 'ramUsage', 'memoryUsage']),
-    0,
-    100,
-  );
+  const cpu = clamp(useSystemStat('cpuPercent'), 0, 100);
+  const memory = clamp(useSystemStat('ramPercent'), 0, 100);
   return (
     <View className="flex flex-row items-center shrink-0 gap-2">
       <View className="flex flex-row items-center shrink-0 gap-1">

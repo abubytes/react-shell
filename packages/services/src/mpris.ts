@@ -221,36 +221,57 @@ export function createMprisService(options: MprisServiceOptions = {}): MprisServ
   async function load(): Promise<void> {
     live = (await backend?.read()) ?? null;
     isFresh = isActive || !backend;
-    store.set(live?.state ?? demo.snapshot());
+    show(live?.state ?? demo.snapshot());
+  }
+
+  let last = 0;
+  let stopTicking: (() => void) | null = null;
+
+  /** A timer for the position, but only while one moves. The demo doesn't play on a real desktop by itself. */
+  function syncTicking(): void {
+    const { status, isMock } = store.get();
+    if (isActive && status === 'Playing' && !(isMock && backend)) {
+      if (stopTicking) return;
+      last = performance.now();
+      stopTicking = every(tick, tickMs);
+    } else {
+      stopTicking?.();
+      stopTicking = null;
+    }
+  }
+
+  function show(state: MprisState): void {
+    store.set(state);
+    syncTicking();
+  }
+
+  function tick(): void {
+    const now = performance.now();
+    const elapsed = (now - last) / 1000;
+    last = now;
+    const { positionSec, lengthSec, isMock } = store.get();
+    if (isMock) {
+      demo.advance(elapsed);
+      show(demo.snapshot());
+    } else {
+      const next = positionSec + elapsed;
+      store.patch({ positionSec: lengthSec > 0 ? Math.min(next, lengthSec) : next });
+    }
   }
 
   const refresh = coalesce(load, 50);
 
   function start(): () => void {
     isActive = true;
-    let last = performance.now();
-    const stopTicking = every(() => {
-      const now = performance.now();
-      const elapsed = (now - last) / 1000;
-      last = now;
-      const { status, positionSec, lengthSec, isMock } = store.get();
-      if (status !== 'Playing') return;
-      if (isMock) {
-        demo.advance(elapsed);
-        store.set(demo.snapshot());
-      } else {
-        const next = positionSec + elapsed;
-        store.patch({ positionSec: lengthSec > 0 ? Math.min(next, lengthSec) : next });
-      }
-    }, tickMs);
+    syncTicking();
     const stopWatching = backend
       ? superviseLines(io, backend.watchCommand, refresh.trigger, refresh.trigger)
       : () => {};
     return () => {
-      stopTicking();
+      isActive = false;
+      syncTicking();
       stopWatching();
       refresh.cancel();
-      isActive = false;
       isFresh = !backend;
     };
   }
@@ -265,7 +286,7 @@ export function createMprisService(options: MprisServiceOptions = {}): MprisServ
       refresh.trigger();
     } else {
       runDemo();
-      store.set(demo.snapshot());
+      show(demo.snapshot());
     }
   }
 

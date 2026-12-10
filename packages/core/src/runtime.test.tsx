@@ -234,13 +234,47 @@ describe('frames', () => {
       return surface.frames.at(-1)!;
     };
     let frame = await next(<App c="bg-blue-500" x={100} />);
-    expect(frame.damage).toEqual({ x: 8, y: 8, width: 24, height: 24 });
+    expect(frame.damage).toEqual([{ x: 8, y: 8, width: 24, height: 24 }]);
     expect(frame.calls.filter(([op]) => op === 'fillRect')).toHaveLength(1);
     frame = await next(<App c="bg-blue-500" x={60} />);
-    expect(frame.damage).toEqual({ x: 58, y: 48, width: 64, height: 24 }); // old and new place
+    expect(frame.damage).toEqual([{ x: 58, y: 48, width: 64, height: 24 }]); // old and new place
     frame = await next(<App c="bg-blue-500" x={60} show={false} />);
-    expect(frame.damage!.x).toBeLessThanOrEqual(149);
-    expect(frame.damage!.x + frame.damage!.width).toBeGreaterThanOrEqual(160);
+    expect(frame.damage![0]!.x).toBeLessThanOrEqual(149);
+    expect(frame.damage![0]!.x + frame.damage![0]!.width).toBeGreaterThanOrEqual(160);
+  });
+
+  test('two changes far apart leave what is between them alone', async () => {
+    const App = ({ c }: { c: string }) => (
+      <Surface width={900} height={40}>
+        <View className={`absolute left-0 w-[20px] h-[20px] ${c}`} />
+        <View className="absolute left-[400px] w-[20px] h-[20px] bg-white" />
+        <View className={`absolute left-[800px] w-[20px] h-[20px] ${c}`} />
+      </Surface>
+    );
+    const surface = await show(<App c="bg-red-500" />);
+    runtime.render(<App c="bg-blue-500" />);
+    await backend.vblank();
+    const frame = surface.frames.at(-1)!;
+    expect(frame.damage!.map(({ x, width }) => [x, width])).toEqual([[-2, 24], [798, 24]]);
+    expect(frame.calls.filter(([op]) => op === 'fillRect')).toHaveLength(2);
+  });
+
+  test('text that keeps its size is repainted without a new layout', async () => {
+    const App = ({ time }: { time: string }) => (
+      <Surface width={200} height={40}><View className="flex-row gap-10"><Text>{time}</Text><Text>after</Text></View></Surface>
+    );
+    const surface = await show(<App time="10:59" />);
+    const next = async (time: string) => {
+      runtime.takeStats();
+      runtime.render(<App time={time} />);
+      await backend.vblank();
+      const texts = surface.frames.at(-1)!.calls.filter(([op]) => op === 'drawText').map(([, text]) => text);
+      return { texts, layouts: runtime.takeStats().layouts };
+    };
+    expect(await next('11:00')).toEqual({ texts: ['11:00'], layouts: 0 });
+    expect(await next('11:01')).toEqual({ texts: ['11:01'], layouts: 0 });
+    expect(await next('noon, or so')).toMatchObject({ layouts: 1, texts: ['noon, or so', 'after'] });
+    expect(await next('11:02, sharp')).toMatchObject({ layouts: 1 });
   });
 });
 

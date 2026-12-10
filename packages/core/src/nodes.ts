@@ -153,6 +153,8 @@ export interface ResolvedTextStyle {
   align: 'left' | 'center' | 'right';
 }
 
+type WidthMode = 'undefined' | 'exactly' | 'at-most';
+
 let nextNodeId = 1;
 
 export class ShellNode {
@@ -179,6 +181,10 @@ export class ShellNode {
 
   /** Must be redrawn, with everything inside it. Cleared by `collectDamage`. */
   paintDirty = true;
+  /** This node or one inside it changed. Cleared by `collectDamage`. */
+  treeDirty = true;
+  /** Laid out since the last `collectDamage`. Only on `surface` nodes. */
+  moved = true;
   /** What this node alone / its whole subtree covered when last painted, in surface pixels. */
   ownBounds: Rect | null = null;
   /** Height of the text as last measured. */
@@ -197,6 +203,9 @@ export class ShellNode {
   private unsubscribe: (() => void) | null = null;
   private subscribed: AnimatedStyleProp | null = null;
   private textKey = '';
+  /** What Yoga was told about the size of `measuredText`. */
+  private measured = new Map<string, { width: number; widthMode: WidthMode; size: { width: number; height: number } }>();
+  private measuredText = '';
   private hasMeasure = false;
   private initialized = false;
 
@@ -259,7 +268,7 @@ export class ShellNode {
       this.markDirty(true);
     } else if (change === 'paint' || textChanged || PAINT_PROPS.some((k) => previousProps[k] !== props[k])) {
       this.effective = null;
-      this.markDirty(textChanged);
+      this.markDirty(textChanged && !this.keepsSize());
     }
     if (textChanged) this.parent?.refreshText();
   }
@@ -322,6 +331,7 @@ export class ShellNode {
         node.needsPaint = true;
         if (layout) node.needsLayout = true;
       }
+      node.treeDirty = true;
       if (!node.parent) break;
       node = node.parent;
     }
@@ -394,7 +404,7 @@ export class ShellNode {
 
   setText(text: string): void {
     this.textContent = text;
-    this.markDirty(true);
+    this.markDirty(!this.keepsSize());
     this.parent?.refreshText();
   }
 
@@ -404,7 +414,7 @@ export class ShellNode {
     const text = this.children.map((c) => (c.hidden ? '' : c.textContent)).join('');
     if (text === this.textContent) return;
     this.textContent = text;
-    this.markDirty(true);
+    this.markDirty(!this.keepsSize());
     this.parent?.refreshText();
   }
 
@@ -457,7 +467,34 @@ export class ShellNode {
     return { maxWidth, maxLines, ellipsize: s.ellipsize ?? maxLines > 0, align };
   }
 
-  private measure(width: number, widthMode: 'undefined' | 'exactly' | 'at-most') {
+  private measure(width: number, widthMode: WidthMode) {
+    const size = this.measureContent(width, widthMode);
+    const key = `${widthMode}${width}`;
+    this.measured.delete(key);
+    // Yoga itself remembers 8.
+    if (this.measured.size >= 16) this.measured.delete(this.measured.keys().next().value!);
+    this.measured.set(key, { width, widthMode, size });
+    return size;
+  }
+
+  /**
+   * Whether new text takes exactly the room of the old, as a ticking clock's does.
+   * Then nothing else moves, and there is no need for a new layout.
+   */
+  private keepsSize(): boolean {
+    // A string inside a <Text> is laid out as part of that.
+    if (this.parent?.type === 'text') return true;
+    if (this.measured.size === 0 || this.textKey !== this.measureKey(this.measuredText)) return false;
+    for (const { width, widthMode, size } of this.measured.values()) {
+      const now = this.measureContent(width, widthMode);
+      if (now.width !== size.width || now.height !== size.height) return false;
+    }
+    this.measuredText = this.textContent;
+    this.textKey = this.measureKey(this.textContent);
+    return true;
+  }
+
+  private measureContent(width: number, widthMode: WidthMode) {
     const { font, align } = this.resolveTextStyle();
     // An empty input still needs a line's height for its caret.
     const isInput = this.props.caretIndex !== undefined;
@@ -475,13 +512,19 @@ export class ShellNode {
   /** Tells Yoga to re-measure text whose inherited font changed. */
   syncTextMeasure(): void {
     if (!this.hasMeasure) return;
-    const { font } = this.resolveTextStyle();
-    const s = this.style;
-    const key = `${this.textContent}\0${font.family}|${font.size}|${font.weight}|${font.lineHeight}|${font.letterSpacing}|${s.numberOfLines}|${s.ellipsize}`;
+    const key = this.measureKey(this.textContent);
     if (key !== this.textKey) {
       this.textKey = key;
+      this.measuredText = this.textContent;
+      this.measured.clear();
       this.layoutNode.markDirty();
     }
+  }
+
+  private measureKey(text: string): string {
+    const { font } = this.resolveTextStyle();
+    const s = this.style;
+    return `${text}\0${font.family}|${font.size}|${font.weight}|${font.lineHeight}|${font.letterSpacing}|${s.numberOfLines}|${s.ellipsize}`;
   }
 
   // ------------------------------------------------------------ queries
@@ -563,5 +606,6 @@ export function computeSurfaceLayout(
   surface.layoutNode.computeLayout(width ?? NaN, height ?? NaN);
   shiftForScroll(surface, 0, 0);
   surface.needsLayout = false;
+  surface.moved = true;
   return { width: surface.layoutNode.layout.width, height: surface.layoutNode.layout.height };
 }

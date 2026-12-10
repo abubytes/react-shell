@@ -30,6 +30,7 @@
 #define UNUSED __attribute__((unused))
 #define MAX_BUFFERS 3
 #define MAX_STACK 128
+#define MAX_DAMAGE 8
 #define MAX_DIM 16384
 #define MAX_EVENTS 65536
 #define X11_LOCALES "/usr/share/X11/locale"
@@ -95,7 +96,8 @@ struct rs_surface {
   rs_buffer *buffers;
   rs_buffer *last; /* most recently finished frame */
   rs_buffer *cur;  /* frame being drawn */
-  rs_rect damage;  /* of the frame being drawn */
+  rs_rect damage[MAX_DAMAGE]; /* of the frame being drawn */
+  int damage_count;
   cairo_t *cr;
   double stack[MAX_STACK]; /* <0: plain save, otherwise opacity of a group/marker */
   int depth, overflow;
@@ -1281,8 +1283,8 @@ static void copy_pixels(const rs_buffer *src, rs_buffer *dst, rs_rect r) {
   cairo_surface_mark_dirty(dst->image);
 }
 
-/* damage: logical x, y, w, h; NULL redraws everything. */
-static int begin_frame(rs_display_t *d, int32_t sid, const double *damage) {
+/* damage: `count` times logical x, y, w, h; NULL redraws everything. */
+static int begin_frame(rs_display_t *d, int32_t sid, const double *damage, int count) {
   rs_surface *s = find_surface(d, sid);
   if (!s || s->closed || (s->display && s->display->dead)) return -1;
   if (!s->configured || s->hidden) return 0;
@@ -1297,20 +1299,30 @@ static int begin_frame(rs_display_t *d, int32_t sid, const double *damage) {
   }
   double sx = (double)b->w / s->w, sy = (double)b->h / s->h;
   bool partial = damage && s->last && buffer_fits(s, s->last);
-  s->damage = (rs_rect){0, 0, b->w, b->h};
+  s->damage[0] = (rs_rect){0, 0, b->w, b->h};
+  s->damage_count = 1;
   if (partial) {
     /* Carry over what changed since this buffer was shown, then redraw only
      * the damage, widened by a pixel for antialiased edges. */
     if (b != s->last) copy_pixels(s->last, b, b->stale);
-    double x1 = fmin((damage[0] + damage[2]) * sx + 1, b->w);
-    double y1 = fmin((damage[1] + damage[3]) * sy + 1, b->h);
-    s->damage = (rs_rect){(int)floor(fmin(fmax(damage[0] * sx - 1, 0), b->w)),
-                          (int)floor(fmin(fmax(damage[1] * sy - 1, 0), b->h)), (int)ceil(fmax(x1, 0)),
-                          (int)ceil(fmax(y1, 0))};
-    if (rect_empty(s->damage)) s->damage = (rs_rect){0, 0, 0, 0};
-    cairo_rectangle(cr, s->damage.x0, s->damage.y0, s->damage.x1 - s->damage.x0,
-                    s->damage.y1 - s->damage.y0);
-    cairo_clip(cr);
+    s->damage_count = 0;
+    for (int i = 0; i < count; i++, damage += 4) {
+      double x1 = fmin((damage[0] + damage[2]) * sx + 1, b->w);
+      double y1 = fmin((damage[1] + damage[3]) * sy + 1, b->h);
+      rs_rect r = {(int)floor(fmin(fmax(damage[0] * sx - 1, 0), b->w)),
+                   (int)floor(fmin(fmax(damage[1] * sy - 1, 0), b->h)), (int)ceil(fmax(x1, 0)),
+                   (int)ceil(fmax(y1, 0))};
+      if (rect_empty(r)) continue;
+      if (s->damage_count == MAX_DAMAGE)
+        s->damage[MAX_DAMAGE - 1] = rect_union(s->damage[MAX_DAMAGE - 1], r);
+      else
+        s->damage[s->damage_count++] = r;
+    }
+    for (int i = 0; i < s->damage_count; i++) {
+      rs_rect r = s->damage[i];
+      cairo_rectangle(cr, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    }
+    cairo_clip(cr); /* no rectangles: draws nothing */
   }
   cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
   cairo_paint(cr);
@@ -1323,12 +1335,18 @@ static int begin_frame(rs_display_t *d, int32_t sid, const double *damage) {
 }
 
 RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid) {
-  return begin_frame(d, sid, NULL);
+  return begin_frame(d, sid, NULL, 0);
 }
 RS_API int rs_surface_begin_frame_damage(rs_display_t *d, int32_t sid, double x, double y, double w,
                                          double h) {
   bool finite = isfinite(x) && isfinite(y) && isfinite(w) && isfinite(h);
-  return begin_frame(d, sid, finite ? (double[]){x, y, w, h} : NULL);
+  return begin_frame(d, sid, finite ? (double[]){x, y, w, h} : NULL, 1);
+}
+RS_API int rs_surface_begin_frame_rects(rs_display_t *d, int32_t sid, const double *rects, int count) {
+  if (!rects || count < 1) return begin_frame(d, sid, NULL, 0);
+  for (int i = 0; i < count * 4; i++)
+    if (!isfinite(rects[i])) return begin_frame(d, sid, NULL, 0);
+  return begin_frame(d, sid, rects, count);
 }
 
 static void pop_entry(rs_surface *s) {
@@ -1350,7 +1368,8 @@ RS_API int rs_surface_end_frame(rs_display_t *d, int32_t sid, int request_frame_
   s->cur = NULL;
   abort_frame(s);
   s->last = b;
-  for (rs_buffer *o = s->buffers; o; o = o->next) o->stale = rect_union(o->stale, s->damage);
+  for (rs_buffer *o = s->buffers; o; o = o->next)
+    for (int i = 0; i < s->damage_count; i++) o->stale = rect_union(o->stale, s->damage[i]);
   b->stale = (rs_rect){0, 0, 0, 0};
   if (status != CAIRO_STATUS_SUCCESS)
     fprintf(stderr, "react-shell: cairo: %s\n", cairo_status_to_string(status));
@@ -1369,8 +1388,10 @@ RS_API int rs_surface_end_frame(rs_display_t *d, int32_t sid, int request_frame_
   }
   wl_surface_attach(s->wl, b->wl, 0, 0);
   if (s->display->compositor_version >= 4)
-    wl_surface_damage_buffer(s->wl, s->damage.x0, s->damage.y0, s->damage.x1 - s->damage.x0,
-                             s->damage.y1 - s->damage.y0);
+    for (int i = 0; i < s->damage_count; i++) {
+      rs_rect r = s->damage[i];
+      wl_surface_damage_buffer(s->wl, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    }
   else
     wl_surface_damage(s->wl, 0, 0, INT32_MAX, INT32_MAX);
   if (request_frame_callback) add_frame_callback(s);
@@ -1800,6 +1821,14 @@ RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, dou
 
   double reach = blur * 2 + 4, x0 = fmin(x, x + ox - reach), y0 = fmin(y, y + oy - reach);
   double x1 = fmax(x + w, x + w + ox + reach), y1 = fmax(y + h, y + h + oy + reach);
+
+  /* Nothing to do when what is being redrawn lies inside the box. */
+  double cx0, cy0, cx1, cy1;
+  cairo_clip_extents(cr, &cx0, &cy0, &cx1, &cy1);
+  if (cx0 >= x && cy0 >= y && cx1 <= x + w && cy1 <= y + h &&
+      ((cx0 >= x + radius && cx1 <= x + w - radius) || (cy0 >= y + radius && cy1 <= y + h - radius)))
+    return;
+  if (cx0 >= x1 || cy0 >= y1 || cx1 <= x0 || cy1 <= y0) return;
 
   if (blur * s->scale < 0.5) {
     cairo_save(cr);

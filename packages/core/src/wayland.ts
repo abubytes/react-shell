@@ -137,7 +137,7 @@ class WaylandSurface implements BackendSurface {
     this.surface.updateConfig(toNativeOptions(config));
   }
 
-  paint(damage: Rect | null, draw: (ctx: SurfacePaintContext, damage: Rect | null) => void): boolean {
+  paint(damage: Rect[] | null, draw: (ctx: SurfacePaintContext, damage: Rect[] | null) => void): boolean {
     const started = damage ? this.surface.beginFrameDamage(damage) : this.surface.beginFrame() && 'full';
     if (!started) return false;
     try {

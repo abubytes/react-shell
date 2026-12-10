@@ -294,10 +294,10 @@ export interface BackendSurface {
   update(config: SurfaceConfig): void;
   /**
    * Runs `draw` against a buffer and commits it; a `frame` event follows at the
-   * next vblank. `draw` gets the area it must repaint: `damage`, or null for
+   * next vblank. `draw` gets the areas it must repaint: `damage`, or null for
    * everything. Returns false if it could not draw (yet).
    */
-  paint(damage: Rect | null, draw: (ctx: SurfacePaintContext, damage: Rect | null) => void): boolean;
+  paint(damage: Rect[] | null, draw: (ctx: SurfacePaintContext, damage: Rect[] | null) => void): boolean;
   /** Rects that receive pointer input; the rest is click-through. */
   setInputRegion(rects: Rect[]): void;
   /** The last size the compositor configured, if any. */

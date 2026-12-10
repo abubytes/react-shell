@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { clamp, coalesce, delay, every, nativeIO, superviseLines, type SystemIO } from './runtime.ts';
+import { clamp, coalesce, every, nativeIO, onWallClock, superviseLines, type SystemIO } from './runtime.ts';
 import { createStore, useService, useStore } from './store.ts';
 import type {
   AppEntry,
@@ -25,14 +25,19 @@ const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long' });
 const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const two = (value: number) => String(value).padStart(2, '0');
 
+/** The date as of some day. `Intl` is slow, and a day is long. */
+let today = { day: '', date: '', weekday: '' };
+
 export function formatClock(now: Date): ClockState {
+  const day = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+  if (today.day !== day) today = { day, date: DATE.format(now), weekday: WEEKDAY.format(now) };
   const timeShort = `${two(now.getHours())}:${two(now.getMinutes())}`;
   return {
     now,
     time: `${timeShort}:${two(now.getSeconds())}`,
     timeShort,
-    date: DATE.format(now),
-    weekday: WEEKDAY.format(now),
+    date: today.date,
+    weekday: today.weekday,
     seconds: now.getSeconds(),
   };
 }
@@ -44,20 +49,9 @@ export function msUntilNextTick(nowMs: number, intervalMs: number): number {
 
 export function createClockService({ intervalMs = 1000 }: { intervalMs?: number } = {}): Service<ClockState> {
   const store = createStore(formatClock(new Date()), () => {
-    let cancel = () => {};
-    let boundary = 0;
-    const tick = () => {
-      const now = Date.now();
-      // Timers may fire a hair early; wait out the rest rather than tick twice.
-      const isEarly = now < boundary && boundary - now < 20;
-      if (!isEarly) {
-        store.set(formatClock(new Date(now)));
-        boundary = now + msUntilNextTick(now, intervalMs);
-      }
-      cancel = delay(tick, boundary - now);
-    };
+    const tick = () => store.set(formatClock(new Date()));
     tick();
-    return () => cancel();
+    return onWallClock(tick, intervalMs);
   });
   return { store, dispose: store.dispose };
 }
@@ -281,7 +275,7 @@ export function createSystemStatsService(
     return { cpuPercent: cpu, ...memory, isMock: false };
   };
 
-  const store = createStore(read(), () => every(() => store.set(read()), intervalMs));
+  const store = createStore(read(), () => onWallClock(() => store.set(read()), intervalMs));
   return { store, dispose: store.dispose };
 }
 
@@ -289,6 +283,15 @@ export function useSystemStats(intervalMs = 2000): SystemStatsState {
   return useStore(
     useService('systemStats', (mode) => createSystemStatsService({ mode, intervalMs }), String(intervalMs)).store,
   );
+}
+
+/** One of the stats. Unlike with `useSystemStats`, only a change of this number renders. */
+export function useSystemStat(
+  stat: 'cpuPercent' | 'ramPercent' | 'ramUsedBytes' | 'ramTotalBytes',
+  intervalMs = 2000,
+): number {
+  const { store } = useService('systemStats', (mode) => createSystemStatsService({ mode, intervalMs }), String(intervalMs));
+  return useStore(store, (state) => state[stat]);
 }
 
 // ── Applications ────────────────────────────────────────────────────────────

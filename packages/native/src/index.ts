@@ -278,6 +278,12 @@ abstract class DrawSurface {
   abstract destroy(): void;
 }
 
+function beginRects(display: Parameters<typeof symbols.rs_surface_begin_frame_rects>[0], id: number, damage: Rect | Rect[]): number {
+  const rects = Array.isArray(damage) ? damage : [damage];
+  const numbers = Float64Array.from(rects.flatMap(({ x, y, width, height }) => [x, y, width, height]));
+  return symbols.rs_surface_begin_frame_rects(display, id, numbers, rects.length);
+}
+
 export class OffscreenSurface extends DrawSurface {
   constructor(
     readonly width: number,
@@ -295,10 +301,8 @@ export class OffscreenSurface extends DrawSurface {
     }
   }
   /** Like `beginFrame()`, but keeps everything outside `damage`. */
-  beginFrameDamage(damage: Rect): 'partial' | 'full' {
-    const result = symbols.rs_surface_begin_frame_damage(
-      null, this.id, damage.x, damage.y, damage.width, damage.height,
-    );
+  beginFrameDamage(damage: Rect | Rect[]): 'partial' | 'full' {
+    const result = beginRects(null, this.id, damage);
     if (this.destroyed || result < 1) throw new Error('could not start an offscreen frame');
     return result === 2 ? 'partial' : 'full';
   }
@@ -460,10 +464,9 @@ export class Surface extends DrawSurface {
    * clips drawing to it. 'full' means there was nothing to keep, so everything
    * must be drawn. Drawing the whole scene is right in both cases.
    */
-  beginFrameDamage(damage: Rect): 'partial' | 'full' | false {
+  beginFrameDamage(damage: Rect | Rect[]): 'partial' | 'full' | false {
     if (!this.live) return false;
-    const { x, y, width, height } = damage;
-    const result = symbols.rs_surface_begin_frame_damage(this.live, this.id, x, y, width, height);
+    const result = beginRects(this.live, this.id, damage);
     return result === 2 ? 'partial' : result === 1 ? 'full' : false;
   }
 
