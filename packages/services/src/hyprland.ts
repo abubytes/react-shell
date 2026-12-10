@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { bun, coalesce, createBackoff, createLineSplitter, delay, nativeIO, type BackoffOptions } from './runtime.ts';
-import { createStore, useService, useStore } from './store.ts';
+import { createStore } from './store.ts';
 import type {
   HyprlandMonitor,
   HyprlandService,
@@ -487,28 +486,4 @@ export function createHyprlandService(options: HyprlandServiceOptions = {}): Hyp
     },
     dispose: store.dispose,
   };
-}
-
-// ── Hooks ───────────────────────────────────────────────────────────────────
-
-/** The service itself, for `dispatch` and `exec`. */
-export function useHyprland(): HyprlandService {
-  return useService('hyprland', (mode) => createHyprlandService({ mode }));
-}
-
-export function useHyprlandWorkspaces() {
-  const service = useHyprland();
-  const { workspaces, activeId, isConnected, isMock } = useStore(service.store);
-  return useMemo(
-    () => ({ workspaces, activeId, isConnected, isMock, switchWorkspace: service.switchWorkspace }),
-    [service, workspaces, activeId, isConnected, isMock],
-  );
-}
-
-export function useHyprlandActiveWindow(): HyprlandWindow {
-  return useStore(useHyprland().store, (state) => state.activeWindow);
-}
-
-export function useHyprlandMonitors(): readonly HyprlandMonitor[] {
-  return useStore(useHyprland().store, (state) => state.monitors);
 }

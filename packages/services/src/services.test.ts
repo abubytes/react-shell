@@ -4,11 +4,12 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement, useEffect, type ReactNode } from 'react';
-import { createAudioService, isSinkEvent, parsePactlVolume, parseWpctlVolume, useAudio } from './audio.ts';
-import { useHyprlandActiveWindow, useHyprlandWorkspaces } from './hyprland.ts';
-import { createMprisService, DEMO_PLAYLIST, parseBusctlPlayer, parsePlayerctl, useMpris } from './mpris.ts';
+import { createAudioService, isSinkEvent, parsePactlVolume, parseWpctlVolume } from './audio.ts';
+import { ShellServicesProvider, useServiceMode } from './context.ts';
+import { useApps, useAudio, useBattery, useClock, useHyprlandActiveWindow, useHyprlandWorkspaces, useMpris, useNetwork, useSystemStats } from './hooks.ts';
+import { createMprisService, DEMO_PLAYLIST, parseBusctlPlayer, parsePlayerctl } from './mpris.ts';
 import { createBackoff, nativeIO, type SystemIO } from './runtime.ts';
-import { createStore, ShellServicesProvider, useServiceMode } from './store.ts';
+import { createStore } from './store.ts';
 import {
   cleanExec,
   cpuPercent,
@@ -27,11 +28,6 @@ import {
   parseNmcliWifi,
   parseProcWireless,
   scanApps,
-  useApps,
-  useBattery,
-  useClock,
-  useNetwork,
-  useSystemStats,
 } from './system.ts';
 
 async function until(condition: () => boolean, label: string): Promise<void> {
@@ -592,13 +588,14 @@ describe('hooks', () => {
   });
 });
 
-test('the package bundles for the browser without Node or Bun imports', async () => {
-  write('entry.ts', `export { useHyprlandWorkspaces } from ${JSON.stringify(join(import.meta.dir, 'hyprland.ts'))};` +
-    `export { useAudio } from ${JSON.stringify(join(import.meta.dir, 'audio.ts'))};` +
-    `export { useMpris } from ${JSON.stringify(join(import.meta.dir, 'mpris.ts'))};` +
-    `export { useApps } from ${JSON.stringify(join(import.meta.dir, 'system.ts'))};`);
-  const build = await Bun.build({ entrypoints: [join(dir, 'entry.ts')], target: 'browser', external: ['react'] });
-  expect(build.success).toBe(true);
-  const imports = new Bun.Transpiler({ loader: 'js' }).scanImports(await build.outputs[0]!.text());
-  expect([...new Set(imports.map(({ path }) => path))]).toEqual(['react']);
+test('the package bundles for the browser without Node or Bun imports, and vanilla also without React', async () => {
+  const importsOf = async (entry: string) => {
+    write('entry.ts', `export * from ${JSON.stringify(join(import.meta.dir, entry))};`);
+    const build = await Bun.build({ entrypoints: [join(dir, 'entry.ts')], target: 'browser', external: ['react', 'react-dom'] });
+    expect(build.success).toBe(true);
+    const imports = new Bun.Transpiler({ loader: 'js' }).scanImports(await build.outputs[0]!.text());
+    return [...new Set(imports.map(({ path }) => path))];
+  };
+  expect(await importsOf('index.ts')).toEqual(['react']);
+  expect(await importsOf('vanilla.ts')).toEqual([]);
 });

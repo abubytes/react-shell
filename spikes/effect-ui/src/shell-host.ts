@@ -4,20 +4,16 @@
 import * as Html from '@effect/ui/html/Html';
 import type * as Renderer from '@effect/ui/Renderer';
 import * as Context from 'effect/Context';
-import { ShellNode } from '../../../packages/core/src/nodes.ts';
-import { mergeStyles } from '../../../packages/style/src/index.ts';
-import type { KeyEvent, PointerEvent } from '../../../packages/core/src/types.ts';
-import { parseInlineStyle, resolveClass, UNSUPPORTED_TAGS, type ElementState } from './css.ts';
+import { ShellNode, type KeyEvent, type PointerEvent } from '@react-shell/core/scene';
+import { classOf, parseInlineStyle, UNSUPPORTED_TAGS } from './css.ts';
 
 /** What the host calls a node: an element or text, and the scene node it draws as. */
-export class HostNode implements ElementState {
+export class HostNode {
   readonly attrs: Record<string, string> = {};
   readonly props: Record<string, unknown> = {};
   events: Renderer.Events | undefined;
   parent: HostNode | undefined;
   readonly children: HostNode[] = [];
-  hovered = false;
-  pressed = false;
   focused = false;
   /** Inputs only: the text shown, which the Model may reject, and the caret as a UTF-16 offset. */
   draft = '';
@@ -42,8 +38,6 @@ const isEditable = (n: HostNode) => n.tag === 'input' && !['hidden', 'checkbox',
 export interface ShellHostOptions {
   /** The scene node to mount into. Whoever made it keeps ownership of it. */
   readonly scene: ShellNode;
-  /** Moves keyboard focus, normally `InputDispatcher.focus`. */
-  readonly focus?: ((scene: ShellNode | null) => void) | undefined;
   readonly onCommit?: (() => void) | undefined;
 }
 
@@ -54,7 +48,7 @@ export interface ShellHost {
   readonly htmlHost: Context.Service.Shape<typeof Html.Host>;
 }
 
-export function makeShellHost({ scene, focus, onCommit }: ShellHostOptions): ShellHost {
+export function makeShellHost({ scene, onCommit }: ShellHostOptions): ShellHost {
   const dirty = new Set<HostNode>();
 
   /** Runs the innermost handler for `name` at or above `n`, as `Renderer.Host` requires. */
@@ -143,12 +137,14 @@ export function makeShellHost({ scene, focus, onCommit }: ShellHostOptions): She
     }
   };
 
+  const keyPayload = (n: HostNode, event: KeyEvent) => ({
+    key: event.key, code: '', shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
+    composing: false, repeat: event.repeat, editable: isEditable(n),
+    selectionStart: isEditable(n) ? n.caret : null, selectionEnd: isEditable(n) ? n.caret : null,
+  });
+
   const keydown = (n: HostNode, event: KeyEvent) => {
-    const handled = fire(n, 'keydown', {
-      key: event.key, code: '', shift: event.shiftKey, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey,
-      composing: false, repeat: (event as { repeat?: boolean }).repeat === true, editable: isEditable(n),
-      selectionStart: isEditable(n) ? n.caret : null, selectionEnd: isEditable(n) ? n.caret : null,
-    }, event);
+    const handled = fire(n, 'keydown', keyPayload(n, event), event);
     if (handled) event.stopPropagation();
     if (event.defaultPrevented) return;
     if (isEditable(n)) edit(n, event);
@@ -158,13 +154,7 @@ export function makeShellHost({ scene, focus, onCommit }: ShellHostOptions): She
     }
   };
 
-  const setState = (n: HostNode, key: 'hovered' | 'pressed' | 'focused', value: boolean) => {
-    if (n[key] === value) return;
-    n[key] = value;
-    refresh(n);
-  };
-
-  /** Recomputes the scene props of an element from its tag, attributes, state and handlers. */
+  /** Recomputes the scene props of an element from its tag, attributes and handlers. */
   const apply = (n: HostNode) => {
     if (n === root || n.tag === TEXT || n.scene.disposed) return;
     const has = (name: string) => n.events?.handlers[name] !== undefined;
@@ -174,35 +164,45 @@ export function makeShellHost({ scene, focus, onCommit }: ShellHostOptions): She
     const clickable = !n.disabled && (n.tag === 'button' || n.tag === 'a' || has('click'));
     const focusable = !n.disabled && !hidden &&
       (n.attrs.tabindex === undefined ? INTERACTIVE.has(n.tag) : Number(n.attrs.tabindex) >= 0);
-    const className = resolveClass(n.tag, n.attrs.class, n);
+    const className = classOf(n.tag, n.attrs.class);
     const style = { ...parseInlineStyle(n.attrs.style), ...(hidden ? { display: 'none' as const } : {}) };
 
     if (n.tag === 'shell-icon') {
       n.scene.setProps({ className, style, name: n.attrs.name, size: n.attrs.size ? Number(n.attrs.size) : undefined, color: n.attrs.color });
       return;
     }
+    /** A handler that, as in `fire`, is the only one to see the event. */
+    const on = (name: string) =>
+      has(name) && !n.disabled
+        ? (e: PointerEvent) => { e.stopPropagation(); fire(n, name, pointerPayload(e), e); }
+        : undefined;
+    // What `data-[x]:` and `aria-x:` classes look at. `hover:` and the like come from the node itself.
+    const attributes = Object.fromEntries(Object.entries(n.attrs).filter(([name]) => /^(data|aria)-/.test(name)));
     n.scene.setProps({
+      ...attributes,
       className, style, focusable,
+      disabled: n.disabled,
       pressable: clickable,
       autoFocus: focusable && 'autofocus' in n.attrs,
-      onHoverChange: (hovered: boolean) => {
-        setState(n, 'hovered', hovered);
-        fireAt(n, hovered ? 'pointerenter' : 'pointerleave', pointerPayload());
-      },
-      onPressChange: (pressed: boolean) => {
-        setState(n, 'pressed', pressed && !n.disabled);
-        fireAt(n, pressed ? 'pointerdown' : 'pointerup', pointerPayload());
-      },
+      onHoverChange: has('pointerenter') || has('pointerleave')
+        ? (hovered: boolean) => fireAt(n, hovered ? 'pointerenter' : 'pointerleave', pointerPayload())
+        : undefined,
+      onPointerDown: on('pointerdown'),
+      onPointerUp: on('pointerup'),
+      onPointerMove: on('pointermove'),
+      onContextMenu: on('contextmenu'),
       onFocusChange: (focused: boolean) => {
-        setState(n, 'focused', focused);
+        n.focused = focused;
+        refresh(n);
         fireAt(n, focused ? 'focus' : 'blur', focused ? { focusVisible: true } : { disabled: n.disabled });
       },
       onClick: clickable ? (e: PointerEvent) => { e.stopPropagation(); click(n, e); } : n.disabled ? (e: PointerEvent) => e.stopPropagation() : undefined,
       onKeyDown: focusable || has('keydown') ? (e: KeyEvent) => keydown(n, e) : undefined,
+      onKeyUp: has('keyup') ? (e: KeyEvent) => { e.stopPropagation(); fire(n, 'keyup', keyPayload(n, e), e); } : undefined,
     });
 
     // `truncate` and `line-clamp` sit on the element, but text is measured where it is drawn.
-    const { numberOfLines, ellipsize } = mergeStyles(className, style);
+    const { numberOfLines, ellipsize } = n.scene.style;
     for (const child of n.children) if (child.tag === TEXT) child.scene.setProps({ style: { flexShrink: 1 }, numberOfLines, ellipsize });
 
     if (n.field) {
@@ -301,8 +301,8 @@ export function makeShellHost({ scene, focus, onCommit }: ShellHostOptions): She
     host,
     root,
     htmlHost: {
-      focus: (element) => focus?.(nodeOf(element).scene),
-      blur: () => focus?.(null),
+      focus: (element) => nodeOf(element).scene.focus(),
+      blur: (element) => nodeOf(element).scene.blur(),
       scrollIntoView: () => {},
       measure: (element) => {
         const { x, y, width, height } = nodeOf(element).scene.rect;

@@ -145,9 +145,9 @@ class RuntimeClock implements FrameClock {
 // ---------------------------------------------------------------- the runtime
 
 export interface RuntimeOptions {
-  strictMode?: boolean;
+  strictMode?: boolean | undefined;
   /** Surfaces taken over from a previous runtime on the same backend. */
-  keep?: KeptSurface[];
+  keep?: KeptSurface[] | undefined;
   onDisconnect?: () => void;
 }
 
@@ -195,6 +195,7 @@ export class ShellRuntime {
       },
       onInvalidate: () => this.queueFlush(),
     });
+    this.container.root.onFocus = (node) => this.focus(node);
     this.stopListening = backend.listen((event) => this.handle(event));
     if (process.env.REACT_SHELL_STATS) this.statsTimer = setInterval(() => this.logStats(), 2000);
   }
@@ -335,6 +336,13 @@ export class ShellRuntime {
   }
 
   // ------------------------------------------------------------ frames
+
+  /** Moves the keyboard focus to a node of this shell, or nowhere. */
+  focus(node: ShellNode | null): void {
+    if (this.stopped || node?.disposed) return;
+    runDiscrete(() => this.input.focus(node));
+    this.queueFlush();
+  }
 
   private queueFlush(): void {
     if (this.flushQueued || this.stopped) return;
@@ -633,6 +641,11 @@ export interface ShellHandle {
   update(element: ReactNode): void;
   /** Counters since the last call. */
   takeStats(): FrameStats;
+  /**
+   * Moves the keyboard focus to a scene node (see `@react-shell/core/scene`), or with null to none.
+   * That doesn't give its surface the keyboard, which only the compositor can.
+   */
+  focus(node: ShellNode | null): void;
   /** Unmounts everything and disconnects. */
   destroy(): void;
 }
@@ -710,6 +723,7 @@ export function renderShell(element: ReactNode, options: RenderShellOptions = {}
   return {
     update: (next) => runtime.render(next),
     takeStats: () => runtime.takeStats(),
+    focus: (node) => runtime.focus(node),
     destroy() {
       runtime.destroy();
       if (globals.runtime !== runtime) return;

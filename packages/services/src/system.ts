@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { clamp, coalesce, every, nativeIO, onWallClock, superviseLines, type SystemIO } from './runtime.ts';
-import { createStore, useService, useStore } from './store.ts';
+import { createStore } from './store.ts';
 import type {
   AppEntry,
   AppsService,
@@ -56,11 +55,6 @@ export function createClockService({ intervalMs = 1000 }: { intervalMs?: number 
   return { store, dispose: store.dispose };
 }
 
-/** The time, ticking exactly on wall-clock multiples of `intervalMs`. */
-export function useClock(intervalMs = 1000): ClockState {
-  return useStore(useService('clock', () => createClockService({ intervalMs }), String(intervalMs)).store);
-}
-
 // ── Battery ─────────────────────────────────────────────────────────────────
 
 const MOCK_BATTERY: BatteryState = { percentage: 87, status: 'Charging', isPresent: true, isMock: true };
@@ -106,12 +100,6 @@ export function createBatteryService(
     };
   });
   return { store, dispose: store.dispose };
-}
-
-/** Null on machines without a battery. */
-export function useBattery(): BatteryState | null {
-  const battery = useStore(useService('battery', (mode) => createBatteryService({ mode })).store);
-  return battery.isPresent ? battery : null;
 }
 
 // ── Network ─────────────────────────────────────────────────────────────────
@@ -212,10 +200,6 @@ export function createNetworkService(
   return { store, dispose: store.dispose };
 }
 
-export function useNetwork(): NetworkState {
-  return useStore(useService('network', (mode) => createNetworkService({ mode })).store);
-}
-
 // ── CPU and memory ──────────────────────────────────────────────────────────
 
 export interface CpuTimes {
@@ -277,21 +261,6 @@ export function createSystemStatsService(
 
   const store = createStore(read(), () => onWallClock(() => store.set(read()), intervalMs));
   return { store, dispose: store.dispose };
-}
-
-export function useSystemStats(intervalMs = 2000): SystemStatsState {
-  return useStore(
-    useService('systemStats', (mode) => createSystemStatsService({ mode, intervalMs }), String(intervalMs)).store,
-  );
-}
-
-/** One of the stats. Unlike with `useSystemStats`, only a change of this number renders. */
-export function useSystemStat(
-  stat: 'cpuPercent' | 'ramPercent' | 'ramUsedBytes' | 'ramTotalBytes',
-  intervalMs = 2000,
-): number {
-  const { store } = useService('systemStats', (mode) => createSystemStatsService({ mode, intervalMs }), String(intervalMs));
-  return useStore(store, (state) => state[stat]);
 }
 
 // ── Applications ────────────────────────────────────────────────────────────
@@ -481,10 +450,4 @@ export function createAppsService(
     },
     dispose: store.dispose,
   };
-}
-
-export function useApps() {
-  const service = useService('apps', (mode) => createAppsService({ mode }));
-  const { apps, isMock } = useStore(service.store);
-  return useMemo(() => ({ apps, isMock, launch: service.launch }), [service, apps, isMock]);
 }

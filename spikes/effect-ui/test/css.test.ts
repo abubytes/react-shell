@@ -1,17 +1,29 @@
 import { expect, test } from 'bun:test';
-import { ShellNode } from '../../../packages/core/src/nodes.ts';
-import { classRules, parseInlineStyle, parseToken, resolveClass } from '../src/css.ts';
+import { ShellNode } from '@react-shell/core/scene';
+import { classOf, parseInlineStyle } from '../src/css.ts';
+import { rulesFor } from '../src/web-styles.ts';
 import { makeShellHost } from '../src/shell-host.ts';
 
-const idle = { attrs: {}, hovered: false, pressed: false, focused: false };
+test("an element's own classes come after its tag's, and variants become rules on the web", () => {
+  expect(classOf('p', 'gap-1')).toBe('flex flex-row flex-wrap gap-1');
+  expect(rulesFor('div', 'p-1 hover:p-2 data-[side=top]:p-3 sm:p-9').map((rule) => /\](\S*)\{/.exec(rule)![1])).toEqual(['', ':hover', '[data-side="top"]']);
+});
 
-test('variants split outside brackets and apply by state and attributes', () => {
-  expect(parseToken('hover:data-[a:b]:bg-[#fff]')).toEqual({ variants: ['hover', 'data-[a:b]'], utility: 'bg-[#fff]' });
-  const cls = 'p-1 hover:p-2 data-[side=top]:p-3 aria-selected:p-4 sm:p-9';
-  expect(resolveClass('div', cls, idle)).toBe('p-1');
-  expect(resolveClass('div', cls, { ...idle, hovered: true })).toBe('p-1 p-2');
-  expect(resolveClass('div', cls, { ...idle, attrs: { 'data-side': 'top', 'aria-selected': 'true' } })).toBe('p-1 p-3 p-4');
-  expect(classRules('div', cls).map((r) => r.selector)).toEqual(['', ':hover', '[data-side="top"]', '[aria-selected="true"]']);
+test('a native element follows its own state and attributes', () => {
+  const { host, root } = makeShellHost({ scene: new ShellNode('view') });
+  const button = host.createElement('button', {});
+  host.insertBefore(root, button, undefined);
+  host.setAttr(button, 'class', 'p-1 hover:p-2 data-[side=top]:p-3 disabled:p-4');
+  host.commit!();
+  expect(button.scene.style.padding).toBe(4);
+  button.scene.setInteraction('hovered', true);
+  expect(button.scene.style.padding).toBe(8);
+  host.setAttr(button, 'data-side', 'top');
+  host.commit!();
+  expect(button.scene.style.padding).toBe(12);
+  host.setAttr(button, 'disabled', '');
+  host.commit!();
+  expect(button.scene.style.padding).toBe(16);
 });
 
 test('inline styles keep what Yoga understands', () => {

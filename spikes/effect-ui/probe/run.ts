@@ -1,4 +1,4 @@
-import { ShellNode, walkNodes, computeSurfaceLayout } from '../../../packages/core/src/nodes.ts';
+import { ShellNode, walkNodes, computeSurfaceLayout } from '@react-shell/core/scene';
 import { mountOnScene } from '../src/mount.ts';
 const mod=await import(`./${process.argv[2]}.ex.ts`);
 const s=new ShellNode('surface'); const box=new ShellNode('view'); s.appendChild(box);

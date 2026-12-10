@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { clamp, coalesce, every, nativeIO, superviseLines, type SystemIO } from './runtime.ts';
-import { createStore, useService, useStore } from './store.ts';
+import { createStore } from './store.ts';
 import type { AudioService, AudioState, ServiceMode } from './types.ts';
 
 const MOCK_STATE: AudioState = { volume: 72, muted: false, sinkName: 'Demo Speakers', isMock: true };
@@ -139,18 +138,4 @@ export function createAudioService({ mode = 'native', io = nativeIO }: AudioServ
     toggleMute: () => void change((state) => ({ muted: !state.muted })),
     dispose: store.dispose,
   };
-}
-
-export function useAudio() {
-  const service = useService('audio', (mode) => createAudioService({ mode }));
-  const state = useStore(service.store);
-  return useMemo(
-    () => ({
-      ...state,
-      setVolume: service.setVolume,
-      stepVolume: service.stepVolume,
-      toggleMute: service.toggleMute,
-    }),
-    [service, state],
-  );
 }

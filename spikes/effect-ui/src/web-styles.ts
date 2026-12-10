@@ -1,7 +1,7 @@
 // Gives Effect UI's DOM the look `tw()` gives the native scene. One rule set
 // per distinct class string, written as elements appear; no Tailwind build.
-import { styleToCss, tw, type ShellStyle } from '@react-shell/style';
-import { classRules, TAG_CLASSES } from './css.ts';
+import { styleToCss, tw, variantRules, type ShellStyle } from '@react-shell/style';
+import { classOf, TAG_CLASSES } from './css.ts';
 
 const UNITLESS = new Set(['flexGrow', 'flexShrink', 'opacity', 'zIndex', 'fontWeight', 'aspectRatio', 'WebkitLineClamp', 'order']);
 const BASE = styleToCss({});
@@ -31,8 +31,8 @@ export function baseSheet(): string {
 }
 
 export function rulesFor(tag: string, className: string): string[] {
-  return classRules(tag, className).map(
-    ({ selector, style }) => `${SCOPE} ${tag}[class=${JSON.stringify(className)}]${selector}{${delta(style)}}`,
+  return variantRules(classOf(tag, className)).map(
+    ({ selector, classes }) => `${SCOPE} ${tag}[class=${JSON.stringify(className)}]${selector}{${delta(tw(classes))}}`,
   );
 }
 

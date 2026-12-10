@@ -7,10 +7,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type HTMLAttributes,
   type ReactNode,
 } from "react";
 import type { AnimatedStyleHandle } from "@react-shell/animation";
-import { mergeStyles, styleToCss, type ShellStyle } from "@react-shell/style";
+import { hasVariants, mergeStyles, resolveVariants, styleToCss, usesFlag, type ShellStyle } from "@react-shell/style";
 import {
   DESKTOP_VIEWPORT,
   SURFACE_LAYER_Z_INDEX,
@@ -325,6 +326,7 @@ export function Surface({
   className,
   style,
   onKeyDown,
+  onKeyUp,
   children,
 }: SurfaceProps) {
   const { inspectorEnabled, viewportWidth, viewportHeight } = useShellContext();
@@ -332,16 +334,22 @@ export function Surface({
   // The compositor gives a surface that wants it the keyboard; here the window stands in for it.
   const ref = useRef<HTMLDivElement>(null);
   const takesKeys = visible && keyboardInteractivity !== "none";
-  const handler = useRef(onKeyDown);
-  handler.current = onKeyDown;
-  const listens = takesKeys && onKeyDown != null;
+  const handlers = useRef({ onKeyDown, onKeyUp });
+  handlers.current = { onKeyDown, onKeyUp };
+  const listens = takesKeys && (onKeyDown ?? onKeyUp) != null;
   useEffect(() => {
     if (!listens) return;
     const listener = (event: KeyboardEvent) => {
-      if (!usedByInput(event)) handler.current?.(toKeyEvent(event));
+      if (usedByInput(event)) return;
+      const { onKeyDown, onKeyUp } = handlers.current;
+      (event.type === "keyup" ? onKeyUp : onKeyDown)?.(toKeyEvent(event));
     };
     window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
+    window.addEventListener("keyup", listener);
+    return () => {
+      window.removeEventListener("keydown", listener);
+      window.removeEventListener("keyup", listener);
+    };
   }, [listens]);
   // Surfaces stay mounted while hidden, so `autoFocus` alone only works once.
   useEffect(() => {
@@ -388,18 +396,68 @@ export function Surface({
   );
 }
 
-export function View({ className, style, animatedStyle, onClick, children, ...events }: ViewProps) {
+type DomEvents = Pick<HTMLAttributes<HTMLElement>, "onPointerEnter" | "onPointerLeave" | "onPointerDown" | "onPointerUp" | "onFocus" | "onBlur">;
+
+/** Both handlers, of every event either has. */
+function chain(first: DomEvents, second: HTMLAttributes<HTMLElement>): HTMLAttributes<HTMLElement> {
+  const all = { ...second } as Record<string, unknown>;
+  for (const [name, handler] of Object.entries(first) as [string, (event: unknown) => void][]) {
+    const other = all[name] as ((event: unknown) => void) | undefined;
+    all[name] = (event: unknown) => {
+      handler(event);
+      other?.(event);
+    };
+  }
+  return all as HTMLAttributes<HTMLElement>;
+}
+
+/** Splits off `data-*` and `aria-*`, which class variants may depend on. */
+function splitAttributes<T extends object>(props: T): { attributes: Record<string, string>; rest: T } {
+  const attributes: Record<string, string> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    if (!/^(data|aria)-/.test(key)) rest[key] = value;
+    else if (value !== undefined && value !== null) attributes[key] = String(value);
+  }
+  return { attributes, rest: rest as T };
+}
+
+/** Resolves `hover:` and the other variants in a class string, as `tw()` does natively. */
+function useVariants(className: string | undefined, disabled: boolean | undefined, attributes: Record<string, string>) {
+  const [state, setState] = useState({ hovered: false, pressed: false, focused: false });
+  const set = (change: Partial<typeof state>) => setState((before) => ({ ...before, ...change }));
+  const handlers: DomEvents = {};
+  if (usesFlag(className, "hovered") || usesFlag(className, "pressed")) {
+    handlers.onPointerEnter = () => set({ hovered: true });
+    handlers.onPointerLeave = () => set({ hovered: false, pressed: false });
+  }
+  if (usesFlag(className, "pressed")) {
+    handlers.onPointerDown = (event) => event.button === 0 && set({ pressed: true });
+    handlers.onPointerUp = () => set({ pressed: false });
+  }
+  if (usesFlag(className, "focused")) {
+    handlers.onFocus = () => set({ focused: true });
+    handlers.onBlur = () => set({ focused: false });
+  }
+  const resolved = className && hasVariants(className) ? resolveVariants(className, { ...state, disabled, attributes }) : className;
+  return { resolved, handlers };
+}
+
+export function View({ className, style, animatedStyle, onClick, children, ...others }: ViewProps) {
   const ref = useRef<HTMLDivElement>(null);
-  useDomStyle(ref, className, style, animatedStyle);
+  const { attributes, rest: events } = splitAttributes(others);
+  const { resolved, handlers } = useVariants(className, false, attributes);
+  useDomStyle(ref, resolved, style, animatedStyle);
 
   return (
     <div
       ref={ref}
       data-shell-view
+      {...attributes}
       className={className}
-      style={styleToCss(mergeStyles(className, style))}
+      style={styleToCss(mergeStyles(resolved, style))}
       onClick={onClick && ((event) => onClick(toPointerEvent("click", event)))}
-      {...domHandlers(events)}
+      {...chain(handlers, domHandlers(events))}
     >
       {children}
     </div>
@@ -431,14 +489,17 @@ export function Pressable({
   onClick,
   disabled,
   children,
-  ...events
+  ...others
 }: PressableProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
 
+  const { attributes, rest: events } = splitAttributes(others);
+  const { resolved, handlers: variantHandlers } = useVariants(className, disabled, attributes);
+
   const resolvedClass = [
-    className,
+    resolved,
     hovered && !disabled ? hoverClassName : null,
     pressed && !disabled ? pressedClassName : null,
   ]
@@ -446,13 +507,14 @@ export function Pressable({
     .join(" ");
 
   useDomStyle(ref, resolvedClass || undefined, style, animatedStyle);
-  const handlers = domHandlers(disabled ? {} : events);
+  const handlers = chain(variantHandlers, domHandlers(disabled ? {} : events));
 
   return (
     <button
       ref={ref}
       type="button"
       data-shell-pressable
+      {...attributes}
       className={resolvedClass || undefined}
       disabled={disabled}
       style={{
@@ -466,8 +528,9 @@ export function Pressable({
         if (disabled) {
           return;
         }
-        onPress?.();
-        onClick?.(toPointerEvent("click", event));
+        const click = toPointerEvent("click", event);
+        onPress?.(click);
+        onClick?.(click);
       }}
       {...handlers}
       onPointerDown={(event) => {

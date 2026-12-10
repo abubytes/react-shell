@@ -1,9 +1,9 @@
 // An Effect UI component inside a react-shell React tree, on Wayland.
-// React owns one `shell-view`; Effect UI owns everything inside it.
+// React owns one view; Effect UI owns everything inside it.
 import type * as Component from '@effect/ui/Component';
 import type * as Layer from 'effect/Layer';
-import { createElement, useLayoutEffect, useRef } from 'react';
-import type { ShellNode } from '../../../packages/core/src/nodes.ts';
+import { SceneView, type ShellNode } from '@react-shell/core/scene';
+import { useLayoutEffect, useRef } from 'react';
 import { mountOnScene, type Mounted } from './mount.ts';
 
 export interface EffectViewProps<Props = any> {
@@ -12,17 +12,23 @@ export interface EffectViewProps<Props = any> {
   /** Services for the component. Read on mount only. */
   layer?: Layer.Layer<any, never, never>;
   onEmit?: (event: any) => void;
-  focus?: (scene: ShellNode | null) => void;
   className?: string;
 }
 
-export function EffectView({ component, props, layer, onEmit, focus, className }: EffectViewProps) {
+/**
+ * Hosts an Effect UI component among react-shell's own, anywhere inside a `<Surface>`:
+ *
+ *     <Surface anchor={['top']}><EffectView component={Card} props={{ title: 'Hi' }} layer={CardLive} /></Surface>
+ *
+ * `props` go to the component as they change. Unmounting it stops everything it runs.
+ */
+export function EffectView({ component, props, layer, onEmit, className }: EffectViewProps) {
   const ref = useRef<ShellNode>(null);
   const mounted = useRef<Mounted>(null);
   const emit = useRef(onEmit);
   emit.current = onEmit;
   useLayoutEffect(() => {
-    const handle = mountOnScene(component, props, { scene: ref.current!, layer, focus, onEmit: (event) => emit.current?.(event) });
+    const handle = mountOnScene(component, props, { scene: ref.current!, layer, onEmit: (event) => emit.current?.(event) });
     mounted.current = handle;
     return () => {
       mounted.current = null;
@@ -30,5 +36,5 @@ export function EffectView({ component, props, layer, onEmit, focus, className }
     };
   }, [component]);
   useLayoutEffect(() => mounted.current?.setProps(props), [props]);
-  return createElement('shell-view', { ref, className } as object);
+  return <SceneView ref={ref} {...(className === undefined ? {} : { className })} />;
 }

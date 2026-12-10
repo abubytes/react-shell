@@ -26,12 +26,12 @@ export interface BoxShadow {
 
 /** Applied around the box center, in the order translate, rotate, scale. */
 export interface TransformStyle {
-  translateX?: number;
-  translateY?: number;
-  scale?: number;
-  scaleX?: number;
-  scaleY?: number;
-  rotateDeg?: number;
+  translateX?: number | undefined;
+  translateY?: number | undefined;
+  scale?: number | undefined;
+  scaleX?: number | undefined;
+  scaleY?: number | undefined;
+  rotateDeg?: number | undefined;
 }
 
 export type DimensionValue = number | `${number}%` | 'auto';
@@ -53,8 +53,8 @@ export type DimensionValue = number | `${number}%` | 'auto';
  */
 export interface ShellStyle {
   // Layout (Yoga)
-  display?: 'flex' | 'none';
-  flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse';
+  display?: 'flex' | 'none' | undefined;
+  flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse' | undefined;
   justifyContent?:
     | 'flex-start'
     | 'center'
@@ -62,82 +62,82 @@ export interface ShellStyle {
     | 'space-between'
     | 'space-around'
     | 'space-evenly';
-  alignItems?: 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline';
-  alignSelf?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch';
-  flexWrap?: 'nowrap' | 'wrap' | 'wrap-reverse';
-  flex?: number;
-  flexGrow?: number;
-  flexShrink?: number;
-  flexBasis?: DimensionValue;
-  gap?: number;
-  rowGap?: number;
-  columnGap?: number;
-  width?: DimensionValue;
-  height?: DimensionValue;
-  minWidth?: DimensionValue;
-  minHeight?: DimensionValue;
-  maxWidth?: DimensionValue;
-  maxHeight?: DimensionValue;
-  padding?: number;
-  paddingTop?: number;
-  paddingRight?: number;
-  paddingBottom?: number;
-  paddingLeft?: number;
-  paddingHorizontal?: number;
-  paddingVertical?: number;
-  margin?: DimensionValue;
-  marginTop?: DimensionValue;
-  marginRight?: DimensionValue;
-  marginBottom?: DimensionValue;
-  marginLeft?: DimensionValue;
-  marginHorizontal?: DimensionValue;
-  marginVertical?: DimensionValue;
-  position?: 'relative' | 'absolute';
-  top?: DimensionValue;
-  right?: DimensionValue;
-  bottom?: DimensionValue;
-  left?: DimensionValue;
-  overflow?: 'visible' | 'hidden' | 'scroll';
-  aspectRatio?: number;
-  zIndex?: number;
+  alignItems?: 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline' | undefined;
+  alignSelf?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch' | undefined;
+  flexWrap?: 'nowrap' | 'wrap' | 'wrap-reverse' | undefined;
+  flex?: number | undefined;
+  flexGrow?: number | undefined;
+  flexShrink?: number | undefined;
+  flexBasis?: DimensionValue | undefined;
+  gap?: number | undefined;
+  rowGap?: number | undefined;
+  columnGap?: number | undefined;
+  width?: DimensionValue | undefined;
+  height?: DimensionValue | undefined;
+  minWidth?: DimensionValue | undefined;
+  minHeight?: DimensionValue | undefined;
+  maxWidth?: DimensionValue | undefined;
+  maxHeight?: DimensionValue | undefined;
+  padding?: number | undefined;
+  paddingTop?: number | undefined;
+  paddingRight?: number | undefined;
+  paddingBottom?: number | undefined;
+  paddingLeft?: number | undefined;
+  paddingHorizontal?: number | undefined;
+  paddingVertical?: number | undefined;
+  margin?: DimensionValue | undefined;
+  marginTop?: DimensionValue | undefined;
+  marginRight?: DimensionValue | undefined;
+  marginBottom?: DimensionValue | undefined;
+  marginLeft?: DimensionValue | undefined;
+  marginHorizontal?: DimensionValue | undefined;
+  marginVertical?: DimensionValue | undefined;
+  position?: 'relative' | 'absolute' | undefined;
+  top?: DimensionValue | undefined;
+  right?: DimensionValue | undefined;
+  bottom?: DimensionValue | undefined;
+  left?: DimensionValue | undefined;
+  overflow?: 'visible' | 'hidden' | 'scroll' | undefined;
+  aspectRatio?: number | undefined;
+  zIndex?: number | undefined;
 
   // Paint
-  backgroundColor?: ColorValue;
+  backgroundColor?: ColorValue | undefined;
   /** Painted over `backgroundColor`. */
-  backgroundGradient?: LinearGradient;
+  backgroundGradient?: LinearGradient | undefined;
   /** When unset, borders use the text color. */
-  borderColor?: ColorValue;
-  borderWidth?: number;
-  borderTopWidth?: number;
-  borderRightWidth?: number;
-  borderBottomWidth?: number;
-  borderLeftWidth?: number;
-  borderRadius?: number;
-  borderTopLeftRadius?: number;
-  borderTopRightRadius?: number;
-  borderBottomRightRadius?: number;
-  borderBottomLeftRadius?: number;
-  opacity?: number;
-  shadow?: BoxShadow;
-  transform?: TransformStyle;
+  borderColor?: ColorValue | undefined;
+  borderWidth?: number | undefined;
+  borderTopWidth?: number | undefined;
+  borderRightWidth?: number | undefined;
+  borderBottomWidth?: number | undefined;
+  borderLeftWidth?: number | undefined;
+  borderRadius?: number | undefined;
+  borderTopLeftRadius?: number | undefined;
+  borderTopRightRadius?: number | undefined;
+  borderBottomRightRadius?: number | undefined;
+  borderBottomLeftRadius?: number | undefined;
+  opacity?: number | undefined;
+  shadow?: BoxShadow | undefined;
+  transform?: TransformStyle | undefined;
   /** Blur radius in pixels (CSS `blur()` argument). */
-  backdropBlur?: number;
+  backdropBlur?: number | undefined;
 
   // Typography
-  color?: ColorValue;
-  fontSize?: number;
-  fontWeight?: 'normal' | 'medium' | 'semibold' | 'bold' | number;
+  color?: ColorValue | undefined;
+  fontSize?: number | undefined;
+  fontWeight?: 'normal' | 'medium' | 'semibold' | 'bold' | number | undefined;
   /** Comma-separated family list (valid for both Pango and CSS). */
-  fontFamily?: string;
+  fontFamily?: string | undefined;
   /** Pixels, not a multiplier. */
-  lineHeight?: number;
+  lineHeight?: number | undefined;
   /** Pixels. */
-  letterSpacing?: number;
-  textAlign?: 'left' | 'center' | 'right';
+  letterSpacing?: number | undefined;
+  textAlign?: 'left' | 'center' | 'right' | undefined;
   /** 0 means unlimited. */
-  numberOfLines?: number;
-  ellipsize?: boolean;
+  numberOfLines?: number | undefined;
+  ellipsize?: boolean | undefined;
 
   // Interaction
-  cursor?: 'default' | 'pointer' | 'text';
+  cursor?: 'default' | 'pointer' | 'text' | undefined;
 }

@@ -30,11 +30,11 @@ function createEvent<T extends ShellEvent>(
 }
 
 /** Calls an app handler without letting it take down the event loop. */
-function call(node: ShellNode, handler: string, argument: unknown): void {
+function call(node: ShellNode, handler: string, ...args: unknown[]): void {
   const fn = node.props[handler];
   if (node.disposed || typeof fn !== 'function') return;
   try {
-    runDiscrete(() => fn(argument));
+    runDiscrete(() => fn(...args));
   } catch (error) {
     console.error(`[react-shell] ${handler} threw:`, error);
   }
@@ -91,7 +91,7 @@ export function nodesAt(surface: ShellNode, x: number, y: number): ShellNode[] {
 
 const POINTER_HANDLERS = [
   'onClick', 'onPress', 'onPressIn', 'onPressOut', 'onPressChange', 'onHoverChange', 'onHoverIn', 'onHoverOut',
-  'onPointerMove', 'onScroll', 'onWheel',
+  'onPointerDown', 'onPointerUp', 'onPointerMove', 'onContextMenu', 'onScroll', 'onWheel',
 ];
 
 function takesPointer(node: ShellNode): boolean {
@@ -201,12 +201,14 @@ export class InputDispatcher {
     this.hovered = path;
     for (const node of previous) {
       if (path.includes(node)) continue;
+      node.setInteraction('hovered', false);
       call(node, 'onHoverChange', false);
       call(node, 'onHoverOut', undefined);
     }
     // Outermost first, like DOM pointerenter.
     for (let i = path.length - 1; i >= 0; i--) {
       if (previous.includes(path[i]!)) continue;
+      path[i]!.setInteraction('hovered', true);
       call(path[i]!, 'onHoverChange', true);
       call(path[i]!, 'onHoverIn', undefined);
     }
@@ -235,20 +237,32 @@ export class InputDispatcher {
       return;
     }
     if (pressed) {
+      bubble(path, 'onPointerDown', createEvent<PointerEvent>({ type: 'pointerdown', x, y, button }));
+      if (button === 2) bubble(path, 'onContextMenu', createEvent<PointerEvent>({ type: 'contextmenu', x, y, button }));
+      // The first button to go down is the one that matters until it comes up.
+      if (this.pressed) return;
       this.pressed = { surface, path, button };
       if (button === 0) {
         // Clicking elsewhere keeps the focus, so a launcher's list doesn't take typing away from its search field.
         const focusable = path.find((n) => n.props.focusable);
         if (focusable) this.focus(focusable);
-        for (const node of path) call(node, 'onPressChange', true);
-        bubble(path, 'onPressIn', createEvent<PointerEvent>({ type: 'pointerdown', x, y, button }));
+        const event = createEvent<PointerEvent>({ type: 'pointerdown', x, y, button });
+        for (const node of path) {
+          node.setInteraction('pressed', true);
+          call(node, 'onPressChange', true, event);
+        }
+        bubble(path, 'onPressIn', event);
       }
       return;
     }
 
     const press = this.pressed;
+    if (press && press.button !== button) {
+      bubble(path, 'onPointerUp', createEvent<PointerEvent>({ type: 'pointerup', x, y, button }));
+      return;
+    }
     this.releasePress(x, y);
-    if (!press || press.surface !== surface || press.button !== button || button !== 0) return;
+    if (!press || press.surface !== surface || button !== 0) return;
     // A click lands on whatever was under both the press and the release.
     const clicked = path.filter((n) => press.path.includes(n) && !n.disposed);
     bubble(clicked, 'onClick', createEvent<PointerEvent>({ type: 'click', x, y, button }));
@@ -257,10 +271,16 @@ export class InputDispatcher {
   private releasePress(x: number, y: number): void {
     const press = this.pressed;
     this.pressed = null;
-    if (press && press.button === 0) {
-      for (const node of press.path) call(node, 'onPressChange', false);
-      bubble(press.path, 'onPressOut', createEvent<PointerEvent>({ type: 'pointerup', x, y, button: 0 }));
+    if (!press) return;
+    const { path, button } = press;
+    bubble(path, 'onPointerUp', createEvent<PointerEvent>({ type: 'pointerup', x, y, button }));
+    if (button !== 0) return;
+    const event = createEvent<PointerEvent>({ type: 'pointerup', x, y, button });
+    for (const node of path) {
+      node.setInteraction('pressed', false);
+      call(node, 'onPressChange', false, event);
     }
+    bubble(path, 'onPressOut', event);
   }
 
   scroll(surface: ShellNode, deltaX: number, deltaY: number): void {
@@ -291,8 +311,12 @@ export class InputDispatcher {
     const focused = this.focused && !this.focused.disposed && isWithin(this.focused, surface) ? this.focused : null;
     const { type: _type, surfaceId: _surfaceId, pressed, ...fields } = input;
     const event = createEvent<KeyEvent>({ ...fields, type: pressed ? 'keydown' : 'keyup' });
-    if (!pressed) return;
-    bubble(pathToSurface(focused ?? surface), 'onKeyDown', event);
+    const path = pathToSurface(focused ?? surface);
+    if (!pressed) {
+      bubble(path, 'onKeyUp', event);
+      return;
+    }
+    bubble(path, 'onKeyDown', event);
 
     if (event.key === 'Tab' && !event.defaultPrevented) {
       const list = focusables(surface);
@@ -307,6 +331,8 @@ export class InputDispatcher {
     const previous = this.focused;
     if (previous === node) return;
     this.focused = node;
+    previous?.setInteraction('focused', false);
+    node?.setInteraction('focused', true);
     if (previous) call(previous, 'onFocusChange', false);
     if (node) call(node, 'onFocusChange', true);
   }

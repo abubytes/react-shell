@@ -1,5 +1,5 @@
 // DOM events in the shape that `@react-shell/core` gives its handlers.
-import type { HTMLAttributes, SyntheticEvent } from "react";
+import type { HTMLAttributes } from "react";
 import type { KeyEvent, PointerEvent, ScrollEvent, ShellEvent, ViewProps } from "./types.ts";
 
 /** What React's and the DOM's own events have in common. */
@@ -79,17 +79,14 @@ export function usedByInput(event: KeyboardEvent): boolean {
 
 type EventHandlers = Pick<
   ViewProps,
-  "onHoverIn" | "onHoverOut" | "onHoverChange" | "onPressIn" | "onPressOut" | "onPointerMove" | "onScroll" | "onWheel" | "onKeyDown"
+  | "onHoverIn" | "onHoverOut" | "onHoverChange" | "onPressIn" | "onPressOut" | "onPointerDown" | "onPointerUp" | "onPointerMove"
+  | "onContextMenu" | "onScroll" | "onWheel" | "onKeyDown" | "onKeyUp"
 >;
 
 /** DOM handlers for everything but clicks. */
 export function domHandlers(props: EventHandlers): HTMLAttributes<HTMLElement> {
-  const { onHoverIn, onHoverOut, onHoverChange, onPressIn, onPressOut, onPointerMove, onScroll, onWheel, onKeyDown } = props;
-  const leftButton = (handler?: (event: PointerEvent) => void, type: PointerEvent["type"] = "pointerdown") =>
-    handler &&
-    ((event: MouseLike & { button: number } & SyntheticEvent) => {
-      if (event.button === 0) handler(toPointerEvent(type, event));
-    });
+  const { onHoverIn, onHoverOut, onHoverChange, onPressIn, onPressOut, onPointerMove, onScroll, onWheel, onKeyDown, onKeyUp } = props;
+  const { onPointerDown, onPointerUp, onContextMenu } = props;
   return {
     onPointerEnter: (onHoverChange || onHoverIn) && (() => {
       onHoverChange?.(true);
@@ -99,15 +96,26 @@ export function domHandlers(props: EventHandlers): HTMLAttributes<HTMLElement> {
       onHoverChange?.(false);
       onHoverOut?.();
     }),
-    onPointerDown: onPressIn || onPointerMove
+    onPointerDown: onPressIn || onPointerMove || onPointerDown
       ? (event) => {
+          onPointerDown?.(toPointerEvent("pointerdown", event));
           if (event.button !== 0) return;
           // Keeps a drag going outside of the element.
           if (onPointerMove) event.currentTarget.setPointerCapture(event.pointerId);
           onPressIn?.(toPointerEvent("pointerdown", event));
         }
       : undefined,
-    onPointerUp: leftButton(onPressOut, "pointerup"),
+    onPointerUp: onPressOut || onPointerUp
+      ? (event) => {
+          onPointerUp?.(toPointerEvent("pointerup", event));
+          if (event.button === 0) onPressOut?.(toPointerEvent("pointerup", event));
+        }
+      : undefined,
+    onContextMenu: onContextMenu && ((event) => {
+      // Instead of the browser's own menu.
+      event.preventDefault();
+      onContextMenu(toPointerEvent("contextmenu", event));
+    }),
     onPointerMove: onPointerMove && ((event) => onPointerMove(toPointerEvent("pointermove", event))),
     onWheel: (onScroll || onWheel) && ((event) => {
       const scroll = toScrollEvent(event);
@@ -115,5 +123,6 @@ export function domHandlers(props: EventHandlers): HTMLAttributes<HTMLElement> {
       if (!scroll.propagationStopped) onWheel?.(scroll);
     }),
     onKeyDown: onKeyDown && ((event) => onKeyDown(toKeyEvent(event))),
+    onKeyUp: onKeyUp && ((event) => onKeyUp(toKeyEvent(event))),
   };
 }

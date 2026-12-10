@@ -18,6 +18,8 @@
       "@react-shell/layout": ["./packages/layout/src/index.ts"],
       "@react-shell/native": ["./packages/native/src/index.ts"],
       "@react-shell/core": ["./packages/core/src/index.ts"],
+      "@react-shell/core/scene": ["./packages/core/src/scene.ts"],
+      "@react-shell/services/vanilla": ["./packages/services/src/vanilla.ts"],
       "@react-shell/web": ["./packages/web/src/index.ts"],
       "@react-shell/services": ["./packages/services/src/index.ts"],
       "@react-shell/perf": ["./packages/perf/src/index.ts"]

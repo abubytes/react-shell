@@ -11,10 +11,10 @@ export type SurfaceLayer = 'background' | 'bottom' | 'top' | 'overlay';
 export type SurfaceAnchorSide = 'top' | 'bottom' | 'left' | 'right';
 export type SurfaceAnchor =
   | SurfaceAnchorSide[]
-  | { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean };
+  | { top?: boolean | undefined; bottom?: boolean | undefined; left?: boolean | undefined; right?: boolean | undefined };
 export type SurfaceMargin =
   | number
-  | { top?: number; right?: number; bottom?: number; left?: number };
+  | { top?: number | undefined; right?: number | undefined; bottom?: number | undefined; left?: number | undefined };
 export type KeyboardInteractivity = 'none' | 'on_demand' | 'exclusive';
 
 // ---------------------------------------------------------------- events
@@ -28,7 +28,7 @@ export interface ShellEvent {
 }
 
 export interface PointerEvent extends ShellEvent {
-  type: 'click' | 'pointerdown' | 'pointerup' | 'pointermove';
+  type: 'click' | 'contextmenu' | 'pointerdown' | 'pointerup' | 'pointermove';
   /** Surface-local logical pixels. */
   x: number;
   y: number;
@@ -63,123 +63,130 @@ export interface KeyEvent extends ShellEvent {
 // ---------------------------------------------------------------- component props
 
 export interface ShellProps {
-  children?: ReactNode;
+  children?: ReactNode | undefined;
 }
 
 export interface SurfaceProps {
-  id?: string;
+  id?: string | undefined;
   /** Default `top`. */
-  layer?: SurfaceLayer;
-  anchor?: SurfaceAnchor;
+  layer?: SurfaceLayer | undefined;
+  anchor?: SurfaceAnchor | undefined;
   /** Omitted: stretches if anchored left and right, otherwise fits the content. */
-  width?: number | '100%';
+  width?: number | '100%' | undefined;
   /** Omitted: stretches if anchored top and bottom, otherwise fits the content. */
-  height?: number | '100%';
-  exclusiveZone?: number;
-  margin?: SurfaceMargin;
+  height?: number | '100%' | undefined;
+  exclusiveZone?: number | undefined;
+  margin?: SurfaceMargin | undefined;
   /** Default `none`: clicking a bar doesn't take the focus from a window. Panels with inputs need another. */
-  keyboardInteractivity?: KeyboardInteractivity;
+  keyboardInteractivity?: KeyboardInteractivity | undefined;
   /** Default true. A hidden surface is unmapped but keeps its React state. */
-  visible?: boolean;
+  visible?: boolean | undefined;
   /**
    * Monitor to appear on: a connector name ("DP-1"), an index, or "all" for one
    * independent copy per monitor. Omitted: the compositor's choice. Wayland only.
    */
-  output?: string | number;
+  output?: string | number | undefined;
   /** Layer-shell namespace, used by compositor rules. */
-  namespace?: string;
-  className?: string;
-  style?: StyleProp;
-  onKeyDown?: (event: KeyEvent) => void;
+  namespace?: string | undefined;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
+  onKeyDown?: ((event: KeyEvent) => void) | undefined;
+  onKeyUp?: ((event: KeyEvent) => void) | undefined;
   /**
    * A button was pressed elsewhere on the screen. Only some compositors tell, and only surfaces
    * with `exclusive` keyboard focus: Hyprland sends those all presses. To close a popup on any
    * compositor, also put a surface of the size of the output behind it.
    */
-  onPressOutside?: () => void;
-  children?: ReactNode;
+  onPressOutside?: (() => void) | undefined;
+  children?: ReactNode | undefined;
 }
 
 export interface ViewProps {
-  className?: string;
-  style?: StyleProp;
-  animatedStyle?: AnimatedStyleProp;
-  onClick?: (event: PointerEvent) => void;
-  onHoverChange?: (hovered: boolean) => void;
-  onHoverIn?: () => void;
-  onHoverOut?: () => void;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
+  animatedStyle?: AnimatedStyleProp | undefined;
+  onClick?: ((event: PointerEvent) => void) | undefined;
+  onHoverChange?: ((hovered: boolean) => void) | undefined;
+  onHoverIn?: (() => void) | undefined;
+  onHoverOut?: (() => void) | undefined;
   /** Left button pressed on / released from this node. */
-  onPressIn?: (event: PointerEvent) => void;
-  onPressOut?: (event: PointerEvent) => void;
+  onPressIn?: ((event: PointerEvent) => void) | undefined;
+  onPressOut?: ((event: PointerEvent) => void) | undefined;
+  /** Any button went down on this node, or up after that; see `event.button`. */
+  onPointerDown?: ((event: PointerEvent) => void) | undefined;
+  onPointerUp?: ((event: PointerEvent) => void) | undefined;
+  /** The right button went down. */
+  onContextMenu?: ((event: PointerEvent) => void) | undefined;
   /** Motion over this node, or anywhere on the surface after a press on it (drags). */
-  onPointerMove?: (event: PointerEvent) => void;
-  onScroll?: (event: ScrollEvent) => void;
+  onPointerMove?: ((event: PointerEvent) => void) | undefined;
+  onScroll?: ((event: ScrollEvent) => void) | undefined;
   /** Alias of `onScroll`. */
-  onWheel?: (event: ScrollEvent) => void;
-  onKeyDown?: (event: KeyEvent) => void;
-  children?: ReactNode;
+  onWheel?: ((event: ScrollEvent) => void) | undefined;
+  onKeyDown?: ((event: KeyEvent) => void) | undefined;
+  onKeyUp?: ((event: KeyEvent) => void) | undefined;
+  children?: ReactNode | undefined;
 }
 
 export interface TextProps {
-  className?: string;
-  style?: StyleProp;
-  animatedStyle?: AnimatedStyleProp;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
+  animatedStyle?: AnimatedStyleProp | undefined;
   /** 0 or omitted means unlimited. */
-  numberOfLines?: number;
-  ellipsize?: boolean;
-  children?: ReactNode;
+  numberOfLines?: number | undefined;
+  ellipsize?: boolean | undefined;
+  children?: ReactNode | undefined;
 }
 
 export interface PressableProps extends ViewProps {
-  hoverClassName?: string;
-  pressedClassName?: string;
+  hoverClassName?: string | undefined;
+  pressedClassName?: string | undefined;
   /** Called on a left click, before `onClick`. */
-  onPress?: () => void;
-  disabled?: boolean;
+  onPress?: ((event: PointerEvent) => void) | undefined;
+  disabled?: boolean | undefined;
 }
 
 export interface InputProps {
   value: string;
   onChangeText: (text: string) => void;
-  onSubmit?: () => void;
-  onKeyDown?: (event: KeyEvent) => void;
-  placeholder?: string;
-  autoFocus?: boolean;
-  className?: string;
-  style?: StyleProp;
+  onSubmit?: (() => void) | undefined;
+  onKeyDown?: ((event: KeyEvent) => void) | undefined;
+  placeholder?: string | undefined;
+  autoFocus?: boolean | undefined;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
 }
 
 export interface ScrollViewProps {
-  className?: string;
-  style?: StyleProp;
-  horizontal?: boolean;
-  onScroll?: (event: ScrollEvent) => void;
-  children?: ReactNode;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
+  horizontal?: boolean | undefined;
+  onScroll?: ((event: ScrollEvent) => void) | undefined;
+  children?: ReactNode | undefined;
 }
 
 export interface IconProps {
   name: string;
   /** Pixels. Default 20. */
-  size?: number;
+  size?: number | undefined;
   /** Defaults to the inherited text color. */
-  color?: string;
-  className?: string;
-  style?: StyleProp;
+  color?: string | undefined;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
 }
 
 export interface ImageProps {
   /** An absolute path, or a `file:` or `data:` URL: of a PNG, SVG or JPEG. */
   src: string | null | undefined;
   /** Pixels. With one of them, the other follows; with neither, it has its natural size. */
-  width?: number;
-  height?: number;
+  width?: number | undefined;
+  height?: number | undefined;
   /** `contain` (default) fits it in, `cover` crops it, `fill` stretches it. */
-  fit?: 'contain' | 'cover' | 'fill';
+  fit?: 'contain' | 'cover' | 'fill' | undefined;
   /** Shown instead if there is no such picture. */
-  fallback?: ReactNode;
-  className?: string;
-  style?: StyleProp;
-  animatedStyle?: AnimatedStyleProp;
+  fallback?: ReactNode | undefined;
+  className?: string | undefined;
+  style?: StyleProp | undefined;
+  animatedStyle?: AnimatedStyleProp | undefined;
 }
 
 export interface PlatformPrimitives {
@@ -219,7 +226,7 @@ export interface FontSpec {
 
 export interface TextLayoutOptions {
   /** Wrap/ellipsize width; omitted means unbounded. */
-  maxWidth?: number;
+  maxWidth?: number | undefined;
   /** 0 means unlimited. */
   maxLines: number;
   ellipsize: boolean;
@@ -369,7 +376,7 @@ export interface RenderBackend {
   /** Delivers events as they arrive and keeps the process alive until the returned function is called. */
   listen(onEvent: (event: BackendEvent) => void): () => void;
   measureText: MeasureText;
-  measureImage?: MeasureImage;
+  measureImage?: MeasureImage | undefined;
   outputs(): OutputInfo[];
   setCursor(cursor: string): void;
   destroy(): void;

@@ -21,8 +21,8 @@ export type LayoutDimension = number | `${number}%` | 'auto';
  * Self-contained Flexbox layout input interface structurally compatible with ShellStyle.
  */
 export interface LayoutStyleInput {
-  display?: 'flex' | 'none' | 'contents';
-  flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse';
+  display?: 'flex' | 'none' | 'contents' | undefined;
+  flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse' | undefined;
   justifyContent?:
     | 'flex-start'
     | 'center'
@@ -30,47 +30,47 @@ export interface LayoutStyleInput {
     | 'space-between'
     | 'space-around'
     | 'space-evenly';
-  alignItems?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline';
-  alignSelf?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline';
-  flexWrap?: 'nowrap' | 'wrap' | 'wrap-reverse';
-  flex?: number;
-  flexGrow?: number;
-  flexShrink?: number;
-  flexBasis?: LayoutDimension;
-  gap?: LayoutLength;
-  rowGap?: LayoutLength;
-  columnGap?: LayoutLength;
-  width?: LayoutDimension;
-  height?: LayoutDimension;
-  minWidth?: LayoutDimension;
-  minHeight?: LayoutDimension;
-  maxWidth?: LayoutDimension;
-  maxHeight?: LayoutDimension;
-  padding?: LayoutLength;
-  paddingTop?: LayoutLength;
-  paddingRight?: LayoutLength;
-  paddingBottom?: LayoutLength;
-  paddingLeft?: LayoutLength;
-  paddingHorizontal?: LayoutLength;
-  paddingVertical?: LayoutLength;
-  margin?: LayoutDimension;
-  marginTop?: LayoutDimension;
-  marginRight?: LayoutDimension;
-  marginBottom?: LayoutDimension;
-  marginLeft?: LayoutDimension;
-  marginHorizontal?: LayoutDimension;
-  marginVertical?: LayoutDimension;
-  borderWidth?: number;
-  borderTopWidth?: number;
-  borderRightWidth?: number;
-  borderBottomWidth?: number;
-  borderLeftWidth?: number;
-  position?: 'relative' | 'absolute' | 'static';
-  top?: LayoutDimension;
-  right?: LayoutDimension;
-  bottom?: LayoutDimension;
-  left?: LayoutDimension;
-  overflow?: 'visible' | 'hidden' | 'scroll';
-  aspectRatio?: number;
-  zIndex?: number;
+  alignItems?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline' | undefined;
+  alignSelf?: 'auto' | 'flex-start' | 'center' | 'flex-end' | 'stretch' | 'baseline' | undefined;
+  flexWrap?: 'nowrap' | 'wrap' | 'wrap-reverse' | undefined;
+  flex?: number | undefined;
+  flexGrow?: number | undefined;
+  flexShrink?: number | undefined;
+  flexBasis?: LayoutDimension | undefined;
+  gap?: LayoutLength | undefined;
+  rowGap?: LayoutLength | undefined;
+  columnGap?: LayoutLength | undefined;
+  width?: LayoutDimension | undefined;
+  height?: LayoutDimension | undefined;
+  minWidth?: LayoutDimension | undefined;
+  minHeight?: LayoutDimension | undefined;
+  maxWidth?: LayoutDimension | undefined;
+  maxHeight?: LayoutDimension | undefined;
+  padding?: LayoutLength | undefined;
+  paddingTop?: LayoutLength | undefined;
+  paddingRight?: LayoutLength | undefined;
+  paddingBottom?: LayoutLength | undefined;
+  paddingLeft?: LayoutLength | undefined;
+  paddingHorizontal?: LayoutLength | undefined;
+  paddingVertical?: LayoutLength | undefined;
+  margin?: LayoutDimension | undefined;
+  marginTop?: LayoutDimension | undefined;
+  marginRight?: LayoutDimension | undefined;
+  marginBottom?: LayoutDimension | undefined;
+  marginLeft?: LayoutDimension | undefined;
+  marginHorizontal?: LayoutDimension | undefined;
+  marginVertical?: LayoutDimension | undefined;
+  borderWidth?: number | undefined;
+  borderTopWidth?: number | undefined;
+  borderRightWidth?: number | undefined;
+  borderBottomWidth?: number | undefined;
+  borderLeftWidth?: number | undefined;
+  position?: 'relative' | 'absolute' | 'static' | undefined;
+  top?: LayoutDimension | undefined;
+  right?: LayoutDimension | undefined;
+  bottom?: LayoutDimension | undefined;
+  left?: LayoutDimension | undefined;
+  overflow?: 'visible' | 'hidden' | 'scroll' | undefined;
+  aspectRatio?: number | undefined;
+  zIndex?: number | undefined;
 }

@@ -4,7 +4,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Queue from 'effect/Queue';
 import * as Stream from 'effect/Stream';
-import type { AudioService, ReadableStore } from '../../../packages/services/src/types.ts';
+import type { AudioService, ReadableStore } from '@react-shell/services/vanilla';
 
 /**
  * A store as a Stream: the current state, then every change. Subscribing is what

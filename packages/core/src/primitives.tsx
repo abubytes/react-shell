@@ -107,13 +107,19 @@ function NativePressable({
   onScroll,
   onWheel,
   onKeyDown,
+  onKeyUp,
   onHoverIn,
   onHoverOut,
   onPressIn,
   onPressOut,
+  onPointerDown,
+  onPointerUp,
   onPointerMove,
+  onContextMenu,
   disabled = false,
   children,
+  // data-* and aria-*, for class variants.
+  ...attributes
 }: PressableProps) {
   const [hovered, setHovered] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -121,6 +127,8 @@ function NativePressable({
   return createElement(
     'shell-view',
     {
+      ...attributes,
+      disabled,
       className: join(className, !disabled && hovered && hoverClassName, !disabled && pressed && pressedClassName),
       style,
       animatedStyle,
@@ -134,18 +142,22 @@ function NativePressable({
       },
       onPressIn: disabled ? undefined : onPressIn,
       onPressOut,
+      onPointerDown: disabled ? undefined : onPointerDown,
+      onPointerUp,
       onPointerMove: disabled ? undefined : onPointerMove,
+      onContextMenu: disabled ? undefined : onContextMenu,
       onWheel: disabled ? undefined : onWheel,
       onPressChange: disabled ? undefined : setPressed,
       onClick:
         disabled || (!onPress && !onClick)
           ? undefined
           : (event: PointerEvent) => {
-              onPress?.();
+              onPress?.(event);
               onClick?.(event);
             },
       onScroll: disabled ? undefined : onScroll,
       onKeyDown: disabled ? undefined : onKeyDown,
+      onKeyUp: disabled ? undefined : onKeyUp,
     } as object,
     children,
   );

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mergeStyles, parseColor, rgbaToCss, styleToCss, tw, type RGBA } from './index.ts';
+import { parseClassToken, mergeStyles, parseColor, rgbaToCss, styleToCss, tw, type RGBA, usesFlag, variantRules } from './index.ts';
 
 const css = (input: string) => {
   const c = parseColor(input);
@@ -387,5 +387,44 @@ describe('styleToCss', () => {
 
   test('never emits undefined', () => {
     expect(Object.values(styleToCss({}))).not.toContain(undefined);
+  });
+});
+
+describe('variants', () => {
+  const size = (className: string, state = {}) => tw(className, state).padding;
+
+  test('apply last, and only when they hold', () => {
+    const cls = 'hover:p-2 p-1 data-[side=top]:p-3 aria-selected:p-4 disabled:p-5 active:p-6 focus:p-7 sm:p-9 not-hover:p-9';
+    expect(size(cls)).toBe(4);
+    expect(size(cls, { hovered: true })).toBe(8);
+    expect(size(cls, { hovered: true, attributes: { 'data-side': 'top' } })).toBe(12);
+    expect(size(cls, { attributes: { 'data-side': 'left' } })).toBe(4);
+    expect(size(cls, { attributes: { 'aria-selected': 'true' } })).toBe(16);
+    expect(size(cls, { attributes: { 'aria-selected': 'false' } })).toBe(4);
+    expect(size(cls, { disabled: true })).toBe(20);
+    expect(size(cls, { pressed: true })).toBe(24);
+    expect(size(cls, { focused: true })).toBe(28);
+  });
+
+  test('can be combined, and test for attributes of any value', () => {
+    expect(size('hover:data-[open]:p-2', { hovered: true })).toBeUndefined();
+    expect(size('hover:data-[open]:p-2', { hovered: true, attributes: { 'data-open': '' } })).toBe(8);
+    expect(size('data-open:p-2', { attributes: { 'data-open': 'false' } })).toBe(8);
+    expect(size('data-[x=a:b]:p-2', { attributes: { 'data-x': 'a:b' } })).toBe(8);
+  });
+
+  test('split outside brackets', () => {
+    expect(parseClassToken('hover:data-[a:b]:bg-[#fff]')).toEqual({ variants: ['hover', 'data-[a:b]'], utility: 'bg-[#fff]' });
+    expect(usesFlag('p-1 data-[x]:hover:p-2', 'hovered')).toBe(true);
+    expect(usesFlag('p-1 hover', 'hovered')).toBe(false);
+  });
+
+  test('as CSS rules', () => {
+    expect(variantRules('p-1 hover:p-2 data-[side=top]:p-3 aria-selected:disabled:p-4 sm:p-9 m-1')).toEqual([
+      { selector: '', classes: 'p-1 m-1' },
+      { selector: ':hover', classes: 'p-2' },
+      { selector: '[data-side="top"]', classes: 'p-3' },
+      { selector: '[aria-selected="true"]:disabled', classes: 'p-4' },
+    ]);
   });
 });

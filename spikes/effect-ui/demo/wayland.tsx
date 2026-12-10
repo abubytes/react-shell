@@ -1,7 +1,7 @@
 // bun run demo/wayland.tsx: the Effect UI card on a real layer-shell surface.
 import { Layer } from 'effect';
-import { renderShell, Shell, Surface } from '../../../packages/core/src/index.ts';
-import { createAudioService } from '../../../packages/services/src/audio.ts';
+import { renderShell, Shell, Surface } from '@react-shell/core';
+import { createAudioService } from '@react-shell/services/vanilla';
 import { EffectView } from '../src/EffectView.native.tsx';
 import { Audio } from '../src/services.ts';
 import { VolumeCard, VolumeCardLive } from '../src/VolumeCard.ts';

@@ -23,7 +23,7 @@ test('the same component runs under react-dom next to our web primitives', async
   const { flushSync } = await import('react-dom');
   const { Layer } = await import('effect');
   const { View, Text } = await import('@react-shell/web');
-  const { createAudioService } = await import('../../../packages/services/src/audio.ts');
+  const { createAudioService } = await import('@react-shell/services/vanilla');
   const { EffectView } = await import('../src/EffectView.web.tsx');
   const { Audio } = await import('../src/services.ts');
   const { VolumeCard, VolumeCardLive } = await import('../src/VolumeCard.ts');

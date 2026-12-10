@@ -395,7 +395,7 @@ export interface SurfaceOptions {
   /** Layer-shell namespace. Default 'react-shell'. Fixed once created. */
   namespace?: string;
   /** Output name such as 'DP-1'; omitted lets the compositor choose. Fixed once created. */
-  output?: string;
+  output?: string | undefined;
 }
 
 const LAYERS: Record<Layer, number> = { background: 0, bottom: 1, top: 2, overlay: 3 };

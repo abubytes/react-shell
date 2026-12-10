@@ -1,10 +1,10 @@
-import { ShellNode, walkNodes, computeSurfaceLayout } from '../../../packages/core/src/nodes.ts';
-import { InputDispatcher } from '../../../packages/core/src/input.ts';
+import { ShellNode, walkNodes, computeSurfaceLayout } from '@react-shell/core/scene';
+import { InputDispatcher } from '@react-shell/core/scene';
 import { mountOnScene } from '../src/mount.ts';
 const mod=await import(`./${process.argv[2]}.ex.ts`);
 const s=new ShellNode('surface',{style:{width:400,height:400}}); const box=new ShellNode('view'); s.appendChild(box);
 const input=new InputDispatcher();
-mountOnScene(mod.__C,{}, {scene:box,focus:(n)=>input.focus(n)}); await Bun.sleep(150);
+s.onFocus=(n)=>input.focus(n); mountOnScene(mod.__C,{}, {scene:box}); await Bun.sleep(150);
 const vis=()=>{const t:string[]=[];const w=(n:ShellNode)=>{if(n.style.display==='none'||n.hidden)return; if(n.textContent)t.push(`${n.textContent}@${Math.round(n.rect.x)},${Math.round(n.rect.y)}`); n.children.forEach(w)};w(s);return t.join(' ; ')};
 const lay=()=>computeSurfaceLayout(s,400,400); lay(); console.log('before',vis());
 let target:any; walkNodes(s,n=>{if(!target&&n.props.pressable&&n.rect.width>0&&(!process.argv[3]||n.children.some(c=>c.textContent===process.argv[3])))target=n});

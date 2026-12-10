@@ -1,6 +1,6 @@
 import { isAnimatedStyle } from '@react-shell/animation';
 import { defaultTextMeasure, LayoutNode } from '@react-shell/layout';
-import { mergeStyles, type ShellStyle, type TransformStyle } from '@react-shell/style';
+import { hasVariants, mergeStyles, usesFlag, type ShellStyle, type TransformStyle, type VariantState } from '@react-shell/style';
 import { union } from './geometry.ts';
 import type { AnimatedStyleProp, FontSpec, MeasureImage, MeasureText, PaintLayer, Rect, TextLayoutOptions } from './types.ts';
 
@@ -228,6 +228,10 @@ export class ShellNode {
 
   /** Set on the container root by whoever renders it. */
   onInvalidate: (() => void) | null = null;
+  /** The same, for moving the keyboard focus. */
+  onFocus: ((node: ShellNode | null) => void) | null = null;
+
+  private interaction = { hovered: false, pressed: false, focused: false };
 
   private effective: ShellStyle | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -266,7 +270,7 @@ export class ShellNode {
     const previousStyle = this.computedStyle;
     const previousText = this.textContent;
     this.props = props;
-    this.computedStyle = mergeStyles(props.className, props.style);
+    this.computedStyle = mergeStyles(props.className, props.style, this.variantState());
 
     if (this.type === 'icon') {
       const size = props.size ?? DEFAULT_ICON_SIZE;
@@ -302,6 +306,41 @@ export class ShellNode {
       this.markDirty(textChanged && !this.keepsSize());
     }
     if (textChanged) this.parent?.refreshText();
+  }
+
+  /** What `hover:`, `data-[x]:` and other variants in the classes are tested against. */
+  private variantState(): VariantState | undefined {
+    const { props } = this;
+    if (!hasVariants(props.className)) return undefined;
+    const attributes: Record<string, string> = {};
+    for (const key in props) {
+      if (!key.startsWith('data-') && !key.startsWith('aria-')) continue;
+      if (props[key] !== undefined && props[key] !== null) attributes[key] = String(props[key]);
+    }
+    return { ...this.interaction, disabled: Boolean(props.disabled), attributes };
+  }
+
+  /** Tells the node that it is hovered, pressed or focused, which its classes may depend on. */
+  setInteraction(flag: 'hovered' | 'pressed' | 'focused', value: boolean): void {
+    if (this.interaction[flag] === value) return;
+    this.interaction[flag] = value;
+    if (!this.disposed && usesFlag(this.props.className, flag)) this.setProps(this.props);
+  }
+
+  /** Gives this node the keyboard focus, if its surface is on screen. The surface needs to have it too. */
+  focus(): void {
+    this.root.onFocus?.(this);
+  }
+
+  /** Takes the keyboard focus from this node. */
+  blur(): void {
+    if (this.interaction.focused) this.root.onFocus?.(null);
+  }
+
+  private get root(): ShellNode {
+    let node: ShellNode = this;
+    while (node.parent) node = node.parent;
+    return node;
   }
 
   /** Where nothing says how big a picture is, it has its natural size or shape. */

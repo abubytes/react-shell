@@ -1,4 +1,5 @@
 import { parseColor } from './colors.ts';
+import { resolveVariants, type VariantState } from './variants.ts';
 import type { BoxShadow, DimensionValue, RGBA, ShellStyle, TransformStyle } from './types.ts';
 
 /** State for utilities that only make sense once the whole class string is read. */
@@ -7,13 +8,13 @@ interface Context {
   transform: TransformStyle;
   flexDisplay: boolean;
   /** `flex-none` / `flex-auto`; explicit grow, shrink and basis classes beat it. */
-  flexPreset?: 'none' | 'auto';
+  flexPreset?: 'none' | 'auto' | undefined;
   gradient: { angle?: number; from?: RGBA; via?: RGBA; to?: RGBA };
   /** Line height implied by `text-<size>`; any `leading-*` beats it. */
   sizeLineHeight?: number;
   leading?: { value: number; relative: boolean };
   /** `tracking-*` in em, resolved against the final font size. */
-  trackingEm?: number;
+  trackingEm?: number | undefined;
   shadowColor?: RGBA;
 }
 
@@ -565,15 +566,18 @@ function deepFreeze<T>(value: T): T {
 
 const cache = new Map<string, Readonly<ShellStyle>>();
 const EMPTY: ShellStyle = Object.freeze({});
+const NO_STATE: VariantState = Object.freeze({});
 
 /**
- * Parses Tailwind-like classes into a `ShellStyle`. Unknown classes and
- * variants (`hover:`) are ignored. Later classes win.
+ * Parses Tailwind-like classes into a `ShellStyle`. Unknown classes are
+ * ignored. Later classes win, and those with variants (`hover:`, `disabled:`,
+ * `data-[x]:`, `aria-x:`) apply last, if they hold in `state`.
  *
  * Results are cached and frozen: use `mergeStyles` to get a mutable copy.
  */
-export function tw(className?: string): ShellStyle {
+export function tw(className?: string, state: VariantState = NO_STATE): ShellStyle {
   if (!className) return EMPTY;
+  className = resolveVariants(className, state);
   const hit = cache.get(className);
   if (hit) return hit;
 

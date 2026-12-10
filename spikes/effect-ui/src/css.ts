@@ -1,7 +1,6 @@
-// What an Effect UI `Html` element looks like in ShellStyle terms. The native
-// host and the web style sheet both resolve classes here, so a component is
-// styled by the same `tw()` on both targets.
-import { tw, type ShellStyle } from '@react-shell/style';
+// What an Effect UI `Html` element looks like in ShellStyle terms. Its classes
+// go through react-shell's `tw()` on both targets.
+import type { ShellStyle } from '@react-shell/style';
 
 /**
  * Element defaults, as Tailwind utilities, after Preflight's resets. Shell nodes
@@ -24,99 +23,9 @@ export const UNSUPPORTED_TAGS: ReadonlySet<string> = new Set([
   'svg', 'img', 'picture', 'canvas', 'video', 'audio', 'iframe', 'select', 'textarea', 'dialog', 'table', 'slot', 'object', 'embed',
 ]);
 
-/** Interaction state a class variant can test. */
-export interface ElementState {
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly hovered: boolean;
-  readonly pressed: boolean;
-  readonly focused: boolean;
-}
-
-export interface ClassToken {
-  readonly utility: string;
-  readonly variants: readonly string[];
-}
-
-/** Splits `hover:data-[a:b]:bg-x` on colons outside brackets. */
-export function parseToken(token: string): ClassToken {
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < token.length; i++) {
-    const c = token[i];
-    if (c === '[') depth++;
-    else if (c === ']') depth--;
-    else if (c === ':' && depth === 0) {
-      parts.push(token.slice(start, i));
-      start = i + 1;
-    }
-  }
-  return { utility: token.slice(start), variants: parts };
-}
-
-const tokensOf = (className: string | undefined): ClassToken[] =>
-  (className ?? '').split(/\s+/).filter(Boolean).map(parseToken);
-
-type Selector =
-  | { readonly kind: 'attr'; readonly name: string; readonly value: string | undefined }
-  | { readonly kind: 'state'; readonly state: 'hovered' | 'pressed' | 'focused'; readonly css: string };
-
-const STATES: Record<string, Selector> = {
-  hover: { kind: 'state', state: 'hovered', css: ':hover' },
-  active: { kind: 'state', state: 'pressed', css: ':active' },
-  focus: { kind: 'state', state: 'focused', css: ':focus' },
-  'focus-visible': { kind: 'state', state: 'focused', css: ':focus-visible' },
-  disabled: { kind: 'attr', name: 'disabled', value: undefined },
-};
-
-/** The condition a variant stands for, or undefined if it isn't supported. */
-export function selectorOf(variant: string): Selector | undefined {
-  const state = STATES[variant];
-  if (state) return state;
-  const match = /^(data|aria)-(?:\[([^\]=]+)(?:=["']?([^\]"']*)["']?)?\]|([a-z-]+))$/.exec(variant);
-  if (!match) return undefined;
-  const [, family, bracketName, bracketValue, bareName] = match;
-  if (bareName) return { kind: 'attr', name: `${family}-${bareName}`, value: family === 'aria' ? 'true' : undefined };
-  return { kind: 'attr', name: `${family}-${bracketName}`, value: bracketValue };
-}
-
-const holds = (selector: Selector, state: ElementState): boolean =>
-  selector.kind === 'state'
-    ? state[selector.state]
-    : selector.value === undefined
-      ? selector.name in state.attrs
-      : state.attrs[selector.name] === selector.value;
-
-/** The plain utilities in effect for an element, variants last so they win. */
-export function resolveClass(tag: string, className: string | undefined, state: ElementState): string {
-  const base = [TAG_CLASSES[tag] ?? ''];
-  const active: string[] = [];
-  for (const { utility, variants } of tokensOf(className)) {
-    if (variants.length === 0) base.push(utility);
-    else {
-      const selectors = variants.map(selectorOf);
-      if (selectors.every((s) => s !== undefined && holds(s, state))) active.push(utility);
-    }
-  }
-  return [...base, ...active].filter(Boolean).join(' ');
-}
-
-/** The rules of a class string for the web: a base style, then one per variant. */
-export function classRules(tag: string, className: string): Array<{ selector: string; style: ShellStyle }> {
-  const tokens = tokensOf(className);
-  const plain = tokens.filter((t) => t.variants.length === 0).map((t) => t.utility).join(' ');
-  const rules = [{ selector: '', style: tw(`${TAG_CLASSES[tag] ?? ''} ${plain}`) }];
-  for (const { utility, variants } of tokens) {
-    if (variants.length === 0) continue;
-    const selectors = variants.map(selectorOf);
-    if (!selectors.every((s) => s !== undefined)) continue;
-    const selector = selectors
-      .map((s) => (s!.kind === 'state' ? s!.css : `[${s!.name}${s!.value === undefined ? '' : `="${s!.value}"`}]`))
-      .join('');
-    rules.push({ selector, style: tw(utility) });
-  }
-  return rules;
-}
+/** The classes of an element, its tag's first. Variants are resolved by `tw()`. */
+export const classOf = (tag: string, className: string | undefined): string =>
+  [TAG_CLASSES[tag], className].filter(Boolean).join(' ');
 
 const LENGTHS: Record<string, readonly (keyof ShellStyle)[]> = {
   width: ['width'], height: ['height'],

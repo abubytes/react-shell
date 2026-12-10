@@ -1,5 +1,6 @@
 import { tw } from './tw.ts';
 import type { ShellStyle } from './types.ts';
+import type { VariantState } from './variants.ts';
 
 export type {
   BoxShadow,
@@ -13,6 +14,16 @@ export type {
 export { parseColor, rgbaToCss } from './colors.ts';
 export { tw } from './tw.ts';
 export { styleToCss } from './web-css.ts';
+export {
+  hasVariants,
+  parseClassToken,
+  resolveVariants,
+  usesFlag,
+  variantRules,
+  type ClassToken,
+  type VariantRule,
+  type VariantState,
+} from './variants.ts';
 
 /** Shorthand key → the more specific keys it replaces when set by a later layer. */
 const COVERS: Array<[keyof ShellStyle, Array<keyof ShellStyle>]> = [
@@ -58,9 +69,11 @@ function applyLayer(target: Record<string, unknown>, layer: ShellStyle): void {
 export function mergeStyles(
   className?: string,
   style?: ShellStyle | Array<ShellStyle | false | null | undefined>,
+  /** For the variants in `className`. */
+  state?: VariantState,
 ): ShellStyle {
   const result: Record<string, unknown> = {};
-  applyLayer(result, tw(className));
+  applyLayer(result, tw(className, state));
   for (const layer of Array.isArray(style) ? style : [style]) {
     if (layer) applyLayer(result, layer);
   }

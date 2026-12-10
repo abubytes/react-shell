@@ -2,7 +2,7 @@
 import { Layer } from 'effect';
 import { createRoot } from 'react-dom/client';
 import { Pressable, Text, View } from '@react-shell/web';
-import { createAudioService } from '../../../packages/services/src/audio.ts';
+import { createAudioService } from '@react-shell/services/vanilla';
 import { EffectView } from '../src/EffectView.web.tsx';
 import { Audio } from '../src/services.ts';
 import { VolumeCard, VolumeCardLive } from '../src/VolumeCard.ts';

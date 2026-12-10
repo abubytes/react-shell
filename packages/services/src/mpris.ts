@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { clamp, coalesce, every, nativeIO, superviseLines, type SystemIO } from './runtime.ts';
-import { createStore, useService, useStore } from './store.ts';
+import { createStore } from './store.ts';
 import type { MprisService, MprisState, PlaybackStatus, ServiceMode } from './types.ts';
 
 // ── Demo player ─────────────────────────────────────────────────────────────
@@ -298,19 +297,4 @@ export function createMprisService(options: MprisServiceOptions = {}): MprisServ
     seek: (sec) => void act((b, player) => b.seek(player, Math.max(0, sec)), () => demo.seek(sec)),
     dispose: store.dispose,
   };
-}
-
-export function useMpris() {
-  const service = useService('mpris', (mode) => createMprisService({ mode }));
-  const state = useStore(service.store);
-  return useMemo(
-    () => ({
-      ...state,
-      playPause: service.playPause,
-      next: service.next,
-      previous: service.previous,
-      seek: service.seek,
-    }),
-    [service, state],
-  );
 }

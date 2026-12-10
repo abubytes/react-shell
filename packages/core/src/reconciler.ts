@@ -1,3 +1,4 @@
+/// <reference path="./react-reconciler.d.ts" />
 import { createContext, version as reactVersion, type ReactNode } from 'react';
 import createReconciler from 'react-reconciler';
 import {
@@ -156,9 +157,9 @@ export interface ShellContainerOptions {
   /** Runs when a node changes outside React, e.g. an animation tick, and after commits. */
   onInvalidate?: () => void;
   /** Makes `flush` complete every update, not just urgent ones. For rendering without an event loop. */
-  sync?: boolean;
+  sync?: boolean | undefined;
   /** Double-invokes renders and effects in development, as `<StrictMode>` does. */
-  strictMode?: boolean;
+  strictMode?: boolean | undefined;
   /** Errors that no error boundary caught. Default: log them. */
   onError?: (error: unknown) => void;
   /** Errors that one did. Default: log them. */

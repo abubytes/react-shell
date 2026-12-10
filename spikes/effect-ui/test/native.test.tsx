@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { Layer } from 'effect';
 import { createElement } from 'react';
-import { InputDispatcher } from '../../../packages/core/src/input.ts';
-import { computeSurfaceLayout, ShellNode, walkNodes } from '../../../packages/core/src/nodes.ts';
-import { createShellContainer, type ShellContainer } from '../../../packages/core/src/reconciler.ts';
-import { createAudioService } from '../../../packages/services/src/audio.ts';
+
+import { computeSurfaceLayout, createShellContainer, InputDispatcher, ShellNode, walkNodes, type ShellContainer } from '@react-shell/core/scene';
+import { createAudioService } from '@react-shell/services/vanilla';
 import { EffectView } from '../src/EffectView.native.tsx';
 import { Audio } from '../src/services.ts';
 import { VolumeCard, VolumeCardLive } from '../src/VolumeCard.ts';

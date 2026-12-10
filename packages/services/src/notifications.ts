@@ -1,5 +1,3 @@
-import { useCallback, useSyncExternalStore } from 'react';
-
 export type NotificationUrgency = 'low' | 'normal' | 'critical';
 
 export interface NotificationAction {
@@ -12,24 +10,24 @@ export interface NotificationItem {
   appName: string;
   summary: string;
   body: string;
-  icon?: string;
+  icon?: string | undefined;
   urgency: NotificationUrgency;
   timeoutMs: number;
   timestamp: number;
-  actions?: NotificationAction[];
-  progress?: number;
+  actions?: NotificationAction[] | undefined;
+  progress?: number | undefined;
 }
 
 export interface PushNotificationInput {
   appName: string;
   summary: string;
-  body?: string;
-  icon?: string;
-  urgency?: NotificationUrgency;
-  timeoutMs?: number;
-  replacesId?: number;
-  actions?: NotificationAction[];
-  progress?: number;
+  body?: string | undefined;
+  icon?: string | undefined;
+  urgency?: NotificationUrgency | undefined;
+  timeoutMs?: number | undefined;
+  replacesId?: number | undefined;
+  actions?: NotificationAction[] | undefined;
+  progress?: number | undefined;
 }
 
 export interface NotificationService {
@@ -316,7 +314,8 @@ export function createNotificationService(
       return;
     }
     try {
-      const fs = await import('node:fs');
+      // Not an import, which a bundler for browsers would trip over.
+      const fs = process.getBuiltinModule('node:fs');
       if (fs.existsSync(path)) {
         fs.unlinkSync(path);
       }
@@ -531,33 +530,4 @@ export function setDefaultNotificationService(
   service: NotificationService,
 ): void {
   defaultNotificationService = service;
-}
-
-export function useNotifications(service?: NotificationService) {
-  const active = service ?? getDefaultNotificationService();
-
-  const notifications = useSyncExternalStore(
-    active.subscribe,
-    active.getSnapshot,
-    active.getSnapshot,
-  );
-
-  const push = useCallback(
-    (input: PushNotificationInput) => active.push(input),
-    [active],
-  );
-  const dismiss = useCallback((id: number) => active.dismiss(id), [active]);
-  const dismissAll = useCallback(() => active.dismissAll(), [active]);
-  const invokeAction = useCallback(
-    (id: number, key: string) => active.invokeAction(id, key),
-    [active],
-  );
-
-  return {
-    notifications,
-    push,
-    dismiss,
-    dismissAll,
-    invokeAction,
-  };
 }

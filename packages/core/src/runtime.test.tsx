@@ -5,6 +5,7 @@ import { inputRegion, nodesAt } from './input.ts';
 import { useOutputs } from './outputs.ts';
 import { Input, Pressable, ScrollView, Shell, Surface, Text, View } from './primitives.tsx';
 import { ShellRuntime } from './runtime.ts';
+import { SceneView, ShellNode, type KeyEvent, type PointerEvent } from './scene.ts';
 import { FakeBackend, settle, type FakeSurface } from './testing.ts';
 
 let backend: FakeBackend;
@@ -576,4 +577,89 @@ test('destroy unmounts, removes surfaces and restores the clock', async () => {
   runtime.destroy();
   expect([cleaned, backend.live.length, backend.destroyed]).toEqual([true, 0, true]);
   expect(getFrameClock()).not.toBe(during);
+});
+
+describe('for other libraries on the scene', () => {
+  test('every button and key arrives, with coordinates', async () => {
+    const log: string[] = [];
+    const at = (name: string) => (e: PointerEvent) => log.push(`${name} ${e.button} ${e.x},${e.y}`);
+    const surface = await show(
+      <Surface width={100} height={50} onKeyDown={(e) => log.push(`down ${e.key}`)} onKeyUp={(e) => log.push(`up ${e.key}`)}>
+        <View className="w-full h-full" onPointerDown={at('down')} onPointerUp={at('up')} onContextMenu={at('menu')} onClick={at('click')} />
+      </Surface>,
+    );
+    const button = (n: number, pressed: boolean, x = 10) =>
+      backend.send({ type: 'pointerbutton', surfaceId: surface.id, x, y: 20, button: n, pressed });
+    await button(0, true);
+    await button(0, false, 12);
+    expect(log.splice(0)).toEqual(['down 0 10,20', 'up 0 12,20', 'click 0 12,20']);
+    await button(2, true);
+    await button(2, false);
+    await button(1, true);
+    await button(1, false);
+    expect(log.splice(0)).toEqual(['down 2 10,20', 'menu 2 10,20', 'up 2 10,20', 'down 1 10,20', 'up 1 10,20']);
+    // Another button meanwhile doesn't end a press.
+    await button(0, true);
+    await button(2, true);
+    await button(2, false);
+    await button(0, false);
+    expect(log.splice(0).filter((l) => l.startsWith('click'))).toHaveLength(1);
+    const key = { type: 'key' as const, surfaceId: surface.id, repeat: false, key: 'a', text: 'a', keysym: 0, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };
+    await backend.send({ ...key, pressed: true });
+    await backend.send({ ...key, pressed: false });
+    expect(log).toEqual(['down a', 'up a']);
+  });
+
+  test('class variants follow the pointer, the focus and attributes, without React', async () => {
+    let renders = 0;
+    const App = ({ open = false }) => {
+      renders++;
+      return (
+        <Surface width={100} height={50}>
+          <View className="w-[50px] h-[50px] bg-black hover:bg-white active:bg-red-500 data-[open=true]:rounded-lg" data-open={open} />
+          <Pressable disabled className="w-[10px] h-[10px] disabled:opacity-50" />
+        </Surface>
+      );
+    };
+    const surface = await show(<App />);
+    const box = () => runtime.container.root.children[0]!.children[0]!;
+    const before = renders;
+    expect(box().style.backgroundColor).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+    await backend.move(surface, 10, 10);
+    expect(box().style.backgroundColor).toEqual({ r: 1, g: 1, b: 1, a: 1 });
+    await backend.button(surface, 10, 10, true);
+    expect((box().style.backgroundColor as { g: number }).g).toBeLessThan(0.5);
+    await backend.button(surface, 10, 10, false);
+    await backend.send({ type: 'pointerleave', surfaceId: surface.id });
+    expect(box().style.backgroundColor).toEqual({ r: 0, g: 0, b: 0, a: 1 });
+    expect(renders).toBe(before);
+    expect(runtime.container.root.children[0]!.children[1]!.style.opacity).toBe(0.5);
+    expect(box().style.borderRadius).toBeUndefined();
+    runtime.render(<App open />);
+    expect(box().style.borderRadius).toBe(8);
+  });
+
+  test('a scene view holds nodes that React does not know, and they can take the focus', async () => {
+    let host: ShellNode | null = null;
+    const ref = (node: ShellNode | null) => void (host = node);
+    const keys: string[] = [];
+    const surface = await show(<Surface width={100} height={50}><SceneView ref={ref} className="w-full h-full" /></Surface>);
+    const child = new ShellNode('view', { focusable: true, className: 'w-[20px] h-[20px] bg-black focus:bg-white', onKeyDown: (e: KeyEvent) => keys.push(e.key) });
+    host!.appendChild(child);
+    await backend.vblank();
+    expect(surface.frames.at(-1)!.calls.filter(([op]) => op === 'fillRect')).toHaveLength(1);
+
+    child.focus();
+    await backend.key(surface, 'x');
+    expect(keys).toEqual(['x']);
+    expect(child.style.backgroundColor).toEqual({ r: 1, g: 1, b: 1, a: 1 });
+    child.blur();
+    await backend.key(surface, 'y');
+    runtime.focus(child);
+    await backend.key(surface, 'z');
+    expect(keys).toEqual(['x', 'z']);
+
+    runtime.render(<Surface width={100} height={50} />);
+    expect(child.disposed).toBe(true);
+  });
 });

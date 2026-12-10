@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { renderShell } from '@react-shell/core';
-import { getDefaultNotificationService } from '../../../packages/services/src/notifications.ts';
+import { getDefaultNotificationService } from '@react-shell/services/vanilla';
 import { DemoShell } from './DemoShell.tsx';
 import { capturesNotifications } from './options.ts';
 

@@ -1,10 +1,10 @@
 const rss=()=>Math.round(process.memoryUsage.rss()/1048576); const r0=rss();
-const core=await import('../../../packages/core/src/reconciler.ts'); const r1=rss();
-const { InputDispatcher }=await import('../../../packages/core/src/input.ts'); const nodes=await import('../../../packages/core/src/nodes.ts');
+const core=await import('@react-shell/core/scene'); const r1=rss();
+const { InputDispatcher }=await import('@react-shell/core/scene'); const nodes=await import('@react-shell/core/scene');
 const { createElement }=await import('react'); const t0=performance.now();
 const { EffectView }=await import('../src/EffectView.native.tsx'); const { VolumeCard, VolumeCardLive }=await import('../src/VolumeCard.ts'); const { Audio }=await import('../src/services.ts'); const { Layer }=await import('effect');
 const t1=performance.now(), r2=rss();
-const { createAudioService }=await import('../../../packages/services/src/audio.ts'); const audio=createAudioService({mode:'mock'});
+const { createAudioService }=await import('@react-shell/services/vanilla'); const audio=createAudioService({mode:'mock'});
 const layer=VolumeCardLive.pipe(Layer.provideMerge(Layer.succeed(Audio,audio)));
 const sh=core.createShellContainer(); const t2=performance.now();
 sh.render(createElement('shell-surface',null,createElement(EffectView,{component:VolumeCard,props:{title:'x'},layer} as any))); await Bun.sleep(100);

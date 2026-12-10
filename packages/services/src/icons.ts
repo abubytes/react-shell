@@ -1,6 +1,5 @@
-import { useMemo } from 'react';
 import { nativeIO, type SystemIO } from './runtime.ts';
-import { createStore, useService } from './store.ts';
+import { createStore } from './store.ts';
 import type { IconService, ServiceMode } from './types.ts';
 
 // The freedesktop icon theme specification: https://specifications.freedesktop.org/icon-theme/latest/
@@ -182,10 +181,4 @@ export function createIconService({
       return file;
     },
   };
-}
-
-/** The file of an icon from the user's icon theme, for `<Image>`, or null if there is none. `size` in pixels. */
-export function useIcon(name: string | undefined, size = 48): string | null {
-  const service = useService('icons', (mode) => createIconService({ mode }));
-  return useMemo(() => (name ? service.lookup(name, size) : null), [service, name, size]);
 }
