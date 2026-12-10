@@ -1,162 +1,172 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Shell } from '@react-shell/core';
-import { useApps, useNotifications, type AppEntry } from '@react-shell/services';
+import { createStore, getDefaultNotificationService, useApps, useNotifications, useServiceMode, useStore } from '@react-shell/services';
 import { DemoBar } from './components/Bar.tsx';
+import { ControlCenter } from './components/ControlCenter.tsx';
+import { DesktopBackdrop } from './components/DesktopBackdrop.tsx';
 import { Launcher } from './components/Launcher.tsx';
 import { NotificationStack } from './components/NotificationStack.tsx';
+import { OsdPopup } from './components/OsdPopup.tsx';
+import { PowerMenu, type PowerMenuAction } from './components/PowerMenu.tsx';
 
-export interface DemoShellProps {
-  initialLauncherOpen?: boolean;
-  initialLauncherQuery?: string;
-  initialNotifications?: boolean;
-  launcherOpen?: boolean;
-  onLauncherOpenChange?: (open: boolean) => void;
+// ---------------------------------------------------------------- panel state
+
+export type ShellPanel = 'launcher' | 'control-center' | 'power-menu';
+
+const panelStore = createStore<{ open: ShellPanel | null }>({ open: null });
+
+/** Which panel is open, at most one. Lives outside React so IPC and keyboard shortcuts can drive it. */
+export const shellPanels = {
+  get: () => panelStore.get().open,
+  subscribe: panelStore.subscribe,
+  open: (panel: ShellPanel) => panelStore.set({ open: panel }),
+  close: () => panelStore.set({ open: null }),
+  toggle: (panel: ShellPanel) => panelStore.set({ open: panelStore.get().open === panel ? null : panel }),
+};
+
+export function useShellPanel(): ShellPanel | null {
+  return useStore(panelStore).open;
 }
 
-/** Polished demo payloads for screenshots and HUD “Notify”. */
-export const SAMPLE_NOTIFICATIONS = [
+// ---------------------------------------------------------------- demo notifications
+
+type Push = ReturnType<typeof useNotifications>['push'];
+type NotificationInput = Parameters<Push>[0];
+
+const SAMPLE_NOTIFICATIONS: readonly NotificationInput[] = [
   {
-    appName: 'Spotify',
-    summary: 'Now Playing',
-    body: 'Resonance · HOME',
-    icon: 'music',
-    urgency: 'normal',
+    appName: 'Build',
+    summary: 'Web bundle ready',
+    body: '@react-shell/demo-shell rebuilt, preview reloaded',
+    icon: 'check',
+    urgency: 'low',
     timeoutMs: 8000,
   },
   {
-    appName: 'Hyprland',
-    summary: 'Workspace 2 Active',
-    body: '4 windows · tiling mode',
-    icon: 'terminal',
-    urgency: 'normal',
+    appName: 'Files',
+    summary: 'Copying screenshots',
+    body: '17 of 25 files · 4 seconds left',
+    icon: 'folder',
     progress: 68,
-    timeoutMs: 6000,
+    timeoutMs: 9000,
   },
   {
-    appName: 'System',
-    summary: 'Critical Battery',
-    body: '8% remaining — plug in power soon',
+    appName: 'Power',
+    summary: 'Battery is getting low',
+    body: '18% remaining, about 40 minutes',
     icon: 'battery',
     urgency: 'critical',
     timeoutMs: 0,
     actions: [
-      { key: 'power', label: 'Power Settings' },
+      { key: 'saver', label: 'Power saver' },
       { key: 'dismiss', label: 'Dismiss' },
     ],
   },
-  {
-    appName: 'System',
-    summary: 'Build Completed',
-    body: '@react-shell/demo-shell web bundle succeeded in 142ms',
-    icon: 'check',
-    urgency: 'low',
-    timeoutMs: 10_000,
-    actions: [
-      { key: 'open', label: 'View Logs' },
-      { key: 'dismiss', label: 'Dismiss' },
-    ],
-  },
-] as const;
+];
 
 let sampleCursor = 0;
 
-export function pushNextDemoNotification(
-  push: ReturnType<typeof useNotifications>['push'],
-): void {
-  const sample = SAMPLE_NOTIFICATIONS[sampleCursor % SAMPLE_NOTIFICATIONS.length]!;
-  sampleCursor += 1;
-  push({ ...sample });
+export function pushNextDemoNotification(push: Push): void {
+  push({ ...SAMPLE_NOTIFICATIONS[sampleCursor++ % SAMPLE_NOTIFICATIONS.length]! });
 }
 
-export function pushDemoNotifications(
-  push: ReturnType<typeof useNotifications>['push'],
-  count = 3,
-): void {
-  const n = Math.min(count, SAMPLE_NOTIFICATIONS.length);
-  for (let i = 0; i < n; i++) {
-    push({ ...SAMPLE_NOTIFICATIONS[i]! });
-  }
-  sampleCursor = n % SAMPLE_NOTIFICATIONS.length;
+export function pushDemoNotifications(push: Push, count = SAMPLE_NOTIFICATIONS.length): void {
+  for (let i = 0; i < count; i++) pushNextDemoNotification(push);
 }
 
+// ---------------------------------------------------------------- shell
+
+export interface DemoShellProps {
+  initialPanel?: ShellPanel;
+  initialLauncherOpen?: boolean;
+  initialLauncherQuery?: string;
+  initialNotifications?: boolean;
+  /** Receives power menu choices. Without it the demo only shows what would have happened. */
+  onPowerAction?: (action: PowerMenuAction) => void;
+}
+
+/** The whole desktop shell. Identical on Wayland and in the web preview. */
 export function DemoShell({
+  initialPanel,
   initialLauncherOpen = false,
   initialLauncherQuery,
   initialNotifications = false,
-  launcherOpen: launcherOpenProp,
-  onLauncherOpenChange,
+  onPowerAction,
 }: DemoShellProps) {
-  const [launcherOpenInternal, setLauncherOpenInternal] = useState(initialLauncherOpen);
-  const seededNotifications = useRef(false);
-  const { push } = useNotifications();
+  const panel = useShellPanel();
+  const [doNotDisturb, setDoNotDisturb] = useState(false);
+  const { push, dismiss } = useNotifications();
   const { apps, launch } = useApps();
+  const simulated = useServiceMode() === 'mock';
 
-  const launcherOpen = launcherOpenProp ?? launcherOpenInternal;
-
-  const setLauncherOpen = useCallback(
-    (open: boolean) => {
-      if (launcherOpenProp === undefined) {
-        setLauncherOpenInternal(open);
-      }
-      onLauncherOpenChange?.(open);
-    },
-    [launcherOpenProp, onLauncherOpenChange],
-  );
-
+  const seeded = useRef(false);
   useEffect(() => {
-    if (!initialNotifications || seededNotifications.current) return;
-    seededNotifications.current = true;
-    pushDemoNotifications(push, 3);
-  }, [initialNotifications, push]);
+    if (seeded.current) return;
+    seeded.current = true;
+    const first = initialPanel ?? (initialLauncherOpen ? 'launcher' : null);
+    if (first) shellPanels.open(first);
+    if (initialNotifications) pushDemoNotifications(push);
+  }, [initialPanel, initialLauncherOpen, initialNotifications, push]);
 
-  const onToggleLauncher = useCallback(() => {
-    setLauncherOpen(!launcherOpen);
-  }, [launcherOpen, setLauncherOpen]);
+  const closeLauncher = useCallback(() => {
+    if (shellPanels.get() === 'launcher') shellPanels.close();
+  }, []);
+  const closeControlCenter = useCallback(() => {
+    if (shellPanels.get() === 'control-center') shellPanels.close();
+  }, []);
+  const closePowerMenu = useCallback(() => {
+    if (shellPanels.get() === 'power-menu') shellPanels.close();
+  }, []);
 
-  const onTriggerDemoNotification = useCallback(() => {
-    pushNextDemoNotification(push);
-  }, [push]);
-
-  const onLaunchApp = useCallback(
-    (app: { id: string; name: string; exec: string }) => {
-      const full =
-        apps.find((entry) => entry.id === app.id) ??
-        ({
-          id: app.id,
-          name: app.name,
-          exec: app.exec,
-          genericName: '',
-          comment: '',
-          icon: 'folder',
-          categories: [],
-          keywords: [],
-          terminal: false,
-        } satisfies AppEntry);
-      launch(full);
-      setLauncherOpen(false);
+  const launchApp = useCallback(
+    ({ id, name }: { id: string; name: string }) => {
+      const app = apps.find((entry) => entry.id === id);
+      if (app) launch(app);
+      if (simulated) push({ appName: 'Launcher', summary: `Launched ${name}`, body: 'Simulated in the web preview', icon: 'sparkles', urgency: 'low', timeoutMs: 4000 });
+      closeLauncher();
     },
-    [apps, launch, setLauncherOpen],
+    [apps, launch, simulated, push, closeLauncher],
   );
 
-  const launcherInitialQuery = useMemo(
-    () => initialLauncherQuery,
-    [initialLauncherQuery],
+  const runPowerAction = useCallback(
+    (action: PowerMenuAction) => {
+      if (onPowerAction) onPowerAction(action);
+      else push({ appName: 'Session', summary: `Demo: ${action} requested`, body: 'The demo shell leaves your session alone', icon: 'power', urgency: 'low', timeoutMs: 4000 });
+    },
+    [onPowerAction, push],
   );
+
+  // Every sample action is a way of acknowledging the notification.
+  useEffect(() => getDefaultNotificationService().onAction((id) => dismiss(id)), [dismiss]);
+
+  // The control center opens over the toasts' corner.
+  const hideToasts = doNotDisturb || panel === 'control-center';
 
   return (
     <Shell>
+      <DesktopBackdrop />
       <DemoBar
-        launcherOpen={launcherOpen}
-        onToggleLauncher={onToggleLauncher}
-        onTriggerDemoNotification={onTriggerDemoNotification}
+        launcherOpen={panel === 'launcher'}
+        onToggleLauncher={() => shellPanels.toggle('launcher')}
+        onTriggerDemoNotification={() => pushNextDemoNotification(push)}
+      />
+      <NotificationStack maxVisible={hideToasts ? 0 : 4} />
+      <OsdPopup />
+      <ControlCenter
+        open={panel === 'control-center'}
+        onClose={closeControlCenter}
+        dndEnabled={doNotDisturb}
+        onToggleDnd={() => setDoNotDisturb((on) => !on)}
       />
       <Launcher
-        open={launcherOpen}
-        onClose={() => setLauncherOpen(false)}
-        onLaunchApp={onLaunchApp}
-        initialQuery={launcherInitialQuery}
+        open={panel === 'launcher'}
+        onClose={closeLauncher}
+        onLaunchApp={launchApp}
+        initialQuery={initialLauncherQuery}
       />
-      <NotificationStack maxVisible={4} />
+      <PowerMenu open={panel === 'power-menu'} onClose={closePowerMenu} onAction={runPowerAction} />
     </Shell>
   );
 }
+
+export default DemoShell;

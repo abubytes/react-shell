@@ -1,129 +1,134 @@
 #!/usr/bin/env bun
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Dev server for the web preview: bundles entry.web.tsx for the browser and reloads
+// open pages on change. `--build-only` just checks that it bundles. PORT overrides 4747.
+import { existsSync, watch } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { BunPlugin } from 'bun';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const entryWeb = resolve(here, 'entry.web.tsx');
+const app = resolve(import.meta.dir, '..');
+const repo = resolve(app, '../..');
 
-const buildOnly = process.argv.includes('--build-only');
-const port = Number(process.env.PORT ?? 3456);
+/** The browser's stand-ins. Every other `@react-shell/x` is packages/x. */
+const ALIASES: Record<string, string> = {
+  core: join(app, 'web/core-web.tsx'),
+  style: join(app, 'web/style-web.ts'),
+};
 
-const HTML = `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>React Shell · Web Preview</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <style>
-      html, body, #root {
-        margin: 0;
-        width: 100%;
-        min-height: 100vh;
-        background: #05070f;
-        color: #e2e8f0;
-        font-family: "IBM Plex Sans", system-ui, sans-serif;
-      }
-      #root {
-        display: flex;
-        align-items: stretch;
-        justify-content: center;
-        padding: 24px 16px 32px;
-        box-sizing: border-box;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/app.js"></script>
-  </body>
-</html>
-`;
+const resolvePackages: BunPlugin = {
+  name: 'react-shell-web',
+  setup(build) {
+    build.onResolve({ filter: /^@react-shell\/[a-z]+$/ }, ({ path }) => {
+      const name = path.slice('@react-shell/'.length);
+      return { path: ALIASES[name] ?? join(repo, 'packages', name, 'src/index.ts') };
+    });
+  },
+};
 
-async function buildBrowserBundle(): Promise<string> {
+async function bundle(): Promise<string> {
   const result = await Bun.build({
-    entrypoints: [entryWeb],
+    entrypoints: [join(app, 'src/entry.web.tsx')],
     target: 'browser',
-    format: 'esm',
     sourcemap: 'inline',
-    packages: 'bundle',
-    plugins: [
-      {
-        name: 'react-shell-browser-platform',
-        setup(build) {
-          build.onResolve({ filter: /^@react-shell\/native$/ }, () => ({
-            path: '@react-shell/native',
-            namespace: 'react-shell-stub',
-          }));
-
-          build.onResolve({ filter: /^bun:ffi$/ }, () => ({
-            path: 'bun:ffi',
-            namespace: 'react-shell-stub',
-          }));
-
-          build.onLoad({ filter: /.*/, namespace: 'react-shell-stub' }, () => ({
-            contents: 'export default {};\nexport const nativeStub = true;\n',
-            loader: 'js',
-          }));
-        },
-      },
-    ],
+    define: { 'process.env.NODE_ENV': '"development"' },
+    plugins: [resolvePackages],
+    throw: false,
   });
+  if (!result.success) throw new Error(result.logs.map(String).join('\n\n'));
+  return result.outputs[0]!.text();
+}
 
-  if (!result.success) {
-    for (const log of result.logs) {
-      console.error(log);
-    }
-    throw new Error('Browser bundle failed');
+let build = 0;
+let script = '';
+let error: string | null = null;
+const clients = new Set<(data: string) => void>();
+
+const status = () => JSON.stringify({ build, error });
+
+async function rebuild(): Promise<void> {
+  const started = performance.now();
+  try {
+    script = await bundle();
+    error = null;
+    build++;
+    console.log(`[web] built in ${Math.round(performance.now() - started)}ms`);
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : String(cause);
+    console.error(`[web] build failed\n${error}`);
   }
-
-  const output = result.outputs[0];
-  if (!output) throw new Error('Browser bundle produced no output');
-  return output.text();
+  for (const send of clients) send(status());
 }
 
-let appJs = await buildBrowserBundle();
+await rebuild();
+if (process.argv.includes('--build-only')) process.exit(error ? 1 : 0);
 
-if (buildOnly) {
-  console.log('Browser bundle OK');
-  process.exit(0);
+// ---------------------------------------------------------------- watch
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let building = false;
+
+function scheduleRebuild(): void {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    if (building) return scheduleRebuild();
+    building = true;
+    await rebuild();
+    building = false;
+  }, 60);
 }
 
-Bun.serve({
-  port,
-  async fetch(request) {
+const packages = ['animation', 'core', 'services', 'style', 'web'].map((name) => join(repo, 'packages', name, 'src'));
+for (const dir of [join(app, 'src'), join(app, 'web'), ...packages]) {
+  if (!existsSync(dir)) continue;
+  watch(dir, { recursive: true }, (_event, file) => {
+    if (file && /\.(tsx?|js|css|svg)$/.test(file) && !file.includes('.test.')) scheduleRebuild();
+  });
+}
+watch(join(app, 'index.html'), scheduleRebuild);
+
+// ---------------------------------------------------------------- serve
+
+const FILES: Record<string, string> = {
+  '/': 'index.html',
+  '/preview.css': 'web/preview.css',
+  '/wallpaper.svg': 'web/wallpaper.svg',
+  '/live-reload.js': 'web/live-reload.js',
+};
+const HEADERS = { 'cache-control': 'no-store' };
+
+function events(): Response {
+  const encoder = new TextEncoder();
+  let send: (data: string) => void;
+  let ping: ReturnType<typeof setInterval>;
+  const stream = new ReadableStream({
+    start(controller) {
+      send = (data) => controller.enqueue(encoder.encode(`data: ${data}\n\n`));
+      ping = setInterval(() => controller.enqueue(encoder.encode(': ping\n\n')), 20_000);
+      clients.add(send);
+      send(status());
+    },
+    cancel() {
+      clients.delete(send);
+      clearInterval(ping);
+    },
+  });
+  return new Response(stream, { headers: { ...HEADERS, 'content-type': 'text/event-stream' } });
+}
+
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: Number(process.env.PORT ?? 4747),
+  idleTimeout: 60,
+  fetch(request) {
     const { pathname } = new URL(request.url);
-
-    if (pathname === '/health') {
-      return Response.json({ ok: true });
-    }
-
+    if (pathname === '/events') return events();
     if (pathname === '/app.js') {
-      return new Response(appJs, {
-        headers: {
-          'content-type': 'application/javascript; charset=utf-8',
-          'cache-control': 'no-store',
-        },
-      });
+      return new Response(script, { headers: { ...HEADERS, 'content-type': 'text/javascript; charset=utf-8' } });
     }
-
-    if (pathname === '/' || pathname === '/index.html') {
-      return new Response(HTML, {
-        headers: { 'content-type': 'text/html; charset=utf-8' },
-      });
-    }
-
-    return new Response('Not Found', { status: 404 });
+    const file = FILES[pathname];
+    return file
+      ? new Response(Bun.file(join(app, file)), { headers: HEADERS })
+      : new Response('Not found', { status: 404 });
   },
 });
 
-console.log(`React Shell web preview listening on http://localhost:${port}`);
-
-if (import.meta.hot) {
-  import.meta.hot.accept();
-}
+console.log(`[web] React Shell preview: ${server.url}`);
