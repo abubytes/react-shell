@@ -1,0 +1,13 @@
+{
+  "name": "@react-shell/demo-shell",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@react-shell/core": "workspace:*",
+    "@react-shell/services": "workspace:*",
+    "@react-shell/web": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

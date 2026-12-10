@@ -1,0 +1,4 @@
+#!/bin/sh
+# Only on headless Hyprland's PATH. Deliberate no-op: the headless compositor
+# must not publish its environment to the shared user D-Bus.
+exit 0

@@ -1,0 +1,234 @@
+// Pointer, scroll, keyboard and focus dispatch over the scene graph.
+import { hitTest } from '@react-shell/layout';
+import { collectSurfaces, walkNodes, type ShellNode } from './nodes.ts';
+import { runDiscrete } from './reconciler.ts';
+import type { BackendEvent, KeyEvent, PointerEvent, ScrollEvent, ShellEvent } from './types.ts';
+
+type EventOf<T extends BackendEvent['type']> = Extract<BackendEvent, { type: T }>;
+
+function createEvent<T extends ShellEvent>(
+  fields: Omit<T, 'stopPropagation' | 'preventDefault' | 'defaultPrevented' | 'propagationStopped'>,
+): T {
+  let stopped = false;
+  let prevented = false;
+  return {
+    ...fields,
+    stopPropagation() {
+      stopped = true;
+    },
+    preventDefault() {
+      prevented = true;
+    },
+    get defaultPrevented() {
+      return prevented;
+    },
+    get propagationStopped() {
+      return stopped;
+    },
+  } as unknown as T;
+}
+
+/** Calls an app handler without letting it take down the event loop. */
+function call(node: ShellNode, handler: string, argument: unknown): void {
+  const fn = node.props[handler];
+  if (node.disposed || typeof fn !== 'function') return;
+  try {
+    runDiscrete(() => fn(argument));
+  } catch (error) {
+    console.error(`[react-shell] ${handler} threw:`, error);
+  }
+}
+
+/** Bubbles `event` along `path` (target first). */
+function bubble(path: ShellNode[], handler: string, event: ShellEvent): void {
+  for (const node of path) {
+    call(node, handler, event);
+    if (event.propagationStopped) break;
+  }
+}
+
+/** Nodes under a point, deepest first. */
+export function nodesAt(surface: ShellNode, x: number, y: number): ShellNode[] {
+  const hit = hitTest(surface.layoutNode, x, y);
+  return hit ? hit.path.map((n) => n.data) : [];
+}
+
+function isWithin(node: ShellNode, ancestor: ShellNode): boolean {
+  for (let n: ShellNode | null = node; n; n = n.parent) {
+    if (n === ancestor) return true;
+  }
+  return false;
+}
+
+function pathToSurface(node: ShellNode): ShellNode[] {
+  const path: ShellNode[] = [];
+  for (let n: ShellNode | null = node; n; n = n.parent) {
+    path.push(n);
+    if (n.type === 'surface') break;
+  }
+  return path;
+}
+
+function focusables(surface: ShellNode): ShellNode[] {
+  const found: ShellNode[] = [];
+  walkNodes(surface, (n) => {
+    if (n.props.focusable && n.style.display !== 'none') found.push(n);
+  });
+  return found;
+}
+
+interface PointerState {
+  surface: ShellNode;
+  x: number;
+  y: number;
+}
+
+export type CursorShape = 'default' | 'pointer' | 'text';
+
+export class InputDispatcher {
+  focused: ShellNode | null = null;
+  cursor: CursorShape = 'default';
+  private pointer: PointerState | null = null;
+  private hovered: ShellNode[] = [];
+  private pressed: { surface: ShellNode; path: ShellNode[]; button: number } | null = null;
+  private autoFocused = new WeakSet<ShellNode>();
+
+  pointerMove(surface: ShellNode, x: number, y: number): void {
+    this.pointer = { surface, x, y };
+    this.refreshHover();
+  }
+
+  pointerLeave(surface: ShellNode): void {
+    if (this.pointer?.surface !== surface) return;
+    this.pointer = null;
+    this.releasePress();
+    this.refreshHover();
+  }
+
+  /** Re-evaluates what is under the pointer; call after layout changes. */
+  refreshHover(): void {
+    const pointer = this.pointer;
+    const path = pointer && !pointer.surface.disposed ? nodesAt(pointer.surface, pointer.x, pointer.y) : [];
+    const previous = this.hovered;
+    this.hovered = path;
+    for (const node of previous) {
+      if (!path.includes(node)) call(node, 'onHoverChange', false);
+    }
+    // Outermost first, like DOM pointerenter.
+    for (let i = path.length - 1; i >= 0; i--) {
+      if (!previous.includes(path[i]!)) call(path[i]!, 'onHoverChange', true);
+    }
+
+    this.cursor = 'default';
+    for (const node of path) {
+      const shape = node.style.cursor ?? (node.props.pressable ? 'pointer' : undefined);
+      if (shape) {
+        this.cursor = shape;
+        break;
+      }
+    }
+  }
+
+  pointerButton(surface: ShellNode, event: EventOf<'pointerbutton'>): void {
+    const { x, y, button, pressed } = event;
+    this.pointer = { surface, x, y };
+    const path = nodesAt(surface, x, y);
+
+    if (pressed) {
+      this.pressed = { surface, path, button };
+      if (button === 0) {
+        this.focus(path.find((n) => n.props.focusable) ?? null);
+        for (const node of path) call(node, 'onPressChange', true);
+      }
+      return;
+    }
+
+    const press = this.pressed;
+    this.releasePress();
+    if (!press || press.surface !== surface || press.button !== button || button !== 0) return;
+    // A click lands on whatever was under both the press and the release.
+    const clicked = path.filter((n) => press.path.includes(n) && !n.disposed);
+    bubble(clicked, 'onClick', createEvent<PointerEvent>({ type: 'click', x, y, button }));
+  }
+
+  private releasePress(): void {
+    const press = this.pressed;
+    this.pressed = null;
+    if (press && press.button === 0) {
+      for (const node of press.path) call(node, 'onPressChange', false);
+    }
+  }
+
+  scroll(surface: ShellNode, input: EventOf<'scroll'>): void {
+    const { x, y, deltaX, deltaY } = input;
+    const path = nodesAt(surface, x, y);
+    const event = createEvent<ScrollEvent>({ type: 'scroll', x, y, deltaX, deltaY });
+    bubble(path, 'onScroll', event);
+    if (event.defaultPrevented) return;
+
+    // Default action: scroll the innermost ScrollView that can still move that way.
+    for (const node of path) {
+      if (!node.isScrollable || node.disposed) continue;
+      // A plain wheel scrolls horizontal lists too.
+      const dx = node.props.scrollHorizontal && !deltaX ? deltaY : deltaX;
+      const nextX = Math.min(node.maxScrollX, Math.max(0, node.scrollX + dx));
+      const nextY = Math.min(node.maxScrollY, Math.max(0, node.scrollY + deltaY));
+      if (nextX === node.scrollX && nextY === node.scrollY) continue;
+      node.scrollX = nextX;
+      node.scrollY = nextY;
+      node.markDirty(true);
+      break;
+    }
+  }
+
+  key(surface: ShellNode, input: EventOf<'key'>): void {
+    const focused = this.focused && !this.focused.disposed && isWithin(this.focused, surface) ? this.focused : null;
+    const { type: _type, surfaceId: _surfaceId, pressed, ...fields } = input;
+    const event = createEvent<KeyEvent>({ ...fields, type: pressed ? 'keydown' : 'keyup' });
+    if (!pressed) return;
+    bubble(pathToSurface(focused ?? surface), 'onKeyDown', event);
+
+    if (event.key === 'Tab' && !event.defaultPrevented) {
+      const list = focusables(surface);
+      if (list.length === 0) return;
+      const at = focused ? list.indexOf(focused) : -1;
+      const step = event.shiftKey ? -1 : 1;
+      this.focus(list[(at + step + list.length) % list.length] ?? list[0]!);
+    }
+  }
+
+  focus(node: ShellNode | null): void {
+    const previous = this.focused;
+    if (previous === node) return;
+    this.focused = node;
+    if (previous) call(previous, 'onFocusChange', false);
+    if (node) call(node, 'onFocusChange', true);
+  }
+
+  /** After a commit: drops focus from vanished nodes and honors new `autoFocus` ones. */
+  sync(root: ShellNode): void {
+    const surfaces = collectSurfaces(root).filter((s) => s.props.visible !== false);
+    const isShown = (node: ShellNode) => !node.disposed && surfaces.some((s) => isWithin(node, s));
+    if (this.focused && !isShown(this.focused)) {
+      // Hidden surfaces keep their state, so let autoFocus fire again when reshown.
+      this.autoFocused.delete(this.focused);
+      this.focus(null);
+    }
+    this.hovered = this.hovered.filter((n) => !n.disposed);
+
+    for (const surface of surfaces) {
+      for (const node of focusables(surface)) {
+        if (!node.props.autoFocus || this.autoFocused.has(node)) continue;
+        this.autoFocused.add(node);
+        this.focus(node);
+      }
+    }
+  }
+
+  reset(): void {
+    this.focused = null;
+    this.pointer = null;
+    this.pressed = null;
+    this.hovered = [];
+  }
+}

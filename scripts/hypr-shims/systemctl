@@ -1,0 +1,9 @@
+#!/bin/sh
+# Only on headless Hyprland's PATH. Swallows its attempts to rewrite the
+# systemd user manager's environment; everything else passes through.
+for arg in "$@"; do
+    case $arg in
+        import-environment | unset-environment) exit 0 ;;
+    esac
+done
+exec /usr/bin/systemctl "$@"

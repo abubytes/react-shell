@@ -1,0 +1,19 @@
+{
+  "name": "@react-shell/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@react-shell/animation": "workspace:*",
+    "@react-shell/layout": "workspace:*",
+    "@react-shell/native": "workspace:*",
+    "@react-shell/style": "workspace:*",
+    "react-reconciler": "0.34.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
+  }
+}

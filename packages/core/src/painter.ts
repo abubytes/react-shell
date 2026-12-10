@@ -1,0 +1,180 @@
+import { parseColor, type ColorValue, type RGBA, type ShellStyle } from '@react-shell/style';
+import { drawIcon } from './icons.ts';
+import { measureText, type ShellNode } from './nodes.ts';
+import type { Radii, Rect, SurfacePaintContext } from './types.ts';
+
+const DEFAULT_TEXT_COLOR: RGBA = { r: 0.945, g: 0.961, b: 0.976, a: 1 };
+const CARET_WIDTH = 1.5;
+
+function toRGBA(value: ColorValue | undefined): RGBA | null {
+  if (value === undefined) return null;
+  return typeof value === 'string' ? parseColor(value) : value;
+}
+
+function radiiOf(style: ShellStyle, rect: Rect): Radii {
+  const max = Math.max(0, Math.min(rect.width, rect.height) / 2);
+  const clamp = (r: number | undefined) => Math.min(max, Math.max(0, r ?? style.borderRadius ?? 0));
+  return [
+    clamp(style.borderTopLeftRadius),
+    clamp(style.borderTopRightRadius),
+    clamp(style.borderBottomRightRadius),
+    clamp(style.borderBottomLeftRadius),
+  ];
+}
+
+function borderWidths(style: ShellStyle): [top: number, right: number, bottom: number, left: number] {
+  const all = style.borderWidth ?? 0;
+  return [
+    style.borderTopWidth ?? all,
+    style.borderRightWidth ?? all,
+    style.borderBottomWidth ?? all,
+    style.borderLeftWidth ?? all,
+  ];
+}
+
+/** The box inside borders and padding. */
+export function contentRect(node: ShellNode): Rect {
+  const s = node.style;
+  const rect = node.rect;
+  const [bt, br, bb, bl] = borderWidths(s);
+  const top = bt + (s.paddingTop ?? s.paddingVertical ?? s.padding ?? 0);
+  const right = br + (s.paddingRight ?? s.paddingHorizontal ?? s.padding ?? 0);
+  const bottom = bb + (s.paddingBottom ?? s.paddingVertical ?? s.padding ?? 0);
+  const left = bl + (s.paddingLeft ?? s.paddingHorizontal ?? s.padding ?? 0);
+  return {
+    x: rect.x + left,
+    y: rect.y + top,
+    width: Math.max(0, rect.width - left - right),
+    height: Math.max(0, rect.height - top - bottom),
+  };
+}
+
+function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: Radii): void {
+  const style = node.style;
+  if (style.shadow && style.shadow.color.a > 0) ctx.drawShadow(rect, radii, style.shadow);
+
+  const background = toRGBA(style.backgroundColor);
+  if (background && background.a > 0) ctx.fillRect(rect, radii, background);
+  if (style.backgroundGradient) ctx.fillGradient(rect, radii, style.backgroundGradient);
+
+  const [top, right, bottom, left] = borderWidths(style);
+  if (top <= 0 && right <= 0 && bottom <= 0 && left <= 0) return;
+  const color = toRGBA(style.borderColor) ?? toRGBA(node.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
+  if (color.a <= 0) return;
+
+  if (top === right && right === bottom && bottom === left) {
+    // Strokes are centered on the path, so inset by half to stay inside the box.
+    const half = top / 2;
+    ctx.strokeRect(
+      { x: rect.x + half, y: rect.y + half, width: rect.width - top, height: rect.height - top },
+      radii.map((r) => Math.max(0, r - half)) as Radii,
+      top,
+      color,
+    );
+    return;
+  }
+  const square: Radii = [0, 0, 0, 0];
+  const { x, y, width, height } = rect;
+  if (top > 0) ctx.fillRect({ x, y, width, height: top }, square, color);
+  if (bottom > 0) ctx.fillRect({ x, y: y + height - bottom, width, height: bottom }, square, color);
+  if (left > 0) ctx.fillRect({ x, y, width: left, height }, square, color);
+  if (right > 0) ctx.fillRect({ x: x + width - right, y, width: right, height }, square, color);
+}
+
+function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
+  const box = contentRect(node);
+  const { font, color, align } = node.resolveTextStyle();
+  const rgba = toRGBA(color) ?? DEFAULT_TEXT_COLOR;
+  const caretIndex: number | undefined = node.props.caretIndex;
+
+  if (caretIndex === undefined) {
+    if (!node.textContent || box.width <= 0) return;
+    // One pixel of slack keeps text measured to fit from wrapping on rounding error.
+    ctx.drawText(node.textContent, box.x, box.y, font, rgba, node.textOptions(box.width + 1, align));
+    return;
+  }
+
+  // Input text: a single unwrapped line, scrolled so the caret stays visible.
+  const unbounded = { maxLines: 1, ellipsize: false, align: 'left' as const };
+  const prefix = caretIndex > 0 ? node.textContent.slice(0, caretIndex) : '';
+  const caretX = prefix ? measureText(prefix, font, unbounded).width : 0;
+  const scroll = caretIndex >= 0 ? Math.max(0, caretX + CARET_WIDTH - box.width) : 0;
+  const lineHeight = Math.ceil(measureText(node.textContent || ' ', font, unbounded).height);
+
+  ctx.save();
+  ctx.clipRect({ x: box.x, y: box.y, width: box.width, height: Math.max(box.height, lineHeight) }, [0, 0, 0, 0]);
+  if (node.textContent) ctx.drawText(node.textContent, box.x - scroll, box.y, font, rgba, unbounded);
+  if (caretIndex >= 0) {
+    // The caret uses the input's own text color, not the dimmed placeholder color.
+    const caretColor = toRGBA(node.parent?.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
+    ctx.fillRect(
+      { x: box.x + caretX - scroll, y: box.y + 1, width: CARET_WIDTH, height: lineHeight - 2 },
+      [0, 0, 0, 0],
+      caretColor,
+    );
+  }
+  ctx.restore();
+}
+
+function byZIndex(children: ShellNode[]): ShellNode[] {
+  if (children.every((c) => !c.style.zIndex)) return children;
+  return [...children].sort((a, b) => (a.style.zIndex ?? 0) - (b.style.zIndex ?? 0));
+}
+
+export function paintNode(ctx: SurfacePaintContext, node: ShellNode): void {
+  const style = node.style;
+  if (style.display === 'none') return;
+  const opacity = Math.min(1, style.opacity ?? 1);
+  if (opacity <= 0) return;
+
+  const rect = node.rect;
+  const radii = radiiOf(style, rect);
+  ctx.save();
+
+  const t = style.transform;
+  if (t) {
+    const cx = rect.x + rect.width / 2;
+    const cy = rect.y + rect.height / 2;
+    ctx.translate(cx + (t.translateX ?? 0), cy + (t.translateY ?? 0));
+    if (t.rotateDeg) ctx.rotate((t.rotateDeg * Math.PI) / 180);
+    const sx = t.scaleX ?? t.scale ?? 1;
+    const sy = t.scaleY ?? t.scale ?? 1;
+    // A zero scale would make the Cairo matrix singular.
+    if (sx !== 1 || sy !== 1) ctx.scale(sx || 1e-4, sy || 1e-4);
+    ctx.translate(-cx, -cy);
+  }
+
+  if (opacity < 1) ctx.pushOpacity(opacity);
+
+  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii);
+
+  const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
+  if (clips) {
+    ctx.save();
+    ctx.clipRect(rect, radii);
+  }
+
+  if (node.type === 'text') {
+    paintText(ctx, node);
+  } else if (node.type === 'icon') {
+    const color =
+      (node.props.color ? parseColor(node.props.color) : null) ??
+      toRGBA(node.resolveTextStyle().color) ??
+      DEFAULT_TEXT_COLOR;
+    drawIcon(ctx, node.props.name, contentRect(node), color);
+  } else {
+    // Surfaces nested in the tree paint into their own buffers.
+    for (const child of byZIndex(node.layoutNode.children.map((c) => c.data))) paintNode(ctx, child);
+  }
+
+  if (clips) ctx.restore();
+  if (opacity < 1) ctx.popOpacity(opacity);
+  ctx.restore();
+}
+
+/** Paints one surface. Layout must be up to date (`computeSurfaceLayout`). */
+export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode): void {
+  ctx.clear();
+  paintNode(ctx, surface);
+  surface.needsPaint = false;
+}

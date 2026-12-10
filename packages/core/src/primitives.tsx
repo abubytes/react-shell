@@ -1,0 +1,246 @@
+import { createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
+import type {
+  IconProps,
+  InputProps,
+  KeyEvent,
+  PlatformPrimitives,
+  PointerEvent,
+  PressableProps,
+  ScrollViewProps,
+  ShellProps,
+  SurfaceProps,
+  TextProps,
+  ViewProps,
+} from './types.ts';
+
+const join = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ') || undefined;
+
+// ---------------------------------------------------------------- native (Wayland) implementations
+
+function NativeShell({ children }: ShellProps) {
+  return createElement('shell-root', null, children);
+}
+
+function NativeSurface(props: SurfaceProps) {
+  return createElement('shell-surface', props as object, props.children);
+}
+
+function NativeView(props: ViewProps) {
+  return createElement('shell-view', props as object, props.children);
+}
+
+function NativeText(props: TextProps) {
+  return createElement('shell-text', props as object, props.children);
+}
+
+function NativePressable({
+  className,
+  hoverClassName,
+  pressedClassName,
+  style,
+  animatedStyle,
+  onPress,
+  onClick,
+  onHoverChange,
+  onScroll,
+  onKeyDown,
+  disabled = false,
+  children,
+}: PressableProps) {
+  const [hovered, setHovered] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
+  return createElement(
+    'shell-view',
+    {
+      className: join(className, !disabled && hovered && hoverClassName, !disabled && pressed && pressedClassName),
+      style,
+      animatedStyle,
+      pressable: !disabled,
+      onHoverChange: (next: boolean) => {
+        setHovered(next);
+        if (!next) setPressed(false);
+        if (!disabled || !next) onHoverChange?.(next);
+      },
+      onPressChange: disabled ? undefined : setPressed,
+      onClick:
+        disabled || (!onPress && !onClick)
+          ? undefined
+          : (event: PointerEvent) => {
+              onPress?.();
+              onClick?.(event);
+            },
+      onScroll: disabled ? undefined : onScroll,
+      onKeyDown: disabled ? undefined : onKeyDown,
+    } as object,
+    children,
+  );
+}
+
+const PLACEHOLDER_COLOR = '#64748b';
+
+function NativeInput({
+  value,
+  onChangeText,
+  onSubmit,
+  onKeyDown,
+  placeholder,
+  autoFocus,
+  className,
+  style,
+}: InputProps) {
+  const [focused, setFocused] = useState(false);
+  const [edit, setEdit] = useState(() => ({ value, cursor: Array.from(value).length }));
+  const chars = Array.from(value);
+  // A value we didn't produce (cleared or replaced by the owner) puts the caret at the end.
+  const cursor = edit.value === value ? Math.min(edit.cursor, chars.length) : chars.length;
+
+  // Key events can outrun rendering, so the handler reads the latest values from a ref.
+  const latest = useRef({ value, cursor });
+  latest.current = { value, cursor };
+
+  const handleKeyDown = (event: KeyEvent) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+
+    const current = Array.from(latest.current.value);
+    let at = latest.current.cursor;
+    const commit = (next: string[], nextCursor: number) => {
+      const text = next.join('');
+      const changed = text !== latest.current.value;
+      latest.current = { value: text, cursor: nextCursor };
+      setEdit({ value: text, cursor: nextCursor });
+      if (changed) onChangeText(text);
+      event.preventDefault();
+    };
+    const wordStart = () => {
+      let i = at;
+      while (i > 0 && current[i - 1] === ' ') i--;
+      while (i > 0 && current[i - 1] !== ' ') i--;
+      return i;
+    };
+
+    if (event.key === 'Enter') {
+      onSubmit?.();
+      event.preventDefault();
+    } else if (event.key === 'Backspace') {
+      const from = event.ctrlKey ? wordStart() : Math.max(0, at - 1);
+      current.splice(from, at - from);
+      commit(current, from);
+    } else if (event.key === 'Delete') {
+      current.splice(at, 1);
+      commit(current, at);
+    } else if (event.key === 'ArrowLeft') {
+      commit(current, Math.max(0, at - 1));
+    } else if (event.key === 'ArrowRight') {
+      commit(current, Math.min(current.length, at + 1));
+    } else if (event.key === 'Home' || (event.ctrlKey && event.key === 'a')) {
+      commit(current, 0);
+    } else if (event.key === 'End' || (event.ctrlKey && event.key === 'e')) {
+      commit(current, current.length);
+    } else if (event.ctrlKey && event.key === 'u') {
+      current.splice(0, at);
+      commit(current, 0);
+    } else if (event.ctrlKey && event.key === 'w') {
+      const from = wordStart();
+      current.splice(from, at - from);
+      commit(current, from);
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey && event.text && !/[\u0000-\u001f\u007f]/.test(event.text)) {
+      const inserted = Array.from(event.text);
+      current.splice(at, 0, ...inserted);
+      commit(current, at + inserted.length);
+    }
+  };
+
+  const showPlaceholder = value === '';
+
+  return createElement(
+    'shell-view',
+    {
+      className: join('flex-row items-center overflow-hidden cursor-text', className),
+      style,
+      focusable: true,
+      autoFocus,
+      onFocusChange: setFocused,
+      onKeyDown: handleKeyDown,
+    } as object,
+    createElement('shell-text', {
+      className: 'flex-1',
+      numberOfLines: 1,
+      ellipsize: false,
+      // UTF-16 offset of the caret within the text; -1 hides it.
+      caretIndex: focused ? chars.slice(0, cursor).join('').length : -1,
+      style: showPlaceholder ? { color: PLACEHOLDER_COLOR } : undefined,
+      children: showPlaceholder ? (placeholder ?? '') : value,
+    } as object),
+  );
+}
+
+function NativeScrollView({ className, style, horizontal, onScroll, children }: ScrollViewProps) {
+  return createElement(
+    'shell-view',
+    {
+      className: join(horizontal && 'flex-row', className, 'overflow-scroll'),
+      style,
+      onScroll,
+      scrollHorizontal: horizontal,
+    } as object,
+    children,
+  );
+}
+
+function NativeIcon(props: IconProps) {
+  return createElement('shell-icon', props as object);
+}
+
+export const nativePrimitives: PlatformPrimitives = {
+  Shell: NativeShell,
+  Surface: NativeSurface,
+  View: NativeView,
+  Text: NativeText,
+  Pressable: NativePressable,
+  Input: NativeInput,
+  ScrollView: NativeScrollView,
+  Icon: NativeIcon,
+};
+
+// ---------------------------------------------------------------- platform selection
+
+export const PlatformPrimitivesContext = createContext<Partial<PlatformPrimitives> | null>(null);
+
+let globalPrimitives: Partial<PlatformPrimitives> | null = null;
+
+/** Replaces the primitives app-wide (e.g. with DOM ones). `null` restores the Wayland defaults. */
+export function setPlatformPrimitives(primitives: Partial<PlatformPrimitives> | null): void {
+  globalPrimitives = primitives;
+}
+
+/** Replaces the primitives for a subtree. Takes precedence over `setPlatformPrimitives`. */
+export function PlatformProvider({
+  primitives,
+  children,
+}: {
+  primitives: Partial<PlatformPrimitives>;
+  children?: ReactNode;
+}) {
+  return createElement(PlatformPrimitivesContext.Provider, { value: primitives }, children);
+}
+
+function universal<K extends keyof PlatformPrimitives>(name: K) {
+  const Component = (props: Parameters<Extract<PlatformPrimitives[K], (props: any) => any>>[0]): ReactElement => {
+    const scoped = useContext(PlatformPrimitivesContext);
+    const Implementation = scoped?.[name] ?? globalPrimitives?.[name] ?? nativePrimitives[name];
+    return createElement(Implementation as any, props as any);
+  };
+  Component.displayName = name;
+  return Component;
+}
+
+export const Shell: (props: ShellProps) => ReactElement = universal('Shell') as any;
+export const Surface: (props: SurfaceProps) => ReactElement = universal('Surface') as any;
+export const View: (props: ViewProps) => ReactElement = universal('View') as any;
+export const Text: (props: TextProps) => ReactElement = universal('Text') as any;
+export const Pressable: (props: PressableProps) => ReactElement = universal('Pressable') as any;
+export const Input: (props: InputProps) => ReactElement = universal('Input') as any;
+export const ScrollView: (props: ScrollViewProps) => ReactElement = universal('ScrollView') as any;
+export const Icon: (props: IconProps) => ReactElement = universal('Icon') as any;
