@@ -225,6 +225,12 @@ function paintContent(ctx: SurfacePaintContext, node: ShellNode, alpha: number, 
       toRGBA(node.resolveTextStyle().color) ??
       DEFAULT_TEXT_COLOR;
     drawIcon(ctx, node.props.name, contentRect(node), color);
+  } else if (node.type === 'image') {
+    const box = contentRect(node);
+    // Rounded like the box it fills.
+    const inset = Math.max(0, box.x - rect.x);
+    const rounded = radii.map((r) => Math.max(0, r - inset)) as Radii;
+    if (node.props.src && box.width > 0 && box.height > 0) ctx.drawImage(node.props.src, box, rounded, node.props.fit ?? 'contain');
   } else {
     // Surfaces nested in the tree paint into their own buffers.
     for (const child of paintOrder(node)) paintNode(ctx, child, cull, matrix);
@@ -284,7 +290,7 @@ export function solidColor(node: ShellNode, area: Rect = node.rect): RGBA | null
   const style = node.style;
   const opacity = Math.min(1, style.opacity ?? 1);
   if (style.display === 'none' || opacity < 0.004) return TRANSPARENT;
-  if (node.type === 'text' || node.type === 'icon' || style.transform || style.shadow || style.backgroundGradient) return null;
+  if (node.type === 'text' || node.type === 'icon' || node.type === 'image' || style.transform || style.shadow || style.backgroundGradient) return null;
   let color = TRANSPARENT;
   const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
   if (isPainted(node) || clips) {

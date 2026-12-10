@@ -139,6 +139,14 @@ RS_API void rs_draw_clip_rounded_rect(rs_display_t *d, int32_t sid, double x, do
 /* Draws the last frame of an offscreen surface. */
 RS_API void rs_draw_offscreen(rs_display_t *d, int32_t sid, int32_t source, double x, double y,
                               double alpha);
+/* Pictures: PNG, and, if librsvg and gdk-pixbuf are installed, SVG, JPEG and others. `path` is a
+ * file, or a name given to rs_image_add. Decoded ones are cached; changed files are reloaded.
+ * fit: 0 stretches, 1 contains, 2 covers. All return 0, or -1 if there is no such picture. */
+RS_API int rs_image_size(const char *path, int *w, int *h);
+RS_API int rs_image_add(const char *name, const uint8_t *data, int len);
+RS_API int rs_draw_image(rs_display_t *d, int32_t sid, const char *path, double x, double y,
+                         double w, double h, double rtl, double rtr, double rbr, double rbl,
+                         int fit);
 RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, double w, double h,
                            double radius, double ox, double oy, double blur, double r, double g,
                            double b, double a);

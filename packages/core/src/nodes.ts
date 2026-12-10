@@ -2,9 +2,9 @@ import { isAnimatedStyle } from '@react-shell/animation';
 import { defaultTextMeasure, LayoutNode } from '@react-shell/layout';
 import { mergeStyles, type ShellStyle, type TransformStyle } from '@react-shell/style';
 import { union } from './geometry.ts';
-import type { AnimatedStyleProp, FontSpec, MeasureText, PaintLayer, Rect, TextLayoutOptions } from './types.ts';
+import type { AnimatedStyleProp, FontSpec, MeasureImage, MeasureText, PaintLayer, Rect, TextLayoutOptions } from './types.ts';
 
-export type ShellNodeType = 'root' | 'surface' | 'view' | 'text' | 'icon';
+export type ShellNodeType = 'root' | 'surface' | 'view' | 'text' | 'icon' | 'image';
 
 export const DEFAULT_FONT_FAMILY = 'IBM Plex Sans, Noto Sans, Ubuntu Sans, sans-serif';
 export const DEFAULT_FONT_SIZE = 14;
@@ -25,7 +25,7 @@ const LAYOUT_KEYS: ReadonlyArray<keyof ShellStyle> = [
 const LAYOUT_KEY_SET: ReadonlySet<string> = new Set(LAYOUT_KEYS);
 
 /** Props besides style that change what is drawn. */
-const PAINT_PROPS = ['name', 'color', 'size', 'caretIndex'];
+const PAINT_PROPS = ['name', 'color', 'size', 'caretIndex', 'src', 'fit'];
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -66,6 +66,17 @@ export function setTextMeasurer(measure: MeasureText | null): void {
 
 export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number } {
   return textMeasurer(text, font, options);
+}
+
+let imageMeasurer: MeasureImage | null = null;
+
+/** Installs what tells the natural size of pictures. With `null`, all are taken to exist, at no size. */
+export function setImageMeasurer(measure: MeasureImage | null): void {
+  imageMeasurer = measure;
+}
+
+export function measureImage(src: string): { width: number; height: number } | null {
+  return imageMeasurer ? imageMeasurer(src) : { width: 0, height: 0 };
 }
 
 const WEIGHTS: Record<string, number> = { normal: 400, medium: 500, semibold: 600, bold: 700 };
@@ -262,6 +273,7 @@ export class ShellNode {
       this.computedStyle.width ??= size;
       this.computedStyle.height ??= size;
     }
+    if (this.type === 'image') this.sizeImage();
     if (this.type === 'text') {
       if (props.numberOfLines !== undefined) this.computedStyle.numberOfLines = props.numberOfLines;
       if (props.ellipsize !== undefined) this.computedStyle.ellipsize = props.ellipsize;
@@ -290,6 +302,22 @@ export class ShellNode {
       this.markDirty(textChanged && !this.keepsSize());
     }
     if (textChanged) this.parent?.refreshText();
+  }
+
+  /** Where nothing says how big a picture is, it has its natural size or shape. */
+  private sizeImage(): void {
+    const { props, computedStyle: style } = this;
+    style.width ??= props.width;
+    style.height ??= props.height;
+    if ((style.width !== undefined && style.height !== undefined) || !props.src) return;
+    const size = measureImage(props.src);
+    if (!size || !size.width || !size.height) return;
+    if (style.width === undefined && style.height === undefined) {
+      style.width = size.width;
+      style.height = size.height;
+    } else {
+      style.aspectRatio ??= size.width / size.height;
+    }
   }
 
   /** Connects `props.animatedStyle`. Updates mutate this node directly; React is not involved. */

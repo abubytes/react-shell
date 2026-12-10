@@ -3,6 +3,7 @@ import type { OffscreenOptions, OffscreenRender } from './offscreen.ts';
 
 export {
   Icon,
+  Image,
   Input,
   nativePrimitives,
   PlatformPrimitivesContext,
@@ -21,6 +22,7 @@ export { renderShell, type FrameStats, type RenderShellOptions, type ShellHandle
 export type { OffscreenOptions, OffscreenRender } from './offscreen.ts';
 export type {
   IconProps,
+  ImageProps,
   InputProps,
   KeyboardInteractivity,
   KeyEvent,

@@ -3,7 +3,7 @@ import * as native from '@react-shell/native';
 import type { RGBA } from '@react-shell/style';
 import { createElement, type ReactNode } from 'react';
 import { collectDamage } from './damage.ts';
-import { collectSurfaces, computeSurfaceLayout, setTextMeasurer, type ShellNode } from './nodes.ts';
+import { collectSurfaces, computeSurfaceLayout, setImageMeasurer, setTextMeasurer, type ShellNode } from './nodes.ts';
 import { paintSurface } from './painter.ts';
 import { createShellContainer } from './reconciler.ts';
 import { surfaceExtents } from './runtime.ts';
@@ -38,6 +38,7 @@ export interface OffscreenRender {
 /** Renders `element` (a whole shell, a Surface or any component) to memory. Call `dispose` when done. */
 export function renderOffscreen(element: ReactNode, options: OffscreenOptions = {}): OffscreenRender {
   setTextMeasurer(measureNativeText);
+  setImageMeasurer(native.imageSize);
   const onError = (error: unknown) => {
     failure = { error };
   };

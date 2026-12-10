@@ -50,7 +50,7 @@ const TINTS = [
 ] as const;
 
 /**
- * A stand-in for the app's real icon, which the Icon primitive cannot draw yet: a glyph
+ * A stand-in for an app without an icon of its own: a glyph
  * for familiar kinds of app, otherwise its initial on a tint that is stable per app.
  */
 export function launcherGlyph(app: Pick<AppEntry, 'id' | 'name' | 'icon' | 'categories'>): LauncherGlyph {

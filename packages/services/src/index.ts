@@ -15,6 +15,7 @@ export * from './hyprland.ts';
 export * from './audio.ts';
 export * from './mpris.ts';
 export * from './system.ts';
+export * from './icons.ts';
 export {
   createNotificationService,
   getDefaultNotificationService,

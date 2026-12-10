@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measureText, OffscreenSurface, symbols, type DrawContext, type Rgba } from './index.ts';
+import { imageSize, measureText, OffscreenSurface, symbols, type DrawContext, type Rgba } from './index.ts';
 
 const rgba = (r: number, g: number, b: number, a = 1): Rgba => ({ r, g, b, a });
 const red = rgba(1, 0, 0);
@@ -313,4 +313,73 @@ test('destroyed surfaces are inert', () => {
   expect(s.getPixel(4, 4).a).toBe(0);
   expect(() => s.beginFrame()).toThrow();
   expect(() => new OffscreenSurface(0, 10)).toThrow();
+});
+
+test('pictures: scaled, fitted, rounded and cached', () => {
+  const path = join(tmpdir(), `rs-picture-${process.pid}.png`);
+  // Left half red, right half blue.
+  const save = (left: Rgba, right: Rgba) =>
+    render(40, 20, (g) => {
+      g.roundedRect(0, 0, 20, 20, 0, left);
+      g.roundedRect(20, 0, 20, 20, 0, right);
+    }).savePng(path);
+  try {
+    save(red, blue);
+    expect(imageSize(path)).toEqual({ width: 40, height: 20 });
+
+    const s = render(400, 100, (g) => {
+      expect(g.image(path, 0, 0, 100, 100, 0, 'contain')).toBe(true);
+      g.image(path, 100, 0, 100, 100, 0, 'cover');
+      g.image(path, 200, 0, 100, 100, 0, 'fill');
+      g.image(path, 300, 0, 100, 100, 50, 'cover');
+    });
+    expectPixel(s, 50, 10, 0, 0, 0, 0); // contain leaves bars
+    expectPixel(s, 25, 50, 255, 0, 0, 255);
+    expectPixel(s, 75, 50, 0, 0, 255, 255);
+    expectPixel(s, 101, 1, 255, 0, 0, 255); // up to the edges
+    expectPixel(s, 198, 98, 0, 0, 255, 255);
+    expectPixel(s, 225, 5, 255, 0, 0, 255);
+    expectPixel(s, 303, 3, 0, 0, 0, 0); // the corner is cut
+    expectPixel(s, 320, 50, 255, 0, 0, 255);
+
+    // A new picture in the same file.
+    save(white, white);
+    expectPixel(render(40, 20, (g) => void g.image(path, 0, 0, 40, 20)), 5, 10, 255, 255, 255, 255);
+
+    expect(imageSize('/no/such.png')).toBeNull();
+    expect(imageSize('http://example.com/a.png')).toBeNull();
+    const none = render(10, 10, (g) => {
+      expect(g.image('/no/such.png', 0, 0, 10, 10)).toBe(false);
+      expect(g.image('data:image/png;base64,!!!!', 0, 0, 10, 10)).toBe(false);
+      expect(g.image(import.meta.path, 0, 0, 10, 10)).toBe(false);
+    });
+    expectPixel(none, 5, 5, 0, 0, 0, 0);
+  } finally {
+    rmSync(path, { force: true });
+  }
+});
+
+const hasSvg = imageSize('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>') !== null;
+test.skipIf(!hasSvg)('SVG pictures are sharp at any size', () => {
+  const svg = `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="10" fill="red"/><rect x="5" width="5" height="10" fill="blue"/></svg>',
+  )}`;
+  expect(imageSize(svg)).toEqual({ width: 10, height: 10 });
+  const s = render(200, 200, (g) => void g.image(svg, 0, 0, 200, 200));
+  expectPixel(s, 99, 100, 255, 0, 0, 255);
+  expectPixel(s, 100, 100, 0, 0, 255, 255);
+});
+
+const jpeg = Bun.which('ffmpeg') && join(tmpdir(), `rs-picture-${process.pid}.jpg`);
+test.skipIf(!jpeg)('JPEG pictures', () => {
+  try {
+    Bun.spawnSync(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=red:size=32x16', '-frames:v', '1', jpeg!]);
+    expect(imageSize(jpeg!)).toEqual({ width: 32, height: 16 });
+    const { r, g, b, a } = render(32, 16, (c) => void c.image(jpeg!, 0, 0, 32, 16)).getPixel(10, 10);
+    expect(r).toBeGreaterThan(240);
+    expect(g + b).toBeLessThan(20);
+    expect(a).toBe(255);
+  } finally {
+    rmSync(jpeg!, { force: true });
+  }
 });

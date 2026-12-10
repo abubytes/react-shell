@@ -114,6 +114,9 @@ export class NativePaintContext implements SurfacePaintContext {
       maxHeight: height,
     });
   }
+  drawImage(src: string, r: Rect, radii: Radii, fit: 'contain' | 'cover' | 'fill'): void {
+    this.draw.image(src, r.x, r.y, r.width, r.height, radii, fit);
+  }
   fillPath(path: PathCommand[], color: RGBA): void {
     this.draw.fillPath(path, color);
   }
@@ -267,6 +270,7 @@ export function connectWayland(displayName?: string): RenderBackend {
       );
     },
     measureText: measureNativeText,
+    measureImage: native.imageSize,
     outputs: (): OutputInfo[] =>
       display.outputs().map((o, index) => ({
         index,

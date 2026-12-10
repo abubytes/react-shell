@@ -15,6 +15,7 @@ import {
   DESKTOP_VIEWPORT,
   SURFACE_LAYER_Z_INDEX,
   type IconProps,
+  type ImageProps,
   type InputProps,
   type PressableProps,
   type ScrollViewProps,
@@ -541,6 +542,33 @@ export function ScrollView({ className, style, horizontal, onScroll, children }:
     >
       {children}
     </div>
+  );
+}
+
+export function Image({ src, width, height, fit = "contain", fallback, className, style, animatedStyle }: ImageProps) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const merged = mergeStyles(className, style);
+  useDomStyle(ref, className, style, animatedStyle);
+  // A path is one on the machine that runs the shell.
+  if (!src || src === broken) return <>{fallback}</>;
+  return (
+    <img
+      ref={ref}
+      data-shell-image
+      alt=""
+      src={src}
+      draggable={false}
+      className={className}
+      onError={() => setBroken(src)}
+      style={{
+        ...styleToCss(merged),
+        // The browser's own: the natural size, or shape.
+        width: merged.width ?? width ?? "auto",
+        height: merged.height ?? height ?? "auto",
+        objectFit: fit,
+      }}
+    />
   );
 }
 

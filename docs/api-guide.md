@@ -90,6 +90,7 @@ The root wrapper. Only prop: `children`.
 | `namespace` | `string` | | Layer-shell namespace, for Hyprland `layerrule`s |
 | `output` | `string \| number` | compositor's choice | Native only. See [multi-monitor](#multi-monitor) |
 | `onKeyDown` | `(event: KeyEvent) => void` | | Keys nothing inside handled |
+| `onPressOutside` | `() => void` | | A press elsewhere on the screen. Hyprland tells the surface with `exclusive` focus, and only that one, so a full-screen surface behind it never sees them. Use both |
 | `id`, `className`, `style`, `children` | | | |
 
 ```tsx
@@ -111,6 +112,7 @@ function Panels() {
 
 - Shadows are cut off at the surface edge. Make the surface larger than its content, and do not count the gutter in `exclusiveZone`.
 - Empty parts are click-through: natively, only painted boxes and nodes with pointer handlers take input, so a large transparent surface does not block the windows under it.
+- A surface that is one color all over, like a scrim, costs next to nothing to fade at any size. Put the panel in front of it on a surface of its own, as the demo's [Overlay](../apps/demo-shell/src/components/Overlay.tsx) does.
 - Put layout classes such as `flex-row` on a `<View>` inside, not on the `<Surface>`. The web version wraps children in an extra element.
 - Treat `layer`, `anchor`, `namespace` and `output` as fixed for the life of a surface.
 
@@ -191,7 +193,28 @@ Built in on **both** renderers: `alert` `battery` `battery-charging` `bell` `bro
 
 The native renderer has more, listed in [icons.ts](../packages/core/src/icons.ts). On the web those show as their first letter.
 
-There is no icon-theme lookup and no image primitive (**planned**), so app icons and album art cannot be drawn yet.
+These are the shell's own glyphs. For an app's icon, see [Image](#image).
+
+### Image
+
+| Prop | Type | Default |
+|---|---|---|
+| `src` | `string \| null` | |
+| `width`, `height` | `number` | With one of them, the other follows. With neither, the natural size |
+| `fit` | `'contain' \| 'cover' \| 'fill'` | `contain` |
+| `fallback` | `ReactNode` | Shown if there is no such picture |
+| `className`, `style`, `animatedStyle` | | Rounded corners clip the picture |
+
+`src` is an absolute path, or a `file:` or `data:` URL. Nothing is downloaded: `https:` URLs show the fallback. PNG always works; SVG, JPEG and others need librsvg and gdk-pixbuf installed, but not to build. Pictures are decoded once and kept, and reloaded when the file changes.
+
+```tsx
+function AppIcon({ app }: { app: AppEntry }) {
+  const file = useIcon(app.icon, 64); // from the user's icon theme
+  return <Image src={file} width={36} height={36} fallback={<Icon name="terminal" />} />;
+}
+```
+
+On the web, paths are those of the machine that runs the shell, so they show the fallback.
 
 ## Styling
 
@@ -522,6 +545,12 @@ Ticks on the wall clock. Pass `60_000` if you do not show seconds.
 ```
 
 `filterApps(apps, query)` is the matching fuzzy search, best result first.
+
+### useIcon(name, size = 48)
+
+The file of an icon, as in an app's `icon`, for [Image](#image). Null if there is none, and in the web preview. Looks in the icon theme chosen in GTK's or KDE's settings or with `$REACT_SHELL_ICON_THEME`, in those it inherits from, in hicolor, and in `/usr/share/pixmaps`. Without a theme chosen, it is Adwaita.
+
+On a screen with a scale, ask for a larger `size` than you draw.
 
 ### useNotifications(service?)
 

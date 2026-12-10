@@ -1,6 +1,7 @@
 export { DesktopStudio } from "./DesktopStudio.tsx";
 export {
   Icon,
+  Image,
   Input,
   Pressable,
   ScrollView,
@@ -15,6 +16,7 @@ export {
 export type {
   DesktopStudioProps,
   IconProps,
+  ImageProps,
   InputProps,
   KeyboardInteractivity,
   PressableProps,

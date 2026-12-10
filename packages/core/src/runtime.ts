@@ -3,7 +3,7 @@ import { getFrameClock, setFrameClock, type FrameCallback, type FrameClock } fro
 import type { ReactNode } from 'react';
 import { addDamage, collectDamage } from './damage.ts';
 import { InputDispatcher, inputRegion } from './input.ts';
-import { collectSurfaces, computeSurfaceLayout, setTextMeasurer, type ShellNode } from './nodes.ts';
+import { collectSurfaces, computeSurfaceLayout, setImageMeasurer, setTextMeasurer, type ShellNode } from './nodes.ts';
 import { getOutputs, setOutputs } from './outputs.ts';
 import { paintSurface, solidColor } from './painter.ts';
 import { createShellContainer, runDiscrete, type ShellContainer } from './reconciler.ts';
@@ -180,6 +180,7 @@ export class ShellRuntime {
   ) {
     this.keep = options.keep ?? [];
     setTextMeasurer(backend.measureText);
+    setImageMeasurer(backend.measureImage ?? null);
     setOutputs(backend.outputs());
 
     this.previousClock = getFrameClock();

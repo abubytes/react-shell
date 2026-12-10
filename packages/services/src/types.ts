@@ -175,6 +175,19 @@ export interface AppsService extends Service<AppsState> {
   launch(app: AppEntry): void;
 }
 
+// ── Icons ───────────────────────────────────────────────────────────────────
+
+export interface IconsState {
+  /** The icon theme in use. */
+  theme: string;
+  isMock: boolean;
+}
+
+export interface IconService extends Service<IconsState> {
+  /** The file of an icon as it should look at `size` pixels, or null. `name` may also be a path. */
+  lookup(name: string, size?: number): string | null;
+}
+
 /** Everything a `ShellServicesProvider` can override. */
 export interface ShellServices {
   hyprland: HyprlandService;
@@ -185,4 +198,5 @@ export interface ShellServices {
   network: Service<NetworkState>;
   systemStats: Service<SystemStatsState>;
   apps: AppsService;
+  icons: IconService;
 }

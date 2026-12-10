@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Icon, Input, Pressable, Text, View, type KeyEvent } from '@react-shell/core';
+import { Icon, Image, Input, Pressable, Text, View, type KeyEvent } from '@react-shell/core';
 import { interpolate, useAnimatedStyle, useSpringValue } from '@react-shell/animation';
-import { useApps, type AppEntry } from '@react-shell/services';
+import { useApps, useIcon, type AppEntry } from '@react-shell/services';
 import { highlightRuns, rankItems, type RankedItem } from './fuzzy.ts';
 import { followSelection, launcherGlyph, stepSelection } from './launcherModel.ts';
 import { Overlay } from './Overlay.tsx';
@@ -81,7 +81,18 @@ function AppName({ name, positions }: { name: string; positions: readonly number
   );
 }
 
+/** The app's icon from the icon theme, or a stand-in for it. */
 function AppTile({ app }: { app: AppEntry }) {
+  // Larger than it is drawn, for screens with a scale.
+  const icon = useIcon(app.icon, 64);
+  return (
+    <View className="shrink-0 w-[36px] h-[36px]">
+      <Image src={icon} width={36} height={36} fallback={<AppGlyph app={app} />} />
+    </View>
+  );
+}
+
+function AppGlyph({ app }: { app: AppEntry }) {
   const glyph = launcherGlyph(app);
   return (
     <View

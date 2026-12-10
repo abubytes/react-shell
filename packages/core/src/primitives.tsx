@@ -1,7 +1,9 @@
 import { Children, Component, createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
+import { measureImage } from './nodes.ts';
 import { useOutputs } from './outputs.ts';
 import type {
   IconProps,
+  ImageProps,
   InputProps,
   KeyEvent,
   PlatformPrimitives,
@@ -265,6 +267,11 @@ function NativeIcon(props: IconProps) {
   return createElement('shell-icon', props as object);
 }
 
+function NativeImage({ fallback, ...props }: ImageProps): ReactElement {
+  if (fallback !== undefined && !(props.src && measureImage(props.src))) return fallback as ReactElement;
+  return createElement('shell-image', props as object);
+}
+
 export const nativePrimitives: PlatformPrimitives = {
   Shell: NativeShell,
   Surface: NativeSurface,
@@ -274,6 +281,7 @@ export const nativePrimitives: PlatformPrimitives = {
   Input: NativeInput,
   ScrollView: NativeScrollView,
   Icon: NativeIcon,
+  Image: NativeImage,
 };
 
 // ---------------------------------------------------------------- platform selection
@@ -316,3 +324,4 @@ export const Pressable: (props: PressableProps) => ReactElement = universal('Pre
 export const Input: (props: InputProps) => ReactElement = universal('Input') as any;
 export const ScrollView: (props: ScrollViewProps) => ReactElement = universal('ScrollView') as any;
 export const Icon: (props: IconProps) => ReactElement = universal('Icon') as any;
+export const Image: (props: ImageProps) => ReactElement = universal('Image') as any;

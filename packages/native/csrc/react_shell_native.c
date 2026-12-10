@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "images.h"
 #include "react_shell_native.h"
 
 #include <errno.h>
@@ -1742,6 +1743,58 @@ RS_API void rs_draw_offscreen(rs_display_t *d, int32_t sid, int32_t source, doub
 }
 
 /* ======================================================================== */
+/* Drawing: pictures                                                        */
+/* ======================================================================== */
+
+RS_API int rs_image_size(const char *path, int *w, int *h) {
+  return path && images_size(path, w, h) ? 0 : -1;
+}
+
+RS_API int rs_image_add(const char *name, const uint8_t *data, int len) {
+  return name && data && len > 0 && images_add(name, data, (size_t)len) ? 0 : -1;
+}
+
+/* fit: 0 stretches, 1 contains, 2 covers. */
+RS_API int rs_draw_image(rs_display_t *d, int32_t sid, const char *path, double x, double y,
+                         double w, double h, double rtl, double rtr, double rbr, double rbl,
+                         int fit) {
+  rs_surface *s = drawing(d, sid);
+  int iw, ih;
+  if (!s || !path || !box_ok(x, y, w, h) || w > MAX_DIM || h > MAX_DIM || !images_size(path, &iw, &ih))
+    return -1;
+  cairo_t *cr = s->cr;
+  double sx = w / iw, sy = h / ih;
+  if (fit == 1) sx = sy = fmin(sx, sy);
+  if (fit == 2) sx = sy = fmax(sx, sy);
+  double dw = iw * sx, dh = ih * sy;
+  /* Scaled once, well, to the size it has on screen. An animated scale is applied on top of that. */
+  int pw = (int)lround(dw * s->scale), ph = (int)lround(dh * s->scale);
+  cairo_surface_t *picture = images_get(path, pw > 0 ? pw : 1, ph > 0 ? ph : 1);
+  if (!picture) return -1;
+  pw = cairo_image_surface_get_width(picture), ph = cairo_image_surface_get_height(picture);
+  double dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
+
+  cairo_save(cr);
+  cairo_new_path(cr);
+  rounded_path(cr, x, y, w, h, rtl, rtr, rbr, rbl);
+  cairo_clip(cr);
+  cairo_translate(cr, dx, dy);
+  cairo_matrix_t m;
+  cairo_get_matrix(cr, &m);
+  if (m.xy == 0 && m.yx == 0 && m.xx == s->scale && m.yy == s->scale) {
+    m.x0 = round(m.x0), m.y0 = round(m.y0); /* on whole pixels, or it blurs */
+    cairo_set_matrix(cr, &m);
+  }
+  cairo_scale(cr, dw / pw, dh / ph);
+  cairo_set_source_surface(cr, picture, 0, 0);
+  cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+  cairo_rectangle(cr, 0, 0, pw, ph);
+  cairo_fill(cr);
+  cairo_restore(cr);
+  return 0;
+}
+
+/* ======================================================================== */
 /* Drawing: shadows                                                         */
 /* ======================================================================== */
 
@@ -1816,7 +1869,7 @@ static cairo_surface_t *shadow_mask(double w, double h, double radius, double bl
 
   cairo_surface_t *mask = cairo_image_surface_create(CAIRO_FORMAT_A8, mw, mh);
   size_t n = (size_t)mw * (size_t)mh;
-  uint16_t *buf = malloc(n * 2 * sizeof *buf);
+  uint16_t *buf = calloc(n, 2 * sizeof *buf); /* zeroed, or gcc warns that it may not be set */
   uint16_t *tmp = malloc(2 * (size_t)(mw > mh ? mw : mh) * sizeof *tmp);
   if (cairo_surface_status(mask) != CAIRO_STATUS_SUCCESS || !buf || !tmp) {
     free(buf);
@@ -2183,4 +2236,5 @@ RS_API void rs_clear_caches(void) {
   if (t_pango) g_object_unref(t_pango);
   t_pango = NULL;
   for (int i = 0; i < SHADOW_SLOTS; i++) shadow_evict(&g_shadows[i]);
+  images_clear();
 }

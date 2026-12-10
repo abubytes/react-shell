@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { AnimatedValue, createAnimatedStyle } from '@react-shell/animation';
 import { ShellRuntime } from './runtime.ts';
 import { FakeBackend, settle } from './testing.ts';
-import { Icon, iconNames, Input, renderOffscreen, renderToPng, Surface, Text, View, type OffscreenRender } from './index.ts';
+import { Icon, iconNames, Image, Input, renderOffscreen, renderToPng, Surface, Text, View, type OffscreenRender } from './index.ts';
 
 let render: OffscreenRender | null = null;
 const draw = (...args: Parameters<typeof renderOffscreen>) => (render = renderOffscreen(...args));
@@ -216,5 +216,52 @@ describe('layers', () => {
     } finally {
       runtime.destroy();
     }
+  });
+});
+
+describe('Image', () => {
+  const svg = (color: string, size = 'width="40" height="20"') =>
+    `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" ${size}><rect width="100%" height="100%" fill="${color}"/></svg>`)}`;
+
+  test('has its natural size, or shape, unless told otherwise', () => {
+    const r = draw(
+      <Surface width={200} height={200}>
+        <View className="items-start">
+          <Image src={svg('red')} />
+          <Image src={svg('lime')} width={80} />
+          <Image src={svg('blue')} className="w-[10px] h-[10px]" />
+        </View>
+      </Surface>,
+    );
+    const sizes = r.surface.children[0]!.children.map((n) => [n.rect.width, n.rect.height]);
+    expect(sizes).toEqual([[40, 20], [80, 40], [10, 10]]);
+    expect(rgb(39, 10)).toEqual([255, 0, 0, 255]);
+    expect(rgb(79, 50)).toEqual([0, 255, 0, 255]);
+    expect(rgb(5, 65)).toEqual([0, 0, 255, 255]);
+  });
+
+  test('is clipped to its corners, inside its border, and shows the fallback when there is no picture', () => {
+    draw(
+      <Surface width={200} height={60}>
+        <View className="flex-row">
+          <Image src={svg('red')} fit="cover" className="w-[60px] h-[60px] rounded-[30px]" style={{ borderWidth: 4, borderColor: '#0000ff' }} />
+          <Image src="/no/such.png" fallback={<View className="w-[60px] h-[60px] bg-white" />} />
+          <Image src={null} fallback={<View className="w-[60px] h-[60px] bg-black" />} />
+        </View>
+      </Surface>,
+    );
+    expect(rgb(30, 30)).toEqual([255, 0, 0, 255]);
+    expect(rgb(2, 30)).toEqual([0, 0, 255, 255]);
+    expect(rgb(3, 3)[3]).toBe(0);
+    expect(rgb(90, 30)).toEqual([255, 255, 255, 255]);
+    expect(rgb(150, 30)).toEqual([0, 0, 0, 255]);
+  });
+
+  test('changes with its source', () => {
+    const App = ({ color }: { color: string }) => <Surface width={40} height={20}><Image src={svg(color)} /></Surface>;
+    const r = draw(<App color="red" />);
+    expect(rgb(5, 5)).toEqual([255, 0, 0, 255]);
+    r.update(<App color="blue" />);
+    expect(rgb(5, 5)).toEqual([0, 0, 255, 255]);
   });
 });

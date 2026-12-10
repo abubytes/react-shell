@@ -34,7 +34,7 @@ const protocols: Record<string, string> = {
 // Everything is generated under a private name, so concurrent builds cannot collide.
 const gen = join(out, `gen.${process.pid}`);
 mkdirSync(gen, { recursive: true });
-const sources = [join(root, "csrc/react_shell_native.c")];
+const sources = ["react_shell_native.c", "images.c"].map((file) => join(root, "csrc", file));
 for (const [name, xml] of Object.entries(protocols)) {
   const code = join(gen, `${name}-protocol.c`);
   run(["wayland-scanner", "client-header", xml, join(gen, `${name}-client-protocol.h`)]);

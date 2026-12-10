@@ -21,6 +21,7 @@ const HOST_TYPES: Record<string, ShellNodeType> = {
   'shell-view': 'view',
   'shell-text': 'text',
   'shell-icon': 'icon',
+  'shell-image': 'image',
 };
 
 let updatePriority = NoEventPriority;

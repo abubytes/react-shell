@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Icon, Pressable, Surface, Text, View } from '@react-shell/core';
+import { Icon, Image, Pressable, Surface, Text, View } from '@react-shell/core';
 import { interpolate, useAnimatedStyle, useSpringValue } from '@react-shell/animation';
 import {
   useAudio,
@@ -450,9 +450,16 @@ function Panel({ open, onClose, dndEnabled, onToggleDnd }: ControlCenterProps) {
           {/* 4. Compact Now-Playing Media Card */}
           <View className="flex flex-col justify-between shrink-0 h-[64px] rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2">
             <View className="flex flex-row items-center gap-2.5">
-              <View className="flex flex-row items-center justify-center shrink-0 w-[32px] h-[32px] rounded-lg bg-gradient-to-br from-indigo-500/35 to-violet-500/35 border border-white/15">
-                <Icon name="music" size={15} color={playing ? COLOR.violet : COLOR.muted} />
-              </View>
+              <Image
+                src={mpris.artUrl}
+                className="shrink-0 w-[32px] h-[32px] rounded-lg"
+                fit="cover"
+                fallback={
+                  <View className="flex flex-row items-center justify-center shrink-0 w-[32px] h-[32px] rounded-lg bg-gradient-to-br from-indigo-500/35 to-violet-500/35 border border-white/15">
+                    <Icon name="music" size={15} color={playing ? COLOR.violet : COLOR.muted} />
+                  </View>
+                }
+              />
 
               <View className="flex flex-col flex-1 min-w-0">
                 <Label className="text-[12px] font-semibold text-slate-100 truncate" lines={1}>

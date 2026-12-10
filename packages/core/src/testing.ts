@@ -18,7 +18,7 @@ export type PaintCall = [op: string, ...args: any[]];
 export function recordingContext(calls: PaintCall[] = []): SurfacePaintContext & { calls: PaintCall[] } {
   const ops = [
     'save', 'restore', 'translate', 'scale', 'rotate', 'pushOpacity', 'popOpacity', 'fillRect', 'fillGradient',
-    'strokeRect', 'drawShadow', 'clipRect', 'drawText', 'fillPath', 'strokePath', 'drawLayer',
+    'strokeRect', 'drawShadow', 'clipRect', 'drawText', 'fillPath', 'strokePath', 'drawLayer', 'drawImage',
   ] as const;
   const ctx: any = { calls };
   for (const op of ops) ctx[op] = (...args: any[]) => void calls.push([op, ...args]);

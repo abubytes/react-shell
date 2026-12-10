@@ -167,6 +167,21 @@ export interface IconProps {
   style?: StyleProp;
 }
 
+export interface ImageProps {
+  /** An absolute path, or a `file:` or `data:` URL: of a PNG, SVG or JPEG. */
+  src: string | null | undefined;
+  /** Pixels. With one of them, the other follows; with neither, it has its natural size. */
+  width?: number;
+  height?: number;
+  /** `contain` (default) fits it in, `cover` crops it, `fill` stretches it. */
+  fit?: 'contain' | 'cover' | 'fill';
+  /** Shown instead if there is no such picture. */
+  fallback?: ReactNode;
+  className?: string;
+  style?: StyleProp;
+  animatedStyle?: AnimatedStyleProp;
+}
+
 export interface PlatformPrimitives {
   Shell: ComponentType<ShellProps>;
   Surface: ComponentType<SurfaceProps>;
@@ -176,6 +191,7 @@ export interface PlatformPrimitives {
   Input: ComponentType<InputProps>;
   ScrollView: ComponentType<ScrollViewProps>;
   Icon: ComponentType<IconProps>;
+  Image: ComponentType<ImageProps>;
 }
 
 // ---------------------------------------------------------------- painting
@@ -216,6 +232,9 @@ export type MeasureText = (
   options: TextLayoutOptions,
 ) => { width: number; height: number };
 
+/** A picture's natural size, or null if there is none. */
+export type MeasureImage = (src: string) => { width: number; height: number } | null;
+
 export type PathCommand =
   | { op: 'M'; x: number; y: number }
   | { op: 'L'; x: number; y: number }
@@ -251,6 +270,8 @@ export interface SurfacePaintContext {
    */
   layer?(previous: PaintLayer | null, width: number, height: number): PaintLayer;
   drawLayer?(layer: PaintLayer, x: number, y: number, alpha: number): void;
+  /** Draws nothing if there is no such picture. */
+  drawImage(src: string, rect: Rect, radii: Radii, fit: 'contain' | 'cover' | 'fill'): void;
   fillPath(path: PathCommand[], color: RGBA): void;
   strokePath(path: PathCommand[], width: number, color: RGBA): void;
 }
@@ -348,6 +369,7 @@ export interface RenderBackend {
   /** Delivers events as they arrive and keeps the process alive until the returned function is called. */
   listen(onEvent: (event: BackendEvent) => void): () => void;
   measureText: MeasureText;
+  measureImage?: MeasureImage;
   outputs(): OutputInfo[];
   setCursor(cursor: string): void;
   destroy(): void;

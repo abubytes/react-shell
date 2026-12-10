@@ -25,6 +25,52 @@ function cstr(value: string): Uint8Array {
   return bytes;
 }
 
+// ---------------------------------------------------------------- pictures
+
+/** `fill` stretches, `contain` fits it in, `cover` crops. */
+export type ImageFit = 'fill' | 'contain' | 'cover';
+const FITS: readonly ImageFit[] = ['fill', 'contain', 'cover'];
+
+/** What the C library knows a picture as, or null. */
+function imagePath(src: string): string | null {
+  if (src.startsWith('/')) return src;
+  if (src.startsWith('file://')) {
+    try {
+      return decodeURIComponent(src.slice(7));
+    } catch {
+      return null;
+    }
+  }
+  const data = /^data:[^,]*?(;base64)?,/.exec(src);
+  if (!data) return null;
+  const name = `data:${Bun.hash(src).toString(36)}`;
+  // Added again each time: it may have been pushed out of the cache.
+  if (symbols.rs_image_size(cstr(name), sizeOut, sizeOut.subarray(1)) !== 0) {
+    let bytes: Uint8Array;
+    try {
+      const rest = src.slice(data[0].length);
+      bytes = data[1] ? Uint8Array.from(Buffer.from(rest, 'base64')) : encoder.encode(decodeURIComponent(rest));
+    } catch {
+      return null;
+    }
+    if (bytes.length === 0) return null;
+    symbols.rs_image_add(cstr(name), bytes, bytes.length);
+  }
+  return name;
+}
+
+const sizeOut = new Int32Array(2);
+
+/**
+ * The natural size of a picture, or null if there is none. `src` is an absolute path or a `file:`
+ * or `data:` URL, of a PNG, or, with librsvg and gdk-pixbuf installed, an SVG, a JPEG and others.
+ */
+export function imageSize(src: string): { width: number; height: number } | null {
+  const path = imagePath(src);
+  if (path === null || symbols.rs_image_size(cstr(path), sizeOut, sizeOut.subarray(1)) !== 0) return null;
+  return { width: sizeOut[0]!, height: sizeOut[1]! };
+}
+
 // ---------------------------------------------------------------- text
 
 export interface Rgba {
@@ -173,6 +219,13 @@ export class DrawContext {
       this.display, this.id, x, y, w, h, radius, shadow.offsetX ?? 0, shadow.offsetY ?? 0, shadow.blur,
       c.r, c.g, c.b, c.a,
     );
+  }
+  /** See `imageSize` for what `src` can be. Draws nothing if there is no such picture. */
+  image(src: string, x: number, y: number, w: number, h: number, radii: CornerRadii = 0, fit: ImageFit = 'contain'): boolean {
+    const path = imagePath(src);
+    if (path === null) return false;
+    const [tl, tr, br, bl] = typeof radii === 'number' ? [radii, radii, radii, radii] : radii;
+    return symbols.rs_draw_image(this.display, this.id, cstr(path), x, y, w, h, tl, tr, br, bl, FITS.indexOf(fit)) === 0;
   }
   /** Draws the last frame of an offscreen surface, faded by `alpha`. */
   offscreen(source: OffscreenSurface, x: number, y: number, alpha = 1): void {

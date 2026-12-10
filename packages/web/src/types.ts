@@ -5,6 +5,7 @@ import type { SurfaceLayer } from "@react-shell/core";
 // `core` would put the Wayland renderer in the browser bundle.
 export type {
   IconProps,
+  ImageProps,
   InputProps,
   KeyboardInteractivity,
   KeyEvent,
