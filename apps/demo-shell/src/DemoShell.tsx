@@ -149,6 +149,9 @@ export function DemoShell({
         launcherOpen={panel === 'launcher'}
         onToggleLauncher={() => shellPanels.toggle('launcher')}
         onTriggerDemoNotification={() => pushNextDemoNotification(push)}
+        controlCenterOpen={panel === 'control-center'}
+        onToggleControlCenter={() => shellPanels.toggle('control-center')}
+        onOpenPowerMenu={() => shellPanels.open('power-menu')}
       />
       <NotificationStack maxVisible={hideToasts ? 0 : 4} />
       <OsdPopup />

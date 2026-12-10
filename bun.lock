@@ -21,11 +21,44 @@
       "name": "@react-shell/demo-shell",
       "version": "0.1.0",
       "dependencies": {
+        "@react-shell/animation": "workspace:*",
         "@react-shell/core": "workspace:*",
         "@react-shell/services": "workspace:*",
+        "@react-shell/style": "workspace:*",
         "@react-shell/web": "workspace:*",
         "react": "19.3.1",
         "react-dom": "19.3.1",
+      },
+    },
+    "examples/minimal-bar": {
+      "name": "@react-shell/example-minimal-bar",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/core": "workspace:*",
+        "@react-shell/services": "workspace:*",
+        "@react-shell/style": "workspace:*",
+        "react": "19.3.1",
+      },
+    },
+    "examples/minimal-launcher": {
+      "name": "@react-shell/example-minimal-launcher",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/core": "workspace:*",
+        "@react-shell/services": "workspace:*",
+        "react": "19.3.1",
+      },
+    },
+    "examples/notification-toast": {
+      "name": "@react-shell/example-notification-toast",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/core": "workspace:*",
+        "@react-shell/services": "workspace:*",
+        "react": "19.3.1",
       },
     },
     "packages/animation": {
@@ -98,6 +131,12 @@
     "@react-shell/core": ["@react-shell/core@workspace:packages/core"],
 
     "@react-shell/demo-shell": ["@react-shell/demo-shell@workspace:apps/demo-shell"],
+
+    "@react-shell/example-minimal-bar": ["@react-shell/example-minimal-bar@workspace:examples/minimal-bar"],
+
+    "@react-shell/example-minimal-launcher": ["@react-shell/example-minimal-launcher@workspace:examples/minimal-launcher"],
+
+    "@react-shell/example-notification-toast": ["@react-shell/example-notification-toast@workspace:examples/notification-toast"],
 
     "@react-shell/layout": ["@react-shell/layout@workspace:packages/layout"],
 

@@ -1774,6 +1774,19 @@ static cairo_surface_t *shadow_mask(double w, double h, double radius, double bl
   return mask;
 }
 
+/* Above this many inner device pixels, rs_draw_shadow paints only the rim. */
+#define SHADOW_RIM_AREA 40000
+
+/* Clips to outside the box, so translucent boxes don't show their own shadow. */
+static void clip_outside_box(cairo_t *cr, double x0, double y0, double x1, double y1, double x,
+                             double y, double w, double h, double radius) {
+  cairo_new_path(cr);
+  cairo_rectangle(cr, x0, y0, x1 - x0, y1 - y0);
+  rounded_path(cr, x, y, w, h, radius, radius, radius, radius);
+  cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+  cairo_clip(cr);
+}
+
 RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, double w, double h,
                            double radius, double ox, double oy, double blur, double r, double g,
                            double b, double a) {
@@ -1785,37 +1798,82 @@ RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, dou
   radius = clamp_radius(radius, fmin(w, h) / 2);
   blur = blur > 0 ? fmin(blur, 400) : 0;
 
-  cairo_save(cr);
-  /* Clip to outside the box, so translucent boxes don't show their own shadow. */
   double reach = blur * 2 + 4, x0 = fmin(x, x + ox - reach), y0 = fmin(y, y + oy - reach);
   double x1 = fmax(x + w, x + w + ox + reach), y1 = fmax(y + h, y + h + oy + reach);
-  cairo_new_path(cr);
-  cairo_rectangle(cr, x0, y0, x1 - x0, y1 - y0);
-  rounded_path(cr, x, y, w, h, radius, radius, radius, radius);
-  cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
-  cairo_clip(cr);
-  cairo_set_source_rgba(cr, r, g, b, a);
 
   if (blur * s->scale < 0.5) {
+    cairo_save(cr);
+    clip_outside_box(cr, x0, y0, x1, y1, x, y, w, h, radius);
+    cairo_set_source_rgba(cr, r, g, b, a);
     rounded_path(cr, x + ox, y + oy, w, h, radius, radius, radius, radius);
     cairo_fill(cr);
+    cairo_restore(cr);
+    return;
+  }
+
+  /* A blurred mask has no fine detail: wide blurs render at reduced resolution. */
+  double blur_px = blur * s->scale;
+  double res = s->scale / (blur_px >= 32 ? 4.0 : blur_px >= 12 ? 2.0 : 1.0);
+  while ((w + 4 * blur) * res * (h + 4 * blur) * res > 4e6) res /= 2;
+  double pad;
+  cairo_surface_t *mask = shadow_mask(w, h, radius, blur, res, &pad);
+  if (!mask) return;
+  cairo_pattern_t *p = cairo_pattern_create_for_surface(mask);
+  cairo_pattern_set_filter(p, CAIRO_FILTER_BILINEAR);
+  cairo_matrix_t m;
+  cairo_matrix_init_scale(&m, res, res);
+  cairo_matrix_translate(&m, pad - x - ox, pad - y - oy);
+  cairo_pattern_set_matrix(p, &m);
+
+  /* Clipping to a box's outline costs by the area around it, hole included. So
+   * around a big box, clip to the outline only at the corners; the straight edges
+   * between them need just a rectangle, and the inside isn't visited at all.
+   * Regions meet on device pixels, or antialiasing would leave seams. */
+  double ix0 = x + radius, iy0 = y + radius, ix1 = x + w - radius, iy1 = y + h - radius;
+  cairo_get_matrix(cr, &m);
+  bool rim = m.xy == 0 && m.yx == 0 && m.xx > 0 && m.yy > 0 &&
+             (ix1 - ix0) * m.xx * (iy1 - iy0) * m.yy > SHADOW_RIM_AREA;
+  if (rim) {
+    cairo_user_to_device(cr, &ix0, &iy0);
+    cairo_user_to_device(cr, &ix1, &iy1);
+    ix0 = ceil(ix0), iy0 = ceil(iy0);
+    ix1 = floor(ix1), iy1 = floor(iy1);
+    cairo_device_to_user(cr, &ix0, &iy0);
+    cairo_device_to_user(cr, &ix1, &iy1);
+    rim = ix1 > ix0 && iy1 > iy0;
+  }
+  if (!rim) {
+    cairo_save(cr);
+    clip_outside_box(cr, x0, y0, x1, y1, x, y, w, h, radius);
+    cairo_set_source_rgba(cr, r, g, b, a);
+    cairo_mask(cr, p);
+    cairo_restore(cr);
   } else {
-    /* A blurred mask has no fine detail: wide blurs render at reduced resolution. */
-    double blur_px = blur * s->scale;
-    double res = s->scale / (blur_px >= 32 ? 4.0 : blur_px >= 12 ? 2.0 : 1.0);
-    while ((w + 4 * blur) * res * (h + 4 * blur) * res > 4e6) res /= 2;
-    double pad;
-    cairo_surface_t *mask = shadow_mask(w, h, radius, blur, res, &pad);
-    if (mask) {
-      cairo_translate(cr, x + ox - pad, y + oy - pad);
-      cairo_scale(cr, 1 / res, 1 / res);
-      cairo_pattern_t *p = cairo_pattern_create_for_surface(mask);
-      cairo_pattern_set_filter(p, CAIRO_FILTER_BILINEAR);
-      cairo_mask(cr, p);
-      cairo_pattern_destroy(p);
+    const double xs[] = {x0, ix0, ix1, x1}, ys[] = {y0, iy0, iy1, y1};
+    for (int row = 0; row < 3; row++) {
+      for (int col = 0; col < 3; col++) {
+        if (row == 1 && col == 1) continue;
+        double rx0 = xs[col], ry0 = ys[row], rx1 = xs[col + 1], ry1 = ys[row + 1];
+        bool corner = row != 1 && col != 1;
+        if (!corner) { /* up to the box's straight edge */
+          if (col == 0) rx1 = x;
+          if (col == 2) rx0 = x + w;
+          if (row == 0) ry1 = y;
+          if (row == 2) ry0 = y + h;
+        }
+        if (rx1 <= rx0 || ry1 <= ry0) continue;
+        cairo_save(cr);
+        cairo_new_path(cr);
+        cairo_rectangle(cr, rx0, ry0, rx1 - rx0, ry1 - ry0);
+        cairo_clip(cr);
+        if (corner) clip_outside_box(cr, x0, y0, x1, y1, x, y, w, h, radius);
+        cairo_set_source_rgba(cr, r, g, b, a);
+        cairo_mask(cr, p);
+        cairo_restore(cr);
+      }
     }
   }
-  cairo_restore(cr);
+  cairo_pattern_destroy(p);
 }
 
 /* ======================================================================== */
@@ -1887,7 +1945,10 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
     pango_attr_list_unref(attrs);
   }
   if (p->max_w > 0) {
-    pango_layout_set_width(l, (int)(p->max_w * PANGO_SCALE));
+    /* Breaking lines, Pango counts the spacing after the last letter, which extents leave out.
+     * Without room for it, text wouldn't fit its own measured width. */
+    double trailing = p->letter_spacing > 0 ? p->letter_spacing : 0;
+    pango_layout_set_width(l, (int)((p->max_w + trailing) * PANGO_SCALE));
     pango_layout_set_wrap(l, PANGO_WRAP_WORD_CHAR);
   }
   if (p->ellipsize) {

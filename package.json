@@ -5,15 +5,17 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "examples/*"
   ],
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "build:native": "bun run --cwd packages/native build",
-    "demo": "bun run apps/demo-shell/src/entry.wayland.tsx",
+    "demo": "NODE_ENV=production bun run apps/demo-shell/src/entry.wayland.tsx",
     "demo:web": "bun run apps/demo-shell/src/server.web.ts",
-    "perf": "bun run packages/perf/src/bench.ts"
+    "perf": "bun run packages/perf/src/bench.ts",
+    "perf:demo": "bash -c \"source scripts/hypr-env.sh && dbus-run-session -- bun packages/perf/src/demo-bench.ts\""
   },
   "dependencies": {
     "react": "19.3.1",

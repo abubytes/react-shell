@@ -5,5 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "bun run src/toasts.tsx"
+  },
+  "dependencies": {
+    "@react-shell/animation": "workspace:*",
+    "@react-shell/core": "workspace:*",
+    "@react-shell/services": "workspace:*",
+    "react": "19.3.1"
   }
 }

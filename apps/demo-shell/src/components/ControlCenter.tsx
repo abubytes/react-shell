@@ -4,10 +4,10 @@ import { interpolate, useAnimatedStyle, useSpringValue } from '@react-shell/anim
 import {
   useAudio,
   useBattery,
-  useMpris,
   useNetwork,
   useSystemStats,
 } from '@react-shell/services';
+import { usePlayer } from './usePlayer.ts';
 import { COLOR, FONT, PANEL_CLASS, PANEL_SHADOW, SPRING_PANEL, clamp } from './theme.ts';
 import { useOverlaySession } from './useOverlaySession.ts';
 
@@ -171,23 +171,41 @@ function MiniActionButton({ onPress, active = false, children }: MiniActionButto
   );
 }
 
-export function ControlCenter({
-  open,
-  onClose,
-  dndEnabled,
-  onToggleDnd,
-}: ControlCenterProps) {
+export function ControlCenter(props: ControlCenterProps) {
+  const { open, onClose } = props;
+  const { present } = useOverlaySession(open);
+  return (
+    <Surface
+      id="control-center"
+      layer="overlay"
+      anchor={['top', 'right']}
+      exclusiveZone={-1}
+      width={PANEL_WIDTH + 14 + SHADOW_GUTTER}
+      height={PANEL_HEIGHT + SHADOW_GUTTER}
+      margin={{ top: 60 }}
+      keyboardInteractivity={open ? 'on_demand' : 'none'}
+      visible={present}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+    >
+      {/* Not while hidden: its meters would go on animating. */}
+      {present ? <Panel {...props} /> : null}
+    </Surface>
+  );
+}
+
+function Panel({ open, onClose, dndEnabled, onToggleDnd }: ControlCenterProps) {
   const [closeHovered, setCloseHovered] = useState(false);
   const [internalDnd, setInternalDnd] = useState(false);
 
   const network = useNetwork();
   const audio = useAudio();
   const battery = useBattery();
-  const mpris = useMpris();
+  const mpris = usePlayer();
   const stats = useSystemStats();
 
   // Entrance animation (scale + vertical slide + opacity)
-  const { present } = useOverlaySession(open);
   const enter = useSpringValue(open ? 1 : 0, { ...SPRING_PANEL, from: 0 });
   const panelAnimStyle = useAnimatedStyle(() => {
     const t = enter.value;
@@ -239,18 +257,16 @@ export function ControlCenter({
     audio.setVolume(nextVolume);
   };
 
-  const batteryLevel = clamp(Math.round(battery.percentage), 0, 100);
-  const isCharging = battery.status === 'Charging';
-  // The mock reports a charge but no battery.
-  const hasBattery = battery.isPresent || battery.percentage > 0;
-  const batteryAccent = !hasBattery
+  const batteryLevel = clamp(Math.round(battery?.percentage ?? 0), 0, 100);
+  const isCharging = battery?.status === 'Charging';
+  const batteryAccent = !battery
     ? COLOR.muted
     : isCharging || batteryLevel > 50
       ? COLOR.emerald
       : batteryLevel >= 20
         ? COLOR.amber
         : COLOR.rose;
-  const batterySubtitle = !hasBattery
+  const batterySubtitle = !battery
     ? 'On AC power'
     : battery.status === 'Unknown'
       ? `${batteryLevel}%`
@@ -289,255 +305,240 @@ export function ControlCenter({
   );
 
   return (
-    <Surface
-      id="control-center"
-      layer="overlay"
-      anchor={['top', 'right']}
-      exclusiveZone={-1}
-      width={PANEL_WIDTH + 14 + SHADOW_GUTTER}
-      height={PANEL_HEIGHT + SHADOW_GUTTER}
-      margin={{ top: 60 }}
-      keyboardInteractivity={open ? 'on_demand' : 'none'}
-      visible={present}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onClose();
-      }}
-    >
-      <View className="flex flex-col items-end w-full pr-[14px]">
-        <View animatedStyle={panelAnimStyle} className="shrink-0">
-          <View
-            className={`flex flex-col gap-2 w-[360px] h-[346px] rounded-2xl p-3 ${PANEL_CLASS}`}
-            style={{ shadow: PANEL_SHADOW }}
-          >
-            {/* 1. Header row */}
-            <View className="flex flex-row items-center justify-between shrink-0 h-[26px]">
-              <View className="flex flex-row items-center gap-2 min-w-0">
-                <View className="shrink-0 w-[6px] h-[6px] rounded-full bg-indigo-400" />
-                <Label className="text-[14px] font-bold text-slate-50">Control Center</Label>
-                <View className="flex flex-row items-center shrink-0 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/25">
-                  <Label className="text-[10px] font-medium text-indigo-300">
-                    Hyprland · React Shell
-                  </Label>
-                </View>
-              </View>
-
-              <Pressable
-                className="shrink-0 w-[26px] h-[26px]"
-                onPress={onClose}
-                onHoverChange={setCloseHovered}
-              >
-                <View
-                  className={`flex flex-row items-center justify-center w-[26px] h-[26px] rounded-lg border ${
-                    closeHovered
-                      ? 'bg-white/15 border-white/20'
-                      : 'bg-white/[0.05] border-white/10'
-                  }`}
-                >
-                  <Icon
-                    name="close"
-                    size={13}
-                    color={closeHovered ? COLOR.bright : COLOR.muted}
-                  />
-                </View>
-              </Pressable>
-            </View>
-
-            {/* 2. 2x2 Quick Toggle Grid */}
-            <View className="flex flex-col gap-2 shrink-0">
-              <View className="flex flex-row gap-2 w-full">
-                <QuickTile
-                  icon="wifi"
-                  title={wired ? 'Ethernet' : 'Wi-Fi'}
-                  subtitle={networkSubtitle}
-                  active={network.connected}
-                />
-                <QuickTile
-                  icon="bell"
-                  title="Do Not Disturb"
-                  subtitle={isDnd ? 'Silenced' : 'Alerts On'}
-                  active={isDnd}
-                  onPress={handleToggleDnd}
-                />
-              </View>
-
-              <View className="flex flex-row gap-2 w-full">
-                <QuickTile
-                  icon={silent ? 'volume-mute' : 'volume'}
-                  title={audio.muted ? 'Sound Muted' : 'Sound'}
-                  subtitle={audio.muted ? 'Muted' : `${volume}% · Active`}
-                  active={!audio.muted}
-                  accentColor={COLOR.rose}
-                  onPress={() => audio.toggleMute()}
-                />
-                <QuickTile
-                  icon={isCharging ? 'battery-charging' : 'battery'}
-                  title="Battery"
-                  subtitle={batterySubtitle}
-                  active={hasBattery && isCharging}
-                  accentColor={batteryAccent}
-                />
+    <View className="flex flex-col items-end w-full pr-[14px]">
+      <View animatedStyle={panelAnimStyle} className="shrink-0">
+        <View
+          className={`flex flex-col gap-2 w-[360px] h-[346px] rounded-2xl p-3 ${PANEL_CLASS}`}
+          style={{ shadow: PANEL_SHADOW }}
+        >
+          {/* 1. Header row */}
+          <View className="flex flex-row items-center justify-between shrink-0 h-[26px]">
+            <View className="flex flex-row items-center gap-2 min-w-0">
+              <View className="shrink-0 w-[6px] h-[6px] rounded-full bg-indigo-400" />
+              <Label className="text-[14px] font-bold text-slate-50">Control Center</Label>
+              <View className="flex flex-row items-center shrink-0 px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/25">
+                <Label className="text-[10px] font-medium text-indigo-300">
+                  Hyprland · React Shell
+                </Label>
               </View>
             </View>
 
-            {/* 3. Interactive Volume Slider Card */}
-            <View
-              className="flex flex-col justify-between shrink-0 h-[54px] rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2"
-              onScroll={handleVolumeScroll}
+            <Pressable
+              className="shrink-0 w-[26px] h-[26px]"
+              onPress={onClose}
+              onHoverChange={setCloseHovered}
             >
-              <View className="flex flex-row items-center justify-between gap-2">
-                <View className="flex flex-row items-center gap-1.5 flex-1 min-w-0">
+              <View
+                className={`flex flex-row items-center justify-center w-[26px] h-[26px] rounded-lg border ${
+                  closeHovered
+                    ? 'bg-white/15 border-white/20'
+                    : 'bg-white/[0.05] border-white/10'
+                }`}
+              >
+                <Icon
+                  name="close"
+                  size={13}
+                  color={closeHovered ? COLOR.bright : COLOR.muted}
+                />
+              </View>
+            </Pressable>
+          </View>
+
+          {/* 2. 2x2 Quick Toggle Grid */}
+          <View className="flex flex-col gap-2 shrink-0">
+            <View className="flex flex-row gap-2 w-full">
+              <QuickTile
+                icon={wired ? 'ethernet' : 'wifi'}
+                title={wired ? 'Ethernet' : 'Wi-Fi'}
+                subtitle={networkSubtitle}
+                active={network.connected}
+              />
+              <QuickTile
+                icon="bell"
+                title="Do Not Disturb"
+                subtitle={isDnd ? 'Silenced' : 'Alerts On'}
+                active={isDnd}
+                onPress={handleToggleDnd}
+              />
+            </View>
+
+            <View className="flex flex-row gap-2 w-full">
+              <QuickTile
+                icon={silent ? 'volume-mute' : 'volume'}
+                title={audio.muted ? 'Sound Muted' : 'Sound'}
+                subtitle={audio.muted ? 'Muted' : `${volume}% · Active`}
+                active={!audio.muted}
+                accentColor={COLOR.rose}
+                onPress={() => audio.toggleMute()}
+              />
+              <QuickTile
+                icon={isCharging ? 'battery-charging' : 'battery'}
+                title="Battery"
+                subtitle={batterySubtitle}
+                active={isCharging}
+                accentColor={batteryAccent}
+              />
+            </View>
+          </View>
+
+          {/* 3. Interactive Volume Slider Card */}
+          <View
+            className="flex flex-col justify-between shrink-0 h-[54px] rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2"
+            onScroll={handleVolumeScroll}
+          >
+            <View className="flex flex-row items-center justify-between gap-2">
+              <View className="flex flex-row items-center gap-1.5 flex-1 min-w-0">
+                <Icon
+                  name={silent ? 'volume-mute' : 'volume'}
+                  size={14}
+                  color={silent ? COLOR.rose : COLOR.indigo}
+                />
+                <Label className="text-[11px] font-semibold text-slate-100">Volume</Label>
+                {audio.sinkName ? (
+                  <Label className="text-[10px] text-slate-400 truncate" lines={1}>
+                    {`· ${audio.sinkName}`}
+                  </Label>
+                ) : null}
+              </View>
+
+              <View className="flex flex-row items-center gap-1 shrink-0">
+                <MiniActionButton onPress={() => audio.stepVolume(-5)}>
+                  <Label className="text-[12px] font-bold text-slate-200 leading-none">−</Label>
+                </MiniActionButton>
+                <MiniActionButton onPress={() => audio.stepVolume(5)}>
+                  <Label className="text-[12px] font-bold text-slate-200 leading-none">+</Label>
+                </MiniActionButton>
+                <MiniActionButton active={audio.muted} onPress={() => audio.toggleMute()}>
                   <Icon
                     name={silent ? 'volume-mute' : 'volume'}
-                    size={14}
-                    color={silent ? COLOR.rose : COLOR.indigo}
+                    size={12}
+                    color={audio.muted ? COLOR.bright : COLOR.muted}
                   />
-                  <Label className="text-[11px] font-semibold text-slate-100">Volume</Label>
-                  {audio.sinkName ? (
-                    <Label className="text-[10px] text-slate-400 truncate" lines={1}>
-                      {`· ${audio.sinkName}`}
-                    </Label>
-                  ) : null}
-                </View>
-
-                <View className="flex flex-row items-center gap-1 shrink-0">
-                  <MiniActionButton onPress={() => audio.stepVolume(-5)}>
-                    <Label className="text-[12px] font-bold text-slate-200 leading-none">−</Label>
-                  </MiniActionButton>
-                  <MiniActionButton onPress={() => audio.stepVolume(5)}>
-                    <Label className="text-[12px] font-bold text-slate-200 leading-none">+</Label>
-                  </MiniActionButton>
-                  <MiniActionButton active={audio.muted} onPress={() => audio.toggleMute()}>
-                    <Icon
-                      name={silent ? 'volume-mute' : 'volume'}
-                      size={12}
-                      color={audio.muted ? COLOR.bright : COLOR.muted}
-                    />
-                  </MiniActionButton>
-                  <View className="flex flex-row items-center justify-end shrink-0 w-[34px]">
-                    <Label
-                      className={`text-[11px] font-bold ${
-                        silent ? 'text-slate-500' : 'text-indigo-200'
-                      }`}
-                    >
-                      {`${audio.muted ? 0 : volume}%`}
-                    </Label>
-                  </View>
-                </View>
-              </View>
-
-              <View className="relative flex flex-row items-center w-[308px] h-[12px]">
-                <View className="flex flex-row items-center w-[308px] h-[6px] rounded-full bg-white/10 overflow-hidden">
-                  <View
-                    className={`h-[6px] rounded-full ${
-                      audio.muted
-                        ? 'bg-rose-400/60'
-                        : 'bg-gradient-to-r from-indigo-500 to-cyan-400'
+                </MiniActionButton>
+                <View className="flex flex-row items-center justify-end shrink-0 w-[34px]">
+                  <Label
+                    className={`text-[11px] font-bold ${
+                      silent ? 'text-slate-500' : 'text-indigo-200'
                     }`}
-                    animatedStyle={volumeFillStyle}
-                  />
-                </View>
-                <View className="absolute inset-0 flex flex-row items-center">
-                  {VOLUME_STEPS.map((step) => (
-                    <Pressable
-                      key={step}
-                      className="flex-1 h-[12px]"
-                      onPress={() => handleSetSliderVolume(step)}
-                    >
-                      <View className="w-full h-[12px]" />
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            </View>
-
-            {/* 4. Compact Now-Playing Media Card */}
-            <View className="flex flex-col justify-between shrink-0 h-[64px] rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2">
-              <View className="flex flex-row items-center gap-2.5">
-                <View className="flex flex-row items-center justify-center shrink-0 w-[32px] h-[32px] rounded-lg bg-gradient-to-br from-indigo-500/35 to-violet-500/35 border border-white/15">
-                  <Icon name="music" size={15} color={playing ? COLOR.violet : COLOR.muted} />
-                </View>
-
-                <View className="flex flex-col flex-1 min-w-0">
-                  <Label className="text-[12px] font-semibold text-slate-100 truncate" lines={1}>
-                    {mpris.title || 'Nothing Playing'}
-                  </Label>
-                  <Label className="text-[10px] text-slate-400 truncate" lines={1}>
-                    {mpris.artist || mpris.playerName || 'No active media player'}
-                  </Label>
-                </View>
-
-                <View className="flex flex-row items-center gap-1 shrink-0">
-                  <MiniActionButton onPress={() => mpris.previous()}>
-                    <Icon name="skip-prev" size={12} color={COLOR.text} />
-                  </MiniActionButton>
-                  <MiniActionButton active={playing} onPress={() => mpris.playPause()}>
-                    <Icon
-                      name={playing ? 'pause' : 'play'}
-                      size={13}
-                      color={COLOR.bright}
-                    />
-                  </MiniActionButton>
-                  <MiniActionButton onPress={() => mpris.next()}>
-                    <Icon name="skip-next" size={12} color={COLOR.text} />
-                  </MiniActionButton>
-                </View>
-              </View>
-
-              <View className="flex flex-row items-center gap-2">
-                <View className="flex flex-row items-center w-[240px] h-[4px] rounded-full bg-white/10 overflow-hidden">
-                  <View
-                    className="h-[4px] rounded-full bg-gradient-to-r from-violet-400 to-indigo-400"
-                    animatedStyle={mediaProgressStyle}
-                  />
-                </View>
-                <View className="flex flex-row items-center justify-end shrink-0 w-[60px]">
-                  <Label className="text-[9px] font-medium text-slate-400">
-                    {`${formatClockSeconds(mpris.positionSec)} / ${formatClockSeconds(mpris.lengthSec)}`}
+                  >
+                    {`${audio.muted ? 0 : volume}%`}
                   </Label>
                 </View>
               </View>
             </View>
 
-            {/* 5. System Telemetry Strip */}
-            <View className="flex flex-row items-center gap-3 shrink-0 h-[40px] rounded-xl bg-white/[0.04] border border-white/10 px-3 py-1.5">
-              <View className="flex flex-col flex-1 gap-1 min-w-0">
-                <View className="flex flex-row items-center justify-between">
-                  <View className="flex flex-row items-center gap-1">
-                    <Icon name="cpu" size={11} color={COLOR.cyan} />
-                    <Label className="text-[10px] font-semibold text-slate-300">CPU</Label>
-                  </View>
-                  <Label className="text-[10px] font-bold text-cyan-300">{`${cpu}%`}</Label>
-                </View>
-                <View className="flex flex-row items-center w-[138px] h-[4px] rounded-full bg-white/10 overflow-hidden">
-                  <View
-                    className="h-[4px] rounded-full bg-gradient-to-r from-cyan-400 to-sky-500"
-                    animatedStyle={cpuBarStyle}
-                  />
-                </View>
+            <View className="relative flex flex-row items-center w-[308px] h-[12px]">
+              <View className="flex flex-row items-center w-[308px] h-[6px] rounded-full bg-white/10 overflow-hidden">
+                <View
+                  className={`h-[6px] rounded-full ${
+                    audio.muted
+                      ? 'bg-rose-400/60'
+                      : 'bg-gradient-to-r from-indigo-500 to-cyan-400'
+                  }`}
+                  animatedStyle={volumeFillStyle}
+                />
+              </View>
+              <View className="absolute inset-0 flex flex-row items-center">
+                {VOLUME_STEPS.map((step) => (
+                  <Pressable
+                    key={step}
+                    className="flex-1 h-[12px]"
+                    onPress={() => handleSetSliderVolume(step)}
+                  >
+                    <View className="w-full h-[12px]" />
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          </View>
+
+          {/* 4. Compact Now-Playing Media Card */}
+          <View className="flex flex-col justify-between shrink-0 h-[64px] rounded-xl bg-white/[0.05] border border-white/10 px-3 py-2">
+            <View className="flex flex-row items-center gap-2.5">
+              <View className="flex flex-row items-center justify-center shrink-0 w-[32px] h-[32px] rounded-lg bg-gradient-to-br from-indigo-500/35 to-violet-500/35 border border-white/15">
+                <Icon name="music" size={15} color={playing ? COLOR.violet : COLOR.muted} />
               </View>
 
-              <View className="shrink-0 w-[1px] h-[20px] bg-white/10" />
+              <View className="flex flex-col flex-1 min-w-0">
+                <Label className="text-[12px] font-semibold text-slate-100 truncate" lines={1}>
+                  {mpris.title || 'Nothing Playing'}
+                </Label>
+                <Label className="text-[10px] text-slate-400 truncate" lines={1}>
+                  {mpris.artist || mpris.playerName || 'No active media player'}
+                </Label>
+              </View>
 
-              <View className="flex flex-col flex-1 gap-1 min-w-0">
-                <View className="flex flex-row items-center justify-between">
-                  <View className="flex flex-row items-center gap-1">
-                    <Icon name="memory" size={11} color={COLOR.violet} />
-                    <Label className="text-[10px] font-semibold text-slate-300">RAM</Label>
-                  </View>
-                  <Label className="text-[10px] font-bold text-violet-300">{`${ram}%`}</Label>
-                </View>
-                <View className="flex flex-row items-center w-[138px] h-[4px] rounded-full bg-white/10 overflow-hidden">
-                  <View
-                    className="h-[4px] rounded-full bg-gradient-to-r from-violet-400 to-indigo-500"
-                    animatedStyle={ramBarStyle}
+              <View className="flex flex-row items-center gap-1 shrink-0">
+                <MiniActionButton onPress={() => mpris.previous()}>
+                  <Icon name="skip-prev" size={12} color={COLOR.text} />
+                </MiniActionButton>
+                <MiniActionButton active={playing} onPress={() => mpris.playPause()}>
+                  <Icon
+                    name={playing ? 'pause' : 'play'}
+                    size={13}
+                    color={COLOR.bright}
                   />
+                </MiniActionButton>
+                <MiniActionButton onPress={() => mpris.next()}>
+                  <Icon name="skip-next" size={12} color={COLOR.text} />
+                </MiniActionButton>
+              </View>
+            </View>
+
+            <View className="flex flex-row items-center gap-2">
+              <View className="flex flex-row items-center w-[240px] h-[4px] rounded-full bg-white/10 overflow-hidden">
+                <View
+                  className="h-[4px] rounded-full bg-gradient-to-r from-violet-400 to-indigo-400"
+                  animatedStyle={mediaProgressStyle}
+                />
+              </View>
+              <View className="flex flex-row items-center justify-end shrink-0 w-[60px]">
+                <Label className="text-[9px] font-medium text-slate-400">
+                  {`${formatClockSeconds(mpris.positionSec)} / ${formatClockSeconds(mpris.lengthSec)}`}
+                </Label>
+              </View>
+            </View>
+          </View>
+
+          {/* 5. System Telemetry Strip */}
+          <View className="flex flex-row items-center gap-3 shrink-0 h-[40px] rounded-xl bg-white/[0.04] border border-white/10 px-3 py-1.5">
+            <View className="flex flex-col flex-1 gap-1 min-w-0">
+              <View className="flex flex-row items-center justify-between">
+                <View className="flex flex-row items-center gap-1">
+                  <Icon name="cpu" size={11} color={COLOR.cyan} />
+                  <Label className="text-[10px] font-semibold text-slate-300">CPU</Label>
                 </View>
+                <Label className="text-[10px] font-bold text-cyan-300">{`${cpu}%`}</Label>
+              </View>
+              <View className="flex flex-row items-center w-[138px] h-[4px] rounded-full bg-white/10 overflow-hidden">
+                <View
+                  className="h-[4px] rounded-full bg-gradient-to-r from-cyan-400 to-sky-500"
+                  animatedStyle={cpuBarStyle}
+                />
+              </View>
+            </View>
+
+            <View className="shrink-0 w-[1px] h-[20px] bg-white/10" />
+
+            <View className="flex flex-col flex-1 gap-1 min-w-0">
+              <View className="flex flex-row items-center justify-between">
+                <View className="flex flex-row items-center gap-1">
+                  <Icon name="memory" size={11} color={COLOR.violet} />
+                  <Label className="text-[10px] font-semibold text-slate-300">RAM</Label>
+                </View>
+                <Label className="text-[10px] font-bold text-violet-300">{`${ram}%`}</Label>
+              </View>
+              <View className="flex flex-row items-center w-[138px] h-[4px] rounded-full bg-white/10 overflow-hidden">
+                <View
+                  className="h-[4px] rounded-full bg-gradient-to-r from-violet-400 to-indigo-500"
+                  animatedStyle={ramBarStyle}
+                />
               </View>
             </View>
           </View>
         </View>
       </View>
-    </Surface>
+    </View>
   );
 }
 

@@ -4,6 +4,7 @@ import {
   BatteryPill,
   Clock,
   Divider,
+  IconButton,
   Island,
   LauncherButton,
   MediaPlayer,
@@ -18,11 +19,21 @@ export interface DemoBarProps {
   onToggleLauncher: () => void;
   onTriggerDemoNotification?: () => void;
   launcherOpen?: boolean;
+  onToggleControlCenter?: () => void;
+  controlCenterOpen?: boolean;
+  onOpenPowerMenu?: () => void;
 }
 
 const BAR_HEIGHT = 52;
 
-export function DemoBar({ onToggleLauncher, onTriggerDemoNotification, launcherOpen = false }: DemoBarProps) {
+export function DemoBar({
+  onToggleLauncher,
+  onTriggerDemoNotification,
+  launcherOpen = false,
+  onToggleControlCenter,
+  controlCenterOpen = false,
+  onOpenPowerMenu,
+}: DemoBarProps) {
   return (
     <Surface
       id="top-bar"
@@ -58,6 +69,12 @@ export function DemoBar({ onToggleLauncher, onTriggerDemoNotification, launcherO
             <NetworkBadge />
             <BatteryPill />
             <NotificationBell onTrigger={onTriggerDemoNotification} />
+            <View className="flex flex-row items-center shrink-0 gap-1">
+              {onToggleControlCenter ? (
+                <IconButton icon="settings" size={16} active={controlCenterOpen} onPress={onToggleControlCenter} />
+              ) : null}
+              {onOpenPowerMenu ? <IconButton icon="power" size={16} onPress={onOpenPowerMenu} /> : null}
+            </View>
           </Island>
         </View>
       </View>

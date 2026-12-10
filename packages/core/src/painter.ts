@@ -1,7 +1,7 @@
 import { parseColor, type ColorValue, type RGBA, type ShellStyle } from '@react-shell/style';
 import { drawIcon } from './icons.ts';
 import { measureText, type ShellNode } from './nodes.ts';
-import { overlaps } from './geometry.ts';
+import { applyTransform, boundsOf, invert, overlaps, type Matrix } from './geometry.ts';
 import type { Radii, Rect, SurfacePaintContext } from './types.ts';
 
 const DEFAULT_TEXT_COLOR: RGBA = { r: 0.945, g: 0.961, b: 0.976, a: 1 };
@@ -50,12 +50,12 @@ export function contentRect(node: ShellNode): Rect {
   };
 }
 
-function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: Radii): void {
+function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: Radii, alpha: number): void {
   const style = node.style;
   if (style.shadow && style.shadow.color.a > 0) ctx.drawShadow(rect, radii, style.shadow);
 
   const background = toRGBA(style.backgroundColor);
-  if (background && background.a > 0) ctx.fillRect(rect, radii, background);
+  if (background && background.a > 0) ctx.fillRect(rect, radii, alpha < 1 ? { ...background, a: background.a * alpha } : background);
   if (style.backgroundGradient) ctx.fillGradient(rect, radii, style.backgroundGradient);
 
   const [top, right, bottom, left] = borderWidths(style);
@@ -134,8 +134,38 @@ function byZIndex(children: ShellNode[]): ShellNode[] {
   return [...children].sort((a, b) => (a.style.zIndex ?? 0) - (b.style.zIndex ?? 0));
 }
 
+/** An opacity group costs by the area of the clip, so shrink that to what the subtree covers. */
+function clipToInk(ctx: SurfacePaintContext, node: ShellNode, matrix: Matrix | null): void {
+  if (!node.bounds) return;
+  // Bounds are in surface pixels, but the context is in the parent's coordinates.
+  const inverse = matrix && invert(matrix);
+  if (matrix && !inverse) return;
+  const { x, y, width, height } = boundsOf(node.bounds, inverse);
+  const left = Math.floor(x) - 1;
+  const top = Math.floor(y) - 1;
+  ctx.clipRect(
+    { x: left, y: top, width: Math.ceil(x + width) + 1 - left, height: Math.ceil(y + height) + 1 - top },
+    [0, 0, 0, 0],
+  );
+}
+
+/** Whether a node draws just one fill: it can be faded by its color, without the cost of a group. */
+function isPlainFill(node: ShellNode): boolean {
+  const { shadow, backgroundGradient } = node.style;
+  return (
+    node.type === 'view' && node.layoutNode.children.length === 0 && !shadow && !backgroundGradient &&
+    borderWidths(node.style).every((w) => w <= 0)
+  );
+}
+
 /** Paints a subtree, skipping what lies outside `cull` (see `collectDamage`). */
-export function paintNode(ctx: SurfacePaintContext, node: ShellNode, cull: Rect | null = null): void {
+export function paintNode(
+  ctx: SurfacePaintContext,
+  node: ShellNode,
+  cull: Rect | null = null,
+  /** The ancestors' transforms; null is the identity. */
+  matrix: Matrix | null = null,
+): void {
   const style = node.style;
   if (style.display === 'none') return;
   if (cull && !(node.bounds && overlaps(node.bounds, cull))) return;
@@ -145,6 +175,10 @@ export function paintNode(ctx: SurfacePaintContext, node: ShellNode, cull: Rect 
   const rect = node.rect;
   const radii = radiiOf(style, rect);
   ctx.save();
+  const plain = opacity < 1 && isPlainFill(node);
+  const grouped = opacity < 1 && !plain;
+  if (grouped) clipToInk(ctx, node, matrix);
+  matrix = applyTransform(node, matrix);
 
   const t = style.transform;
   if (t) {
@@ -159,9 +193,9 @@ export function paintNode(ctx: SurfacePaintContext, node: ShellNode, cull: Rect 
     ctx.translate(-cx, -cy);
   }
 
-  if (opacity < 1) ctx.pushOpacity(opacity);
+  if (grouped) ctx.pushOpacity(opacity);
 
-  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii);
+  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii, plain ? opacity : 1);
 
   const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
   if (clips) {
@@ -179,11 +213,11 @@ export function paintNode(ctx: SurfacePaintContext, node: ShellNode, cull: Rect 
     drawIcon(ctx, node.props.name, contentRect(node), color);
   } else {
     // Surfaces nested in the tree paint into their own buffers.
-    for (const child of paintOrder(node)) paintNode(ctx, child, cull);
+    for (const child of paintOrder(node)) paintNode(ctx, child, cull, matrix);
   }
 
   if (clips) ctx.restore();
-  if (opacity < 1) ctx.popOpacity();
+  if (grouped) ctx.popOpacity();
   ctx.restore();
 }
 

@@ -15,7 +15,7 @@ const notifications = createNotificationService({ defaultTimeoutMs: 0 });
 const render = (element: ReactNode) =>
   renderToStaticMarkup(
     <ShellServicesProvider mode="mock">
-      <PlatformProvider primitives={dom as any}>{element}</PlatformProvider>
+      <PlatformProvider primitives={dom}>{element}</PlatformProvider>
     </ShellServicesProvider>,
   );
 const count = (html: string, text: string) => html.split(text).length - 1;

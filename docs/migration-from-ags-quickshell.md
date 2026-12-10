@@ -272,11 +272,11 @@ Column {
 function Panel() {
   const [count, setCount] = useState(0);
   const doubled = count * 2;
-  const { percentage, isPresent } = useBattery();
+  const battery = useBattery();
   return (
     <View>
       <Text>{doubled}</Text>
-      {isPresent && <Text>{`${percentage}%`}</Text>}
+      {battery && <Text>{`${battery.percentage}%`}</Text>}
     </View>
   );
 }

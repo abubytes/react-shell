@@ -160,6 +160,8 @@ export interface ShellContainerOptions {
   strictMode?: boolean;
   /** Errors that no error boundary caught. Default: log them. */
   onError?: (error: unknown) => void;
+  /** Errors that one did. Default: log them. */
+  onCaughtError?: (error: unknown) => void;
 }
 
 export interface ShellContainer {
@@ -189,7 +191,9 @@ export function createShellContainer(options: ShellContainerOptions = {}): Shell
     null,
     '', // useId prefix
     report,
-    (error: unknown) => console.error('[react-shell] error caught by boundary:', error),
+    options.onCaughtError ??
+      ((error: unknown, info?: { componentStack?: string }) =>
+        console.error('[react-shell] render error:', error, info?.componentStack ?? '')),
     (error: unknown) => console.warn('[react-shell] recovered from error:', error),
     noop, // default transition indicator
   );

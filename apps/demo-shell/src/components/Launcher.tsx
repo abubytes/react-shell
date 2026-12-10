@@ -135,7 +135,7 @@ function ResultRow({ result, slot, selected, reveal, onSelect, onLaunch }: Resul
               {subtitle}
             </Label>
           </View>
-          {selected ? <Keycap>↵</Keycap> : null}
+          {selected ? <Keycap>enter</Keycap> : null}
         </View>
       </View>
     </Pressable>
@@ -309,7 +309,7 @@ function LauncherPanel({ open, initialQuery, reveal, onClose, onLaunchApp, keyHa
       <View className="flex flex-row items-center justify-between shrink-0 h-[38px] px-[18px] bg-white/[0.02]">
         <View className="flex flex-row items-center gap-4">
           <Hint keys={['↑', '↓']} label="Navigate" />
-          <Hint keys={['↵']} label="Open" />
+          <Hint keys={['enter']} label="Open" />
         </View>
         <Label className="text-[11px] text-slate-500">
           {count === 0 ? 'No results' : `${selected + 1} of ${count}`}

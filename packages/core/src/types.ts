@@ -77,7 +77,7 @@ export interface SurfaceProps {
   height?: number | '100%';
   exclusiveZone?: number;
   margin?: SurfaceMargin;
-  /** Default `on_demand`. */
+  /** Default `none`: clicking a bar doesn't take the focus from a window. Panels with inputs need another. */
   keyboardInteractivity?: KeyboardInteractivity;
   /** Default true. A hidden surface is unmapped but keeps its React state. */
   visible?: boolean;

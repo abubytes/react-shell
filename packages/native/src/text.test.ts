@@ -49,3 +49,14 @@ test('results survive cache eviction and clearing', () => {
   clearCaches();
   expect(measureText(lorem, { size: 14 })).toEqual(before);
 });
+
+test('letter-spaced text fits the width it was measured at', () => {
+  for (const letterSpacing of [0.3, 0.5, 1, 2.5]) {
+    for (const text of ['Workspace', 'several words']) {
+      const style = { size: 10, weight: 600, letterSpacing };
+      const { width, height } = measureText(text, style);
+      expect(measureText(text, { ...style, maxWidth: width })).toEqual({ width, height });
+      expect(measureText(text, { ...style, maxWidth: width, maxLines: 1 }).width).toBe(width);
+    }
+  }
+});

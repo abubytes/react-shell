@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
+import { Children, Component, createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
 import { useOutputs } from './outputs.ts';
 import type {
   IconProps,
@@ -18,19 +18,70 @@ const join = (...classes: Array<string | false | null | undefined>) => classes.f
 
 // ---------------------------------------------------------------- native (Wayland) implementations
 
-function NativeShell({ children }: ShellProps) {
-  return createElement('shell-root', null, children);
+const RETRY_MS = 5000;
+
+interface BoundaryProps {
+  /** Shown instead of children that threw. */
+  fallback?: (error: unknown) => ReactNode;
+  children?: ReactNode;
 }
+
+/** Confines a crash, so that a bug in one widget doesn't take down the whole desktop. The container logs it. */
+class ErrorBoundary extends Component<BoundaryProps, { failure: { error: unknown } | null }> {
+  override state = { failure: null as { error: unknown } | null };
+  private failedAt = 0;
+
+  static getDerivedStateFromError(error: unknown) {
+    return { failure: { error } };
+  }
+  override componentDidCatch() {
+    this.failedAt = performance.now();
+  }
+  override componentDidUpdate(previous: BoundaryProps) {
+    // New children may work, but don't try each time a clock ticks.
+    if (!this.state.failure || previous.children === this.props.children) return;
+    if (performance.now() - this.failedAt > RETRY_MS) this.setState({ failure: null });
+  }
+  override render() {
+    const { failure } = this.state;
+    if (failure) return this.props.fallback?.(failure.error) ?? null;
+    return this.props.children;
+  }
+}
+
+/** Fits the surface it replaces the content of, so that its size and exclusive zone stay. */
+function crashNotice(error: unknown) {
+  return createElement(
+    'shell-view',
+    { className: 'flex-row items-center justify-center w-full h-full min-h-[28px] px-3 rounded-lg overflow-hidden bg-rose-950/90' },
+    createElement('shell-text', {
+      className: 'text-xs text-rose-200',
+      numberOfLines: 1,
+      children: `Crashed: ${error instanceof Error ? error.message : String(error)}`,
+    } as object),
+  );
+}
+
+/** For errors above a `<Surface>`, in the component that renders it: the others stay. */
+function NativeShell({ children }: ShellProps) {
+  return createElement(
+    'shell-root',
+    null,
+    Children.map(children, (child) => createElement(ErrorBoundary, null, child)),
+  );
+}
+
+const guarded = (children: ReactNode) => createElement(ErrorBoundary, { fallback: crashNotice }, children);
 
 function NativeSurface(props: SurfaceProps): ReactElement {
   if (props.output === 'all') return createElement(SurfacePerOutput, props);
-  return createElement('shell-surface', props as object, props.children);
+  return createElement('shell-surface', props as object, guarded(props.children));
 }
 
 function SurfacePerOutput(props: SurfaceProps) {
   const outputs = useOutputs();
   return outputs.map((output) =>
-    createElement('shell-surface', { ...props, key: output.name, output: output.name } as object, props.children),
+    createElement('shell-surface', { ...props, key: output.name, output: output.name } as object, guarded(props.children)),
   ) as unknown as ReactElement;
 }
 

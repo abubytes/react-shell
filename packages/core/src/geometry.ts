@@ -17,6 +17,13 @@ export function multiply(m: Matrix, n: Matrix): Matrix {
   ];
 }
 
+/** Null if there is none, as when something is scaled to nothing. */
+export function invert([a, b, c, d, e, f]: Matrix): Matrix | null {
+  const det = a * d - b * c;
+  if (!(Math.abs(det) > 1e-9)) return null;
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+}
+
 /** `matrix` followed by the node's own transform; null is the identity. */
 export function applyTransform(node: ShellNode, matrix: Matrix | null): Matrix | null {
   const t = node.style.transform;

@@ -24,10 +24,12 @@ import {
   type SurfaceAnchorSide,
   type SurfaceLayer,
   type SurfaceMargin,
+  type StyleProp,
   type SurfaceProps,
   type TextProps,
   type ViewProps,
 } from "./types.ts";
+import { domHandlers, toKeyEvent, toPointerEvent, usedByInput } from "./events.ts";
 
 const ShellContext = createContext<ShellContextValue | null>(null);
 
@@ -239,6 +241,8 @@ export function surfaceLayoutStyle(
   return style;
 }
 
+const UNITLESS = new Set(["opacity", "zIndex", "flexGrow", "flexShrink", "fontWeight", "aspectRatio", "WebkitLineClamp"]);
+
 function applyAnimatedStyle(
   el: HTMLElement | null,
   animatedStyle: ViewProps["animatedStyle"],
@@ -252,13 +256,16 @@ function applyAnimatedStyle(
   // write the properties it actually drives, or it clobbers the static style.
   const defaults = styleToCss({} as ShellStyle) as Record<string, unknown>;
   const driven = new Set<string>();
-  const apply = (partial: Record<string, unknown>) => {
-    const css = styleToCss(partial as ShellStyle);
+  const apply = ({ transform, ...partial }: Record<string, unknown>) => {
+    const css: Record<string, unknown> = styleToCss(
+      (typeof transform === "object" ? { ...partial, transform } : partial) as ShellStyle,
+    );
+    if (typeof transform === "string") css.transform = transform;
     for (const [key, value] of Object.entries(css)) {
       if (defaults[key] === value && !driven.has(key)) continue;
       driven.add(key);
       const cssKey = key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
-      el.style.setProperty(cssKey, String(value));
+      el.style.setProperty(cssKey, typeof value === "number" && !UNITLESS.has(key) ? `${value}px` : String(value));
     }
   };
 
@@ -273,7 +280,7 @@ function applyAnimatedStyle(
 function useDomStyle(
   ref: { current: HTMLElement | null },
   className: string | undefined,
-  style: ShellStyle | undefined,
+  style: StyleProp | undefined,
   animatedStyle: ViewProps["animatedStyle"],
   extra?: CSSProperties,
 ) {
@@ -287,6 +294,26 @@ function useDomStyle(
   }, [ref, animatedStyle, baseCss]);
 }
 
+/** Layer-shell centres a surface along any axis it isn't anchored to; CSS has to be told. */
+function centerFreeAxis(
+  { anchor, margin, width, height }: Pick<SurfaceProps, "anchor" | "margin" | "width" | "height">,
+  viewportWidth: number,
+  viewportHeight: number,
+): Pick<SurfaceProps, "anchor" | "margin"> {
+  const sides = normalizeAnchor(anchor);
+  if (sides.size === 0) return { anchor, margin };
+  const box = expandMargin(margin);
+  if (!sides.has("left") && !sides.has("right") && typeof width === "number") {
+    sides.add("left");
+    box.left = (viewportWidth - width) / 2;
+  }
+  if (!sides.has("top") && !sides.has("bottom") && typeof height === "number") {
+    sides.add("top");
+    box.top = (viewportHeight - height) / 2;
+  }
+  return { anchor: [...sides], margin: box };
+}
+
 export function Surface({
   id,
   layer = "top",
@@ -295,16 +322,42 @@ export function Surface({
   height,
   exclusiveZone,
   margin,
-  keyboardInteractivity = "on_demand",
+  keyboardInteractivity = "none",
   visible = true,
   className,
   style,
+  onKeyDown,
   children,
 }: SurfaceProps) {
   const { inspectorEnabled, viewportWidth, viewportHeight } = useShellContext();
 
+  // The compositor gives a surface that wants it the keyboard; here the window stands in for it.
+  const ref = useRef<HTMLDivElement>(null);
+  const takesKeys = visible && keyboardInteractivity !== "none";
+  const handler = useRef(onKeyDown);
+  handler.current = onKeyDown;
+  const listens = takesKeys && onKeyDown != null;
+  useEffect(() => {
+    if (!listens) return;
+    const listener = (event: KeyboardEvent) => {
+      if (!usedByInput(event)) handler.current?.(toKeyEvent(event));
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [listens]);
+  // Surfaces stay mounted while hidden, so `autoFocus` alone only works once.
+  useEffect(() => {
+    if (takesKeys) ref.current?.querySelector<HTMLInputElement>("[data-shell-input][data-auto-focus]")?.focus();
+  }, [takesKeys]);
+
   const layout = surfaceLayoutStyle(
-    { anchor, width, height, margin, exclusiveZone, layer },
+    {
+      width,
+      height,
+      exclusiveZone,
+      layer,
+      ...centerFreeAxis({ anchor, margin, width, height }, viewportWidth, viewportHeight),
+    },
     viewportWidth,
     viewportHeight,
   );
@@ -317,6 +370,7 @@ export function Surface({
 
   return (
     <div
+      ref={ref}
       id={id}
       data-shell-surface
       data-layer={layer}
@@ -349,25 +403,9 @@ export function Surface({
   );
 }
 
-export function View({
-  className,
-  style,
-  animatedStyle,
-  onClick,
-  onHoverChange,
-  onScroll,
-  children,
-}: ViewProps) {
+export function View({ className, style, animatedStyle, onClick, children, ...events }: ViewProps) {
   const ref = useRef<HTMLDivElement>(null);
   useDomStyle(ref, className, style, animatedStyle);
-
-  const handlePointerEnter = useCallback(() => {
-    onHoverChange?.(true);
-  }, [onHoverChange]);
-
-  const handlePointerLeave = useCallback(() => {
-    onHoverChange?.(false);
-  }, [onHoverChange]);
 
   return (
     <div
@@ -375,49 +413,24 @@ export function View({
       data-shell-view
       className={className}
       style={styleToCss(mergeStyles(className, style))}
-      onClick={onClick}
-      onPointerEnter={handlePointerEnter}
-      onPointerLeave={handlePointerLeave}
-      onWheel={onScroll ? (e) => (onScroll as (ev: unknown) => void)({ dx: e.deltaX, dy: e.deltaY, deltaX: e.deltaX, deltaY: e.deltaY }) : undefined}
+      onClick={onClick && ((event) => onClick(toPointerEvent("click", event)))}
+      {...domHandlers(events)}
     >
       {children}
     </div>
   );
 }
 
-export function Text({
-  className,
-  style,
-  animatedStyle,
-  numberOfLines,
-  ellipsize,
-  children,
-}: TextProps) {
+export function Text({ className, style, animatedStyle, numberOfLines, ellipsize, children }: TextProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const lineClamp =
-    numberOfLines != null
-      ? {
-          display: "-webkit-box",
-          WebkitLineClamp: numberOfLines,
-          WebkitBoxOrient: "vertical" as const,
-          overflow: "hidden",
-        }
-      : undefined;
-
-  useDomStyle(ref, className, style, animatedStyle, lineClamp);
+  const merged = useMemo<StyleProp | undefined>(
+    () => (numberOfLines || ellipsize !== undefined ? [style ?? null, { numberOfLines, ellipsize }].flat() : style),
+    [style, numberOfLines, ellipsize],
+  );
+  useDomStyle(ref, className, merged, animatedStyle);
 
   return (
-    <span
-      ref={ref}
-      data-shell-text
-      className={className}
-      style={{
-        ...styleToCss(mergeStyles(className, style)),
-        ...lineClamp,
-        textOverflow: ellipsize ? "ellipsis" : undefined,
-        whiteSpace: numberOfLines ? "normal" : undefined,
-      }}
-    >
+    <span ref={ref} data-shell-text className={className} style={styleToCss(mergeStyles(className, merged))}>
       {children}
     </span>
   );
@@ -431,9 +444,9 @@ export function Pressable({
   animatedStyle,
   onPress,
   onClick,
-  onHoverChange,
   disabled,
   children,
+  ...events
 }: PressableProps) {
   const ref = useRef<HTMLButtonElement>(null);
   const [hovered, setHovered] = useState(false);
@@ -448,6 +461,7 @@ export function Pressable({
     .join(" ");
 
   useDomStyle(ref, resolvedClass || undefined, style, animatedStyle);
+  const handlers = domHandlers(disabled ? {} : events);
 
   return (
     <button
@@ -468,24 +482,25 @@ export function Pressable({
           return;
         }
         onPress?.();
-        onClick?.(event);
+        onClick?.(toPointerEvent("click", event));
       }}
-      onPointerDown={() => {
-        if (!disabled) {
-          setPressed(true);
-        }
+      {...handlers}
+      onPointerDown={(event) => {
+        if (!disabled) setPressed(true);
+        handlers.onPointerDown?.(event);
       }}
-      onPointerUp={() => setPressed(false)}
-      onPointerLeave={() => {
+      onPointerUp={(event) => {
+        setPressed(false);
+        handlers.onPointerUp?.(event);
+      }}
+      onPointerLeave={(event) => {
         setPressed(false);
         setHovered(false);
-        onHoverChange?.(false);
+        handlers.onPointerLeave?.(event);
       }}
-      onPointerEnter={() => {
-        if (!disabled) {
-          setHovered(true);
-          onHoverChange?.(true);
-        }
+      onPointerEnter={(event) => {
+        if (!disabled) setHovered(true);
+        handlers.onPointerEnter?.(event);
       }}
     >
       {children}
@@ -506,6 +521,7 @@ export function Input({
   return (
     <input
       data-shell-input
+      data-auto-focus={autoFocus ? "" : undefined}
       className={className}
       value={value}
       placeholder={placeholder}
@@ -518,8 +534,9 @@ export function Input({
       }}
       onChange={(event) => onChangeText(event.target.value)}
       onKeyDown={(event) => {
-        onKeyDown?.(event);
-        if (event.key === "Enter") {
+        onKeyDown?.(toKeyEvent(event));
+        // As in core, a handler that prevented the default dealt with the key.
+        if (event.key === "Enter" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
           onSubmit?.();
         }
       }}
@@ -527,15 +544,16 @@ export function Input({
   );
 }
 
-export function ScrollView({ className, style, children }: ScrollViewProps) {
+export function ScrollView({ className, style, horizontal, onScroll, children }: ScrollViewProps) {
   return (
     <div
       data-shell-scroll-view
       className={className}
       style={{
+        ...styleToCss(mergeStyles(horizontal ? `flex-row ${className ?? ""}` : className, style)),
         overflow: "auto",
-        ...styleToCss(mergeStyles(className, style)),
       }}
+      {...domHandlers({ onScroll })}
     >
       {children}
     </div>
@@ -609,7 +627,13 @@ const ICON_PATHS: Record<string, ReactNode> = {
   ),
   terminal: (
     <path
-      d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm0-12.5L12 11 4 5.5V6h16v-.5z"
+      d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM6.4 16.4 5 15l3-3-3-3 1.4-1.4 4.4 4.4-4.4 4.4zM18 16.5h-6v-2h6v2z"
+      fill="currentColor"
+    />
+  ),
+  power: (
+    <path
+      d="M13 3h-2v10h2V3zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.42-5.42L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83z"
       fill="currentColor"
     />
   ),

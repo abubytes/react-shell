@@ -343,8 +343,9 @@ describe('clock', () => {
 describe('battery', () => {
   const read = () => createBatteryService({ root: dir, io: { ...nativeIO, which: () => false } }).store.get();
 
-  test('falls back when absent', () => {
-    expect(read()).toEqual({ percentage: 87, status: 'Charging', isPresent: false, isMock: true });
+  test('invents nothing when absent, except in mock mode', () => {
+    expect(read()).toEqual({ percentage: 0, status: 'Unknown', isPresent: false, isMock: false });
+    expect(createBatteryService({ mode: 'mock' }).store.get()).toEqual({ percentage: 87, status: 'Charging', isPresent: true, isMock: true });
   });
 
   test('reads sysfs, averaging multiple batteries', () => {
@@ -560,7 +561,7 @@ describe('hooks', () => {
     const root = mount(createElement(ShellServicesProvider, { mode: 'mock' }, createElement(Probe, { onRender })));
     expect(latest.mode).toBe('mock');
     for (const part of [latest.hyprland, latest.audio, latest.mpris, latest.battery, latest.network, latest.stats, latest.apps]) {
-      expect(part.isMock).toBe(true);
+      expect(part?.isMock).toBe(true);
     }
     expect(renders).toBeLessThan(5);
 

@@ -6,6 +6,8 @@ Describes the tree as of 2026-12-10 23:30, while other lanes were still editing 
 
 Every performance number is marked **[M]**, measured by Lane F, or **[E]**, estimated. Measurements come from a busy 16-vCPU VM with no GPU (load 14–45), so wall-clock times are pessimistic. **No frame rate on real hardware has been measured yet.**
 
+**Done since then:** all of Stage 0 but the CI (an error boundary in each `Surface`, keyboard mode `none`, shared prop types), and Stage 1 items 1–3 (clipped opacity groups, no group for a plain fill, rim shadows). Current measurements: [perf.md](perf.md).
+
 ## 1. Decision
 
 **React 19 runs in one Bun process. A custom reconciler keeps a scene tree, Yoga lays it out, and a small C library paints it with Cairo and Pango into shared memory for Wayland layer-shell surfaces. The same components render through `react-dom` in a browser.**
@@ -140,7 +142,7 @@ Where each step lives:
 
 `core` loads `native` with a late `require`, so importing components in a browser bundle never loads the C library.
 
-**Known weakness:** `web/src/types.ts` is a hand-made copy of the prop types in `core`, and they have already drifted (`namespace` and `output` are missing). Move prop types to a types-only module both import. Do this before adding props.
+`web` takes its prop types from `core`, as types only: nothing of `core` ends up in the browser bundle.
 
 ## 5. Why it is smooth, and where it is not
 
@@ -243,7 +245,7 @@ Do not resize a surface every frame; each size needs a configure round trip. Res
 - Keys come through xkbcommon with compose and repeat. **Not supported:** input methods (text-input-v3), text selection, clipboard, drag and drop, touch. CJK input in the launcher therefore does not work.
 - Global shortcuts belong to the compositor.
 
-**Change the default keyboard mode to `none`.** It is `on_demand` today, so clicking a bar can take focus from the active window. Launchers ask for `exclusive` explicitly.
+The default keyboard mode is `none`, so clicking a bar doesn't take focus from the active window. Launchers ask for `exclusive`.
 
 ### HiDPI
 
@@ -272,7 +274,7 @@ const { volume, setVolume } = useAudio();
 | Child process that streams lines (`pactl subscribe`, `busctl`, `udevadm monitor`) | Audio, MPRIS, power | One D-Bus connection in-process. Trigger: more than three helper processes at idle, or a tray, which must *own* a bus name |
 | Timers | System stats, audio without `pactl` | Accept, but only while something on screen subscribes |
 
-**Never show invented data on a real desktop.** With no battery, the battery service returns a mock 87% flagged `isPresent: false, isMock: true`. Widgets must check `isPresent`; the safer fix is to return no value outside mock mode.
+**Never show invented data on a real desktop.** With no battery, `useBattery()` returns null, and the widget renders nothing.
 
 Wrap compositor-specific hooks before the API freezes: `useWorkspaces()` with a Hyprland adapter, so niri or Sway support does not break users.
 
@@ -306,11 +308,11 @@ How the platform is chosen: each primitive looks for an implementation in `Platf
 | Edit a component natively | `bun --hot`: tree remounts, **state lost**, surfaces handed over | Fast Refresh: state kept |
 | Edit on the web | Rebuild and page reload | Bun dev server HMR |
 | Syntax error | CLI `dev` restarts only if the new build passes | Same, with an overlay |
-| A component throws | **The root unmounts and every surface disappears** | Only that surface shows an error strip |
+| A component throws | Its surface shows an error strip, or goes if the error is above the `<Surface>`; the others stay | Only that surface shows an error strip |
 
 The target recipe, already prototyped, is in prior-art §7: load `react-refresh` before React, keep `core`, `native`, `services` and React outside the reloaded graph, rebuild **one module at a time**, and fall back to re-rendering the entry into the same container. Whole-bundle reload is not enough, because a module-level `createContext` gets a new identity and remounts everything under it.
 
-**Error boundary per `<Surface>`: do this now.** It is a few lines, and today a bug in the clock widget removes the user's bar and launcher together. The fallback must keep the surface's size and exclusive zone so windows do not jump.
+**Every `<Surface>` has an error boundary**, and `<Shell>` has one around each child. A crashed surface keeps its size and exclusive zone, so windows do not jump.
 
 If the process dies, all surfaces vanish; a supervisor (systemd user unit, `Restart=on-failure`) is the answer. If the compositor dies, the runtime exits with status 1.
 

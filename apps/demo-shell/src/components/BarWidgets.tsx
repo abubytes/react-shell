@@ -1,17 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, Pressable, Text, View } from '@react-shell/core';
-import { interpolate, useAnimatedStyle, useSpringValue } from '@react-shell/animation';
+import { interpolate, useAnimatedStyle, useSpringValue, useTimingValue } from '@react-shell/animation';
 import {
   useAudio,
   useBattery,
   useClock,
   useHyprlandActiveWindow,
   useHyprlandWorkspaces,
-  useMpris,
   useNetwork,
   useNotifications,
   useSystemStats,
 } from '@react-shell/services';
+import { usePlayer } from './usePlayer.ts';
 
 /*
  * Two rules keep these widgets identical on Wayland (Yoga) and the web (CSS):
@@ -85,14 +85,26 @@ export function Divider() {
   return <View className="shrink-0 w-[1px] h-[16px] bg-white/10" />;
 }
 
-function IconButton({ icon, size, color, onPress }: { icon: string; size: number; color: string; onPress: () => void }) {
+export function IconButton({
+  icon,
+  size,
+  color = COLOR.muted,
+  active = false,
+  onPress,
+}: {
+  icon: string;
+  size: number;
+  color?: string;
+  active?: boolean;
+  onPress: () => void;
+}) {
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable className="shrink-0 w-[24px] h-[24px]" onPress={onPress} onHoverChange={setHovered}>
       <View
-        className={`flex flex-row items-center justify-center w-[24px] h-[24px] rounded-lg ${hovered ? 'bg-white/10' : 'bg-transparent'}`}
+        className={`flex flex-row items-center justify-center w-[24px] h-[24px] rounded-lg ${active ? 'bg-indigo-500/40' : hovered ? 'bg-white/10' : 'bg-transparent'}`}
       >
-        <Icon name={icon} size={size} color={hovered ? COLOR.bright : color} />
+        <Icon name={icon} size={size} color={hovered || active ? COLOR.bright : color} />
       </View>
     </Pressable>
   );
@@ -220,28 +232,32 @@ export function Clock() {
   );
 }
 
-function PlaybackDot({ playing }: { playing: boolean }) {
-  // The spring's target flips each second while playing, and rests when paused.
+/** Mounted only while playing: otherwise the shell should have nothing to redraw. */
+function PlaybackPulse() {
+  // A short fade each second, on 14x14 pixels, with rest in between.
   const { now } = useClock();
-  const beat = playing ? Math.floor(Number(now) / 1000) % 2 : 0;
-  const pulse = useSpringValue(beat, { stiffness: 60, damping: 14 });
+  const beat = Math.floor(Number(now) / 1000) % 2;
+  const pulse = useTimingValue(beat, { duration: 250 });
   const haloStyle = useAnimatedStyle(
     () => ({ opacity: interpolate(pulse.value, [0, 1], [0.15, 0.55], 'clamp') }),
     [pulse],
   );
+  return <View className="w-[14px] h-[14px] rounded-full bg-emerald-400" animatedStyle={haloStyle} />;
+}
+
+function PlaybackDot({ playing }: { playing: boolean }) {
   return (
     <View className="relative flex flex-row items-center justify-center shrink-0 w-[14px] h-[14px]">
-      <View
-        className={`absolute top-0 left-0 w-[14px] h-[14px] rounded-full ${playing ? 'bg-emerald-400' : 'bg-amber-400'}`}
-        animatedStyle={haloStyle}
-      />
+      <View className="absolute top-0 left-0">
+        {playing ? <PlaybackPulse /> : <View className="w-[14px] h-[14px] rounded-full bg-amber-400/15" />}
+      </View>
       <View className={`w-[6px] h-[6px] rounded-full ${playing ? 'bg-emerald-400' : 'bg-amber-400'}`} />
     </View>
   );
 }
 
 export function MediaPlayer() {
-  const { title, artist, status, playPause, next, previous } = useMpris();
+  const { title, artist, status, playPause, next, previous } = usePlayer();
   const playing = status === 'Playing';
   const track = title ? (artist ? `${title} — ${artist}` : title) : 'Nothing playing';
 
@@ -252,11 +268,13 @@ export function MediaPlayer() {
       <Label className="max-w-[220px] text-[12px] text-slate-200 font-medium truncate" lines={1}>
         {track}
       </Label>
-      <View className="flex flex-row items-center shrink-0">
-        <IconButton icon="skip-prev" size={14} color={COLOR.muted} onPress={() => void previous()} />
-        <IconButton icon={playing ? 'pause' : 'play'} size={16} color={COLOR.bright} onPress={() => void playPause()} />
-        <IconButton icon="skip-next" size={14} color={COLOR.muted} onPress={() => void next()} />
-      </View>
+      {title ? (
+        <View className="flex flex-row items-center shrink-0">
+          <IconButton icon="skip-prev" size={14} color={COLOR.muted} onPress={() => void previous()} />
+          <IconButton icon={playing ? 'pause' : 'play'} size={16} color={COLOR.bright} onPress={() => void playPause()} />
+          <IconButton icon="skip-next" size={14} color={COLOR.muted} onPress={() => void next()} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -337,7 +355,7 @@ export function NetworkBadge() {
   const name = !connected ? 'Offline' : type === 'ethernet' ? 'Ethernet' : ssid || 'Wi-Fi';
   return (
     <View className="flex flex-row items-center shrink-0 gap-1.5">
-      <Icon name="wifi" size={15} color={connected ? COLOR.cyan : COLOR.muted} />
+      <Icon name={type === 'ethernet' ? 'ethernet' : 'wifi'} size={15} color={connected ? COLOR.cyan : COLOR.muted} />
       <Label
         className={`max-w-[110px] text-[12px] font-medium truncate ${connected ? 'text-slate-300' : 'text-slate-500'}`}
         lines={1}
@@ -349,7 +367,9 @@ export function NetworkBadge() {
 }
 
 export function BatteryPill() {
-  const { percentage, status } = useBattery();
+  const battery = useBattery();
+  if (!battery) return null;
+  const { percentage, status } = battery;
   const level = clamp(percentage, 0, 100);
   const tone =
     level > 50

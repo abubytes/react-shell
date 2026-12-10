@@ -85,11 +85,11 @@ The root wrapper. Only prop: `children`.
 | `layer` | `'background' \| 'bottom' \| 'top' \| 'overlay'` | `'top'` | Stacking relative to windows |
 | `exclusiveZone` | `number` | | Pixels to reserve, so windows do not go underneath |
 | `margin` | `number \| { top?, right?, bottom?, left? }` | | Only affects anchored edges |
-| `keyboardInteractivity` | `'none' \| 'on_demand' \| 'exclusive'` | `'on_demand'` | See [focus](#input-and-keyboard-focus) |
+| `keyboardInteractivity` | `'none' \| 'on_demand' \| 'exclusive'` | `'none'` | See [focus](#input-and-keyboard-focus) |
 | `visible` | `boolean` | `true` | Hides the surface but keeps its React state |
 | `namespace` | `string` | | Layer-shell namespace, for Hyprland `layerrule`s |
 | `output` | `string \| number` | compositor's choice | Native only. See [multi-monitor](#multi-monitor) |
-| `onKeyDown` | `(event: KeyEvent) => void` | | Keys nothing inside handled. Native only |
+| `onKeyDown` | `(event: KeyEvent) => void` | | Keys nothing inside handled |
 | `id`, `className`, `style`, `children` | | | |
 
 ```tsx
@@ -125,11 +125,11 @@ A flex container, **column** by default.
 | `onClick` | `(event: PointerEvent) => void` | Left click: pressed and released here. Bubbles |
 | `onHoverChange` | `(hovered: boolean) => void` | |
 | `onScroll` | `(event: ScrollEvent) => void` | Positive `deltaY` is down. Bubbles |
-| `onKeyDown` | `(event: KeyEvent) => void` | Native only |
-| `onHoverIn`, `onHoverOut` | `() => void` | Native only |
-| `onPressIn`, `onPressOut` | `(event: PointerEvent) => void` | Left button. Native only |
-| `onPointerMove` | `(event: PointerEvent) => void` | Keeps firing during a drag that started here. Native only |
-| `onWheel` | `(event: ScrollEvent) => void` | Alias of `onScroll`. Native only |
+| `onKeyDown` | `(event: KeyEvent) => void` | |
+| `onHoverIn`, `onHoverOut` | `() => void` | |
+| `onPressIn`, `onPressOut` | `(event: PointerEvent) => void` | Left button |
+| `onPointerMove` | `(event: PointerEvent) => void` | Keeps firing during a drag that started here |
+| `onWheel` | `(event: ScrollEvent) => void` | Alias of `onScroll` |
 
 ### Text
 
@@ -159,7 +159,7 @@ Everything on `View`, plus:
 </Pressable>;
 ```
 
-On the web it is a `<button>`, so do not nest them. Web `Pressable` ignores `onScroll`; wrap it in a `View` that has it.
+On the web it is a `<button>`, so do not nest them.
 
 ### Input
 
@@ -169,14 +169,14 @@ A controlled, single-line text field.
 |---|---|---|
 | `value`, `onChangeText` | `string`, `(text: string) => void` | Required |
 | `onSubmit` | `() => void` | Enter |
-| `onKeyDown` | `(event: KeyEvent) => void` | Runs first. On Wayland, `preventDefault()` skips the built-in editing |
+| `onKeyDown` | `(event: KeyEvent) => void` | Runs first. `preventDefault()` skips the built-in editing and `onSubmit` |
 | `placeholder`, `autoFocus`, `className`, `style` | | |
 
 Arrows, Home, End, Backspace and Delete work, as do Ctrl+A/E (start, end), Ctrl+U (clear to start), Ctrl+W and Ctrl+Backspace (delete word). There is no selection, clipboard or input method (IME) support.
 
 ### ScrollView
 
-`className`, `style`, `horizontal`, `onScroll`, `children`. Give it a bounded size. The wheel scrolls the innermost one that can still move; call `event.preventDefault()` in `onScroll` to stop it. `horizontal` and `onScroll` are native only.
+`className`, `style`, `horizontal`, `onScroll`, `children`. Give it a bounded size. The wheel scrolls the innermost one that can still move; call `event.preventDefault()` in `onScroll` to stop it. On the web it scrolls like any element.
 
 ### Icon
 
@@ -187,7 +187,7 @@ Arrows, Home, End, Backspace and Delete work, as do Ctrl+A/E (start, end), Ctrl+
 | `color` | `string` | the inherited text color |
 | `className`, `style` | | |
 
-Built in on **both** renderers: `alert` `battery` `battery-charging` `bell` `browser` `check` `clock` `close` `code` `cpu` `folder` `memory` `music` `pause` `play` `search` `settings` `skip-next` `skip-prev` `sparkles` `terminal` `volume` `volume-mute` `wifi`.
+Built in on **both** renderers: `alert` `battery` `battery-charging` `bell` `browser` `check` `clock` `close` `code` `cpu` `folder` `memory` `music` `pause` `play` `search` `settings` `skip-next` `power` `skip-prev` `sparkles` `terminal` `volume` `volume-mute` `wifi`.
 
 The native renderer has more, listed in [icons.ts](../packages/core/src/icons.ts). On the web those show as their first letter.
 
@@ -316,9 +316,8 @@ Helpers: `interpolate(value, input, output, 'clamp'?)` maps ranges of numbers or
 
 ### Writing portable animated styles
 
-- Return `transform` as an **object**, `{ translateX: 8 }`. CSS strings work natively but not on the web.
+- Return `transform` as an **object**, `{ translateX: 8 }`.
 - Springs overshoot. Clamp `opacity`.
-- On the web, an animated element currently has `flexDirection`, `position`, border width and shrink reset to their defaults on its first frame. So do not put `flex-row`, `absolute`, `border` or `flex-1` on the element with `animatedStyle`; put them on a parent or child. Size, color and radius are fine.
 
 ### Recipe: hover spring
 
@@ -498,9 +497,9 @@ Ticks on the wall clock. Pass `60_000` if you do not show seconds.
 
 ### useBattery()
 
-`{ percentage: number; status: 'Charging' | 'Discharging' | 'Full' | 'Not charging' | 'Unknown'; isPresent: boolean; isMock: boolean }`
+`{ percentage: number; status: 'Charging' | 'Discharging' | 'Full' | 'Not charging' | 'Unknown'; isPresent: boolean; isMock: boolean } | null`
 
-A desktop reports `isPresent: false` with a made-up percentage. Hide the widget then.
+`null` on a machine without a battery. Hide the widget then.
 
 ### useNetwork()
 
@@ -544,7 +543,7 @@ A desktop reports `isPresent: false` with a made-up percentage. Hide the widget 
 
 Items remove themselves after `timeoutMs`: 5000 by default, and 0 (never) for `critical`.
 
-**This is not a system notification daemon.** Nothing owns `org.freedesktop.Notifications`, so `notify-send` does not arrive, and `startDbusMonitor()` does not currently capture real traffic. Feed it with `push()`, or over a control socket:
+**This is not a system notification daemon.** Nothing owns `org.freedesktop.Notifications`, so on its own `notify-send` does not arrive, but `startDbusMonitor()` also shows what apps send to whichever daemon does (needs `dbus-monitor`; without their actions). Or feed it with `push()`, or over a control socket:
 
 ```tsx
 const service = getDefaultNotificationService();
@@ -594,11 +593,9 @@ Pointer events work on any surface. The keyboard is the compositor's to give, an
 
 | Value | Use for |
 |---|---|
-| `none` | Bars, toasts, on-screen displays. Never steals focus |
-| `on_demand` (default) | Panels with a text field. Focus comes from clicking |
+| `none` (default) | Bars, toasts, on-screen displays. Never steals focus |
+| `on_demand` | Panels with a text field. Focus comes from clicking |
 | `exclusive` | Launchers, power menus. Takes the keyboard at once, so **always provide an Escape** |
-
-Set `none` explicitly on a bar; the default can take focus when clicked.
 
 Within a surface, clicking an `<Input>` focuses it, `autoFocus` does so on mount and again when a hidden surface reappears, and Tab and Shift+Tab move between inputs. Only `Input` takes focus; a `Pressable` cannot be reached by keyboard. Keys bubble from the focused node to `Surface`:
 
@@ -651,7 +648,7 @@ bun run packages/cli/src/main.ts doctor                                 # check 
 For design work, the browser is quicker. The same components run on `react-dom` with mock data:
 
 ```sh
-bun run demo:web     # the demo shell, at http://localhost:3456
+bun run demo:web     # the demo shell, at http://localhost:4747
 ```
 
 For your own shell, add an entry that swaps in the DOM primitives, then run `bun run packages/cli/src/main.ts web path/to/entry.web.tsx`:
@@ -663,8 +660,7 @@ import { ShellServicesProvider } from '@react-shell/services';
 import { DesktopStudio, Icon, Input, Pressable, ScrollView, Shell, Surface, Text, View } from '@react-shell/web';
 import { MinimalBar } from '../examples/minimal-bar/src/bar.tsx';
 
-// `any`: the DOM prop types are narrower than core's.
-const primitives: any = { Shell, Surface, View, Text, Pressable, Input, ScrollView, Icon };
+const primitives = { Shell, Surface, View, Text, Pressable, Input, ScrollView, Icon };
 
 createRoot(document.getElementById('root')!).render(
   <ShellServicesProvider mode="mock">
@@ -677,7 +673,7 @@ createRoot(document.getElementById('root')!).render(
 
 Keep `renderShell` behind `if (import.meta.main)`, as the examples do, so importing the component does not open a window.
 
-**The preview is for layout and look, not pixels.** It differs in text rendering, focus rules, exclusive zones (drawn but not reserved), `backdrop-blur` (web only), surface `onKeyDown` (native only) and the sizes of surfaces, which scale with the window.
+**The preview is for layout and look, not pixels.** It differs in text rendering, focus rules, exclusive zones (drawn but not reserved), `backdrop-blur` (web only) and the sizes of surfaces, which scale with the window.
 
 ## Testing
 
@@ -742,7 +738,7 @@ Checked against the source on 2026-12-10.
 
 | In progress | |
 |---|---|
-| `renderShell` and the Wayland runtime | `@react-shell/core` had no entry point yet, so **no sample in this guide has been run natively.** They are type-checked against core's primitives and types, and the examples render on the web |
+| `renderShell` and the Wayland runtime | The demo shell and [readme-bar](../examples/readme-bar.tsx) run on headless Hyprland. The samples in this guide are type-checked, not run |
 | CLI | Written; not exercised for this guide |
 
 | Planned | |

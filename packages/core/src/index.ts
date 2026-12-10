@@ -34,6 +34,7 @@ export type {
   ShellProps,
   StyleProp,
   SurfaceAnchor,
+  SurfaceAnchorSide,
   SurfaceLayer,
   SurfaceMargin,
   SurfaceProps,

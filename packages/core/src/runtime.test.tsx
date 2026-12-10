@@ -5,7 +5,7 @@ import { inputRegion, nodesAt } from './input.ts';
 import { useOutputs } from './outputs.ts';
 import { Input, Pressable, ScrollView, Shell, Surface, Text, View } from './primitives.tsx';
 import { ShellRuntime } from './runtime.ts';
-import { FakeBackend, settle } from './testing.ts';
+import { FakeBackend, settle, type FakeSurface } from './testing.ts';
 
 let backend: FakeBackend;
 let runtime: ShellRuntime;
@@ -37,7 +37,7 @@ describe('surfaces', () => {
     );
     expect(backend.live).toHaveLength(2);
     expect(bar.config).toMatchObject({
-      layer: 'top', width: 0, height: 40, exclusiveZone: 40, keyboardInteractivity: 'on_demand',
+      layer: 'top', width: 0, height: 40, exclusiveZone: 40, keyboardInteractivity: 'none',
       anchor: { top: true, left: true, right: true, bottom: false }, margin: { top: 4, left: 0 }, namespace: 'react-shell-bar',
     });
     expect(backend.live[1]!.config).toMatchObject({ layer: 'overlay', width: 300, height: 200, keyboardInteractivity: 'exclusive' });
@@ -104,6 +104,84 @@ describe('surfaces', () => {
     expect(backend.surfaces).toHaveLength(2);
     expect(a!.frames.at(-1)!.calls.some(([op, text]) => op === 'drawText' && text === 'new')).toBe(true);
   });
+});
+
+describe('crashes', () => {
+  const Bad = ({ on }: { on: boolean }) => {
+    if (on) throw new Error('boom');
+    return <Text>fine</Text>;
+  };
+  const BadAbove = ({ on }: { on: boolean }) => {
+    if (on) throw new Error('above');
+    return <Surface id="above" width={10} height={10} />;
+  };
+  const App = ({ inside = false, above = false }) => (
+    <Shell>
+      <Surface id="bar" anchor={['top', 'left', 'right']} height={40} exclusiveZone={40}><Bad on={inside} /></Surface>
+      <BadAbove on={above} />
+      <Surface id="good" width={50} height={10} />
+    </Shell>
+  );
+  const names = () => backend.live.map((s) => s.config.namespace);
+  const texts = (surface: FakeSurface) => surface.frames.at(-1)!.calls.filter(([op]) => op === 'drawText').map(([, text]) => text);
+
+  test('an error inside a surface shows up there, and nowhere else', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    const bar = await show(<App />);
+    await show(<App inside />);
+    expect(log).toHaveBeenCalled();
+    expect(names()).toEqual(['react-shell-bar', 'react-shell-above', 'react-shell-good']);
+    expect(bar.destroyed).toBe(false);
+    expect(bar.config).toMatchObject({ height: 40, exclusiveZone: 40 });
+    expect(texts(bar)).toEqual(['Crashed: boom']);
+
+    // Retried in a while, when rendered again.
+    await show(<App />);
+    expect(texts(bar)).toEqual(['Crashed: boom']);
+    const now = spyOn(performance, 'now').mockImplementation(() => 1e9);
+    await show(<App />);
+    now.mockRestore();
+    await backend.vblank();
+    expect(texts(bar)).toEqual(['fine']);
+    log.mockRestore();
+  });
+
+  test('an error in a component around a surface removes only that one', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    await show(<App />);
+    await show(<App above />);
+    expect(names()).toEqual(['react-shell-bar', 'react-shell-good']);
+    log.mockRestore();
+  });
+});
+
+test('an opacity group is clipped to what it draws', async () => {
+  const surface = await show(
+    <Surface width={900} height={500}>
+      <View style={{ position: 'absolute', left: 100, top: 50, transform: { scale: 2 } }}>
+        <View style={{ width: 40, height: 20, opacity: 0.5, backgroundColor: '#ff0000' }}>
+          <View style={{ width: 10, height: 10, backgroundColor: '#00ff00' }} />
+        </View>
+      </View>
+    </Surface>,
+  );
+  const calls = surface.frames[0]!.calls;
+  const push = calls.findIndex(([op]) => op === 'pushOpacity');
+  const [, clip] = calls.slice(0, push).filter(([op]) => op === 'clipRect').at(-1)!;
+  // In the scaled parent's coordinates, a little more than the box.
+  expect(clip.x).toBeWithin(96, 100);
+  expect(clip.y).toBeWithin(46, 50);
+  expect(clip.x + clip.width).toBeWithin(141, 145);
+  expect(clip.y + clip.height).toBeWithin(71, 75);
+});
+
+test('a lone fill fades without a group', async () => {
+  const surface = await show(
+    <Surface width={90} height={50}><View style={{ width: 40, height: 20, opacity: 0.5, backgroundColor: 'rgba(255, 0, 0, 0.5)' }} /></Surface>,
+  );
+  const calls = surface.frames[0]!.calls;
+  expect(calls.some(([op]) => op === 'pushOpacity')).toBe(false);
+  expect(calls.find(([op]) => op === 'fillRect')![3].a).toBeCloseTo(0.25, 2);
 });
 
 describe('frames', () => {

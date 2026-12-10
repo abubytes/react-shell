@@ -109,6 +109,7 @@ test('picks a surface by id and reports errors', () => {
   expect(() => renderOffscreen(shell, { surface: 'c' })).toThrow('no visible surface "c"');
   const Bad = () => { throw new Error('boom'); };
   expect(() => renderOffscreen(<Bad />)).toThrow('boom');
+  expect(() => renderOffscreen(<Surface width={10} height={10}><Bad /></Surface>)).toThrow('boom');
 });
 
 test('renderToPng writes a file', async () => {

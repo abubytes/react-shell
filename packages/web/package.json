@@ -5,5 +5,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@react-shell/animation": "workspace:*",
+    "@react-shell/style": "workspace:*"
+  },
+  "devDependencies": {
+    "@react-shell/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0"
   }
 }

@@ -106,6 +106,64 @@ function inputToItem(
   };
 }
 
+const NOTIFY_CALL = new RegExp(
+  [
+    '^string "([^]*?)"', // app name
+    'uint32 (\\d+)', // replaces id
+    'string "([^]*?)"', // icon
+    'string "([^]*?)"', // summary
+    // dbus-monitor doesn't escape quotes, so the text ends where the actions begin.
+    'string "([^]*?)"',
+    'array \\[\\n([^]*?)   \\]', // actions
+    'array \\[\\n([^]*?)   \\]', // hints
+    'int32 (-?\\d+)$', // timeout
+  ].join('\\n   '),
+);
+const MAX_MESSAGE = 1 << 18;
+
+/**
+ * Reads `dbus-monitor` output line by line; returns a notification on the line
+ * that completes one. Each argument of the call is on a line of its own, or on
+ * several: strings contain raw newlines, and containers span lines.
+ *
+ * Left out, because only the notification daemon could honor them: actions and
+ * which notification this one replaces.
+ */
+export function createDbusNotifyParser(): (line: string) => PushNotificationInput | null {
+  let body: string | null = null;
+  return (line) => {
+    if (/^(method call|method return|signal|error) time=/.test(line)) {
+      body = line.startsWith('method call') && /; member=Notify$/.test(line) ? '' : null;
+      return null;
+    }
+    if (body === null) return null;
+    // Image data, as hex.
+    if (/^\s+([0-9a-f]{2} )+[0-9a-f]{2}\s*$/.test(line)) return null;
+    body += (body ? '\n' : '') + line;
+    if (body.length > MAX_MESSAGE) body = null;
+    // The timeout is the last argument.
+    if (body === null || !/^   int32 -?\d+$/.test(line)) return null;
+
+    const match = NOTIFY_CALL.exec(body.trimStart());
+    if (!match) return null;
+    body = null;
+    const [, appName = '', , , summary = '', text = '', , hints = '', timeout] = match;
+    const hint = (name: string, type: string) =>
+      new RegExp(`string "${name}"\\n\\s+variant\\s+${type} (-?\\d+)`).exec(hints)?.[1];
+    const urgency = hint('urgency', 'byte');
+    const progress = hint('value', 'u?int32');
+    return {
+      appName: appName || 'unknown',
+      summary,
+      body: text,
+      urgency: urgency === '0' ? 'low' : urgency === '2' ? 'critical' : 'normal',
+      // -1 leaves it to us.
+      timeoutMs: Number(timeout) >= 0 ? Number(timeout) : undefined,
+      progress: progress === undefined ? undefined : Number(progress),
+    };
+  };
+}
+
 export function createNotificationService(
   options: CreateNotificationServiceOptions = {},
 ): NotificationService {
@@ -357,39 +415,6 @@ export function createNotificationService(
     return path;
   };
 
-  const parseDbusNotifyLine = (line: string): PushNotificationInput | null => {
-    if (!line.includes("member=Notify") && !line.includes('Notify (')) {
-      return null;
-    }
-
-    const stringLiterals = [...line.matchAll(/string\s+"((?:\\.|[^"\\])*)"/g)].map(
-      (m) => m[1]!.replace(/\\"/g, '"').replace(/\\\\/g, '\\'),
-    );
-
-    if (stringLiterals.length < 2) {
-      return null;
-    }
-
-    const appName = stringLiterals[0] ?? 'unknown';
-    const summary = stringLiterals[1] ?? '';
-    const body = stringLiterals[2];
-
-    let urgency: NotificationUrgency = 'normal';
-    const urgencyMatch = line.match(/int32\s+(\d+)/);
-    if (urgencyMatch) {
-      const level = Number(urgencyMatch[1]);
-      if (level === 0) urgency = 'low';
-      else if (level === 2) urgency = 'critical';
-    }
-
-    return {
-      appName,
-      summary,
-      body,
-      urgency,
-    };
-  };
-
   const startDbusMonitor = async (): Promise<boolean> => {
     if (typeof Bun === 'undefined') {
       return false;
@@ -406,7 +431,7 @@ export function createNotificationService(
         ],
         {
           stdout: 'pipe',
-          stderr: 'pipe',
+          stderr: 'ignore',
         },
       );
       dbusProcess = proc;
@@ -414,6 +439,7 @@ export function createNotificationService(
       void (async () => {
         const reader = proc.stdout.getReader();
         const decoder = new TextDecoder();
+        const parse = createDbusNotifyParser();
         let buffer = '';
         try {
           while (true) {
@@ -425,19 +451,14 @@ export function createNotificationService(
             const parts = buffer.split('\n');
             buffer = parts.pop() ?? '';
             for (const part of parts) {
-              const parsed = parseDbusNotifyLine(part);
-              if (parsed) {
-                try {
-                  push(parsed);
-                } catch {
-                  // service may be stopped
-                }
-              }
+              const parsed = parse(part);
+              if (parsed && !stopped) push(parsed);
             }
           }
         } catch {
           // monitor ended
         }
+        if (dbusProcess === proc) dbusProcess = null;
       })();
 
       return true;

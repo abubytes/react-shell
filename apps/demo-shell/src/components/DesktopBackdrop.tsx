@@ -24,7 +24,7 @@ export function DesktopBackdrop() {
       layer="background"
       anchor={['bottom', 'left']}
       margin={{ bottom: 36, left: 40 }}
-      width={460}
+      width={560}
       height={160}
       keyboardInteractivity="none"
     >
@@ -55,8 +55,8 @@ export function DesktopBackdrop() {
         </View>
 
         <View className="flex flex-row items-center justify-between w-full">
-          <View className="flex flex-row items-center gap-2">
-            <Text className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold" style={FONT}>
+          <View className="flex flex-row items-center shrink-0 gap-2">
+            <Text className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold shrink-0" numberOfLines={1} style={FONT}>
               Workspace
             </Text>
             <View className="flex flex-row items-center gap-1.5">
@@ -95,9 +95,9 @@ export function DesktopBackdrop() {
             </View>
           </View>
 
-          <View className="flex flex-row items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#12131f]/35 border border-white/8">
+          <View className="flex flex-row items-center shrink-0 gap-1.5 px-2.5 py-1 rounded-lg bg-[#12131f]/35 border border-white/8">
             <Icon name="sparkles" size={12} color="#94a3b8" />
-            <Text className="text-[10px] text-slate-400 font-medium tracking-wide" style={FONT}>
+            <Text className="text-[10px] text-slate-400 font-medium tracking-wide" numberOfLines={1} style={FONT}>
               React Shell · Wayland Layer-Shell
             </Text>
           </View>

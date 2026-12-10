@@ -1,5 +1,6 @@
 import { Surface, View, Text, Pressable, Icon } from '@react-shell/core';
 import { useSpringValue, useAnimatedStyle, interpolate } from '@react-shell/animation';
+import { FONT } from './theme.ts';
 import {
   useNotifications,
   type NotificationItem,
@@ -10,6 +11,11 @@ export interface NotificationStackProps {
   maxVisible?: number;
 }
 
+const BAR_HEIGHT = 52;
+const CARD_WIDTH = 380;
+const EDGE = 14;
+/** Room for the cards' shadows. */
+const GUTTER = 32;
 const SPRING_ENTER = { stiffness: 360, damping: 28 } as const;
 
 const URGENCY_THEME: Record<
@@ -66,8 +72,8 @@ function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) 
 
   const animatedStyle = useAnimatedStyle(
     () => ({
-      transform: `translateX(${interpolate(enter.value, [0, 1], [40, 0])}px)`,
-      opacity: interpolate(enter.value, [0, 1], [0, 1]),
+      transform: { translateX: interpolate(enter.value, [0, 1], [40, 0]) },
+      opacity: interpolate(enter.value, [0, 1], [0, 1], 'clamp'),
     }),
     [enter],
   );
@@ -93,10 +99,10 @@ function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) 
         <View className="flex-1 flex-col gap-1 min-w-0">
           <View className="flex-row items-center gap-2">
             <Icon name={theme.icon} size={14} color={theme.iconColor} />
-            <Text className="text-[10px] uppercase tracking-wider text-slate-400 flex-1">
+            <Text className="text-[10px] uppercase tracking-wider text-slate-400 flex-1" style={FONT}>
               {item.appName}
             </Text>
-            <Text className="text-[10px] text-slate-500 shrink-0">
+            <Text className="text-[10px] text-slate-500 shrink-0" style={FONT}>
               {formatRelativeTimestamp(item.timestamp)}
             </Text>
             <Pressable
@@ -104,16 +110,16 @@ function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) 
               hoverClassName="bg-white/10"
               onPress={() => onDismiss(item.id)}
             >
-              <Text className="text-sm text-slate-400 leading-none">×</Text>
+              <Icon name="close" size={11} color="#94a3b8" />
             </Pressable>
           </View>
 
-          <Text className="text-sm font-semibold text-slate-50" numberOfLines={1} ellipsize>
+          <Text className="text-sm font-semibold text-slate-50" style={FONT} numberOfLines={1} ellipsize>
             {item.summary}
           </Text>
 
           {item.body ? (
-            <Text className="text-xs text-slate-300" numberOfLines={2}>
+            <Text className="text-xs text-slate-300" style={FONT} numberOfLines={2}>
               {item.body}
             </Text>
           ) : null}
@@ -136,7 +142,7 @@ function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) 
                   hoverClassName="bg-indigo-500/30"
                   onPress={() => onAction(item.id, action.key)}
                 >
-                  <Text className="text-xs text-slate-200">{action.label}</Text>
+                  <Text className="text-xs text-slate-200" style={FONT}>{action.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -153,20 +159,22 @@ export function NotificationStack({ maxVisible }: NotificationStackProps) {
   const visible =
     maxVisible != null ? notifications.slice(0, maxVisible) : notifications;
 
-  const surfaceHeight = Math.max(120, visible.length * 108 + 20);
-
   return (
     <Surface
       id="notifications"
       layer="overlay"
       anchor={['top', 'right']}
-      width={396}
-      height={surfaceHeight}
-      margin={{ top: 62, right: 14, bottom: 0, left: 0 }}
+      // Positioned on the screen, not below what the bar reserves. As tall as its cards.
+      exclusiveZone={-1}
+      width={CARD_WIDTH + GUTTER + EDGE}
+      margin={{ top: BAR_HEIGHT }}
       keyboardInteractivity="none"
       visible={visible.length > 0}
     >
-      <View className="flex-col gap-2.5 w-[380px]">
+      <View
+        className="flex flex-col gap-2.5 w-full"
+        style={{ paddingTop: 10, paddingRight: EDGE, paddingBottom: GUTTER, paddingLeft: GUTTER }}
+      >
         {visible.map((item) => (
           <NotificationCard
             key={item.id}

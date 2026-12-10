@@ -5,5 +5,12 @@
   "type": "module",
   "scripts": {
     "start": "bun run src/bar.tsx"
+  },
+  "dependencies": {
+    "@react-shell/animation": "workspace:*",
+    "@react-shell/core": "workspace:*",
+    "@react-shell/services": "workspace:*",
+    "@react-shell/style": "workspace:*",
+    "react": "19.3.1"
   }
 }

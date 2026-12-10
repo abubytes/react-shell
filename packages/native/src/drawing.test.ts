@@ -115,6 +115,23 @@ test('shadows fade outwards, follow the offset and spare the box', () => {
   expect(s.getPixel(30, 70).a).toBe(s.getPixel(89, 70).a); // symmetric
 });
 
+test('a big shadow, painted as a rim, looks like one painted whole', () => {
+  // A hair of rotation turns the shortcut off without moving any pixel.
+  const draw = (angle: number) =>
+    render(700, 600, (g) => {
+      g.rotate(angle);
+      g.shadow(60.3, 50.6, 560.5, 470.2, 18, { offsetX: 4, offsetY: 18, blur: 40, color: rgba(0, 0, 0, 0.6) });
+    });
+  const [rim, whole] = [draw(0), draw(1e-9)];
+  let worst = 0;
+  for (let y = 0; y < 600; y++) {
+    for (let x = 0; x < 700; x++) worst = Math.max(worst, Math.abs(rim.getPixel(x, y).a - whole.getPixel(x, y).a));
+  }
+  expect(worst).toBeLessThanOrEqual(3);
+  expect(rim.getPixel(340, 300).a).toBe(0);
+  expect(rim.getPixel(340, 540).a).toBeGreaterThan(40);
+});
+
 test('an opacity group is composited as a whole', () => {
   const s = render(40, 20, (g) => {
     g.pushOpacity(0.5);

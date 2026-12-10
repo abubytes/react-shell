@@ -4,6 +4,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  createDbusNotifyParser,
   createNotificationService,
   getDefaultNotificationService,
   setDefaultNotificationService,
@@ -209,5 +210,84 @@ describe('createNotificationService', () => {
     custom.stop();
     setDefaultNotificationService(createNotificationService());
     getDefaultNotificationService().stop();
+  });
+});
+
+describe('dbus-monitor output', () => {
+  // Captured from dbus-monitor 1.14.
+  const OUTPUT = `signal time=1796938840.000134 sender=org.freedesktop.DBus -> destination=:1.0 serial=2 path=/org/freedesktop/DBus; interface=org.freedesktop.DBus; member=NameAcquired
+   string ":1.0"
+method call time=1796938841.009032 sender=:1.1 -> destination=org.freedesktop.Notifications serial=2 path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify
+   string "my "app" \\x"
+   uint32 7
+   string "mail"
+   string "Sum: mary"
+   string "line one
+line "two"
+   int32 3
+   string "fake"\ttab é"
+   array [
+      string "ok"
+      string "OK"
+   ]
+   array [
+      dict entry(
+         string "urgency"
+         variant             byte 2
+      )
+      dict entry(
+         string "image-data"
+         variant             struct {
+               int32 1
+               array of bytes [
+                  ff 00 12 34 56 78 9a bc de f0 11 22 33 44 55 66
+                  ff 00
+               ]
+            }
+      )
+      dict entry(
+         string "value"
+         variant             int32 40
+      )
+   ]
+   int32 5000
+method return time=1796938841.01 sender=:1.2 -> destination=:1.1 serial=3 reply_serial=2
+   uint32 1
+method call time=1796938841.085671 sender=:1.4 -> destination=org.freedesktop.Notifications serial=3 path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify
+   string "notify-send"
+   uint32 0
+   string ""
+   string "Hi"
+   string ""
+   array [
+   ]
+   array [
+      dict entry(
+         string "urgency"
+         variant             byte 1
+      )
+   ]
+   int32 -1
+`;
+
+  test('yields the notifications in it', () => {
+    const parse = createDbusNotifyParser();
+    expect(OUTPUT.split('\n').map(parse).filter((n) => n !== null)).toEqual([
+      {
+        appName: 'my "app" \\x',
+        summary: 'Sum: mary',
+        body: 'line one\nline "two"\n   int32 3\n   string "fake"\ttab é',
+        urgency: 'critical',
+        timeoutMs: 5000,
+        progress: 40,
+      },
+      { appName: 'notify-send', summary: 'Hi', body: '', urgency: 'normal', timeoutMs: undefined, progress: undefined },
+    ]);
+  });
+
+  test('recovers from a message that is cut off', () => {
+    const parse = createDbusNotifyParser();
+    const lines = OUTPUT.split('\n');
+    expect([...lines.slice(0, 10), ...lines].map(parse).filter((n) => n !== null)).toHaveLength(2);
   });
 });

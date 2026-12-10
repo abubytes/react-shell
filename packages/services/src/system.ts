@@ -69,7 +69,8 @@ export function useClock(intervalMs = 1000): ClockState {
 
 // ── Battery ─────────────────────────────────────────────────────────────────
 
-const MOCK_BATTERY: BatteryState = { percentage: 87, status: 'Charging', isPresent: false, isMock: true };
+const MOCK_BATTERY: BatteryState = { percentage: 87, status: 'Charging', isPresent: true, isMock: true };
+const NO_BATTERY: BatteryState = { percentage: 0, status: 'Unknown', isPresent: false, isMock: false };
 const BATTERY_STATUSES: readonly string[] = ['Charging', 'Discharging', 'Full', 'Not charging'];
 
 export function readBattery(io: SystemIO, root = '/sys/class/power_supply'): BatteryState | null {
@@ -95,11 +96,11 @@ export function readBattery(io: SystemIO, root = '/sys/class/power_supply'): Bat
 export function createBatteryService(
   { mode = 'native', io = nativeIO, root }: SystemServiceOptions & { root?: string } = {},
 ): Service<BatteryState> {
-  const read = () => (mode === 'native' ? readBattery(io, root) : null);
-  const store = createStore(read() ?? MOCK_BATTERY, () => {
-    const update = () => store.set(read() ?? MOCK_BATTERY);
+  const read = () => (mode === 'native' ? readBattery(io, root) ?? NO_BATTERY : MOCK_BATTERY);
+  const store = createStore(read(), () => {
+    const update = () => store.set(read());
     update();
-    if (!store.get().isPresent) return () => {};
+    if (mode !== 'native' || !store.get().isPresent) return () => {};
     // udev reports plug/unplug at once; many drivers never announce capacity.
     const stopPolling = every(update, 30_000);
     const stopWatching = io.which('udevadm')
@@ -113,8 +114,10 @@ export function createBatteryService(
   return { store, dispose: store.dispose };
 }
 
-export function useBattery(): BatteryState {
-  return useStore(useService('battery', (mode) => createBatteryService({ mode })).store);
+/** Null on machines without a battery. */
+export function useBattery(): BatteryState | null {
+  const battery = useStore(useService('battery', (mode) => createBatteryService({ mode })).store);
+  return battery.isPresent ? battery : null;
 }
 
 // ── Network ─────────────────────────────────────────────────────────────────

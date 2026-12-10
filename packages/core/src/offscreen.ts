@@ -36,12 +36,10 @@ export interface OffscreenRender {
 /** Renders `element` (a whole shell, a Surface or any component) to memory. Call `dispose` when done. */
 export function renderOffscreen(element: ReactNode, options: OffscreenOptions = {}): OffscreenRender {
   setTextMeasurer(measureNativeText);
-  const container = createShellContainer({
-    sync: true,
-    onError: (error) => {
-      failure = { error };
-    },
-  });
+  const onError = (error: unknown) => {
+    failure = { error };
+  };
+  const container = createShellContainer({ sync: true, onError, onCaughtError: onError });
   let failure: { error: unknown } | null = null;
   let bare: boolean | null = null;
   let target: native.OffscreenSurface | null = null;

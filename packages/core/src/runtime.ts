@@ -164,6 +164,8 @@ export class ShellRuntime {
   private stopped = false;
   private statsTimer: ReturnType<typeof setInterval> | undefined;
   private cpuUsed = 0;
+  /** With REACT_SHELL_TRACE=<file>, one entry per frame, written on exit. See docs/perf.md. */
+  private trace: object[] | null = process.env.REACT_SHELL_TRACE ? [] : null;
 
   private syncNeeded = false;
   private flushQueued = false;
@@ -244,6 +246,10 @@ export class ShellRuntime {
     this.stopped = true;
     this.stopListening();
     clearInterval(this.statsTimer);
+    if (this.trace) {
+      const { writeFileSync } = require('node:fs') as typeof import('node:fs');
+      writeFileSync(process.env.REACT_SHELL_TRACE!, JSON.stringify(this.trace));
+    }
     if (this.tickTimer) clearTimeout(this.tickTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.input.reset();
@@ -382,6 +388,7 @@ export class ShellRuntime {
     if (!view.configured || view.waiting || !(node.needsPaint || node.needsLayout)) return;
 
     let laidOut = false;
+    const begun = performance.now();
     if (node.needsLayout) {
       laidOut = true;
       const start = performance.now();
@@ -423,6 +430,16 @@ export class ShellRuntime {
         view.waiting = true;
         this.stats.frames++;
         this.stats.paintMs += performance.now() - start;
+        if (this.trace) {
+          const cpu = process.cpuUsage();
+          this.trace.push({
+            t: performance.timeOrigin + performance.now(),
+            surface: view.config.namespace,
+            ms: performance.now() - begun,
+            paintMs: performance.now() - start,
+            cpuMs: (cpu.user + cpu.system) / 1000,
+          });
+        }
       } else {
         node.needsPaint = true;
         this.retryTimer ??= setTimeout(() => {
@@ -491,7 +508,7 @@ export class ShellRuntime {
       height: pixels(extents.height, contentHeight),
       exclusiveZone: Math.round(props.exclusiveZone ?? 0),
       margin: marginsOf(props.margin),
-      keyboardInteractivity: props.keyboardInteractivity ?? 'on_demand',
+      keyboardInteractivity: props.keyboardInteractivity ?? 'none',
       output: props.output,
     };
   }

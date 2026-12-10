@@ -23,5 +23,5 @@
       "@react-shell/perf": ["./packages/perf/src/index.ts"]
     }
   },
-  "include": ["packages/*/src/**/*", "apps/*/src/**/*"]
+  "include": ["packages/*/src/**/*", "packages/*/test/**/*", "packages/*/examples/**/*", "apps/*/src/**/*", "apps/*/web/**/*", "examples/**/*"]
 }
