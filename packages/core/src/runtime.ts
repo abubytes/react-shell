@@ -362,7 +362,11 @@ export class ShellRuntime {
       this.syncNeeded = false;
       this.syncSurfaces();
     }
-    for (const view of this.views.values()) this.draw(view);
+    const draw = () => {
+      for (const view of this.views.values()) this.draw(view);
+    };
+    if (this.backend.batch) this.backend.batch(draw);
+    else draw();
     this.scheduleTick();
   }
 

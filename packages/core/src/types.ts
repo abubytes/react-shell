@@ -373,6 +373,8 @@ export interface OutputInfo {
 /** A windowing system. The runtime ships a Wayland one; tests supply their own. */
 export interface RenderBackend {
   createSurface(config: SurfaceConfig): BackendSurface;
+  /** Optional: shows everything painted during `draw` at the same time. */
+  batch?(draw: () => void): void;
   /** Delivers events as they arrive and keeps the process alive until the returned function is called. */
   listen(onEvent: (event: BackendEvent) => void): () => void;
   measureText: MeasureText;

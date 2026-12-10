@@ -64,6 +64,9 @@ RS_API int rs_display_poll(rs_display_t *d, int timeout_ms);
 /* Milliseconds until rs_display_poll() has a key repeat to deliver, or -1. */
 RS_API int rs_display_next_timeout(rs_display_t *d);
 RS_API int rs_display_flush(rs_display_t *d);
+/* Between hold 1 and hold 0, frames of several surfaces are gathered and then sent at once, so
+ * that the compositor shows them at once. */
+RS_API void rs_display_hold(rs_display_t *d, int hold);
 RS_API int rs_display_get_output_count(rs_display_t *d);
 /* w/h are physical mode pixels with the output transform applied. */
 RS_API int rs_display_get_output_size(rs_display_t *d, int idx, int *w, int *h, int *scale);

@@ -630,6 +630,18 @@ export class Display {
     return this.handle !== null && symbols.rs_display_flush(this.handle) === 0;
   }
 
+  /** Sends what `draw` does all at once, so that the frames of several surfaces appear together. */
+  batch(draw: () => void): void {
+    const { handle } = this;
+    if (!handle) return draw();
+    symbols.rs_display_hold(handle, 1);
+    try {
+      draw();
+    } finally {
+      if (this.handle) symbols.rs_display_hold(handle, 0);
+    }
+  }
+
   /** Waits until the compositor has handled everything sent so far. */
   roundtrip(): boolean {
     return this.handle !== null && symbols.rs_display_roundtrip(this.handle) >= 0;

@@ -263,6 +263,7 @@ export function connectWayland(displayName?: string): RenderBackend {
         display.createSurface({ ...toNativeOptions(config), namespace: config.namespace, output: name }),
       );
     },
+    batch: (draw) => display.batch(draw),
     listen(onEvent) {
       return display.watch(
         (event) => onEvent(translate(event)),

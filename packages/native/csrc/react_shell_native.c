@@ -116,6 +116,7 @@ struct rs_display {
   struct wp_viewporter *viewporter;
   struct wp_fractional_scale_manager_v1 *fractional;
   uint32_t compositor_version, shell_version, seat_version, seat_global;
+  bool held; /* requests wait, to be sent together */
   rs_output outputs[RS_MAX_OUTPUTS];
 
   struct wl_seat *seat;
@@ -907,9 +908,16 @@ RS_API int rs_display_roundtrip(rs_display_t *d) {
 
 RS_API int rs_display_flush(rs_display_t *d) {
   if (!d || d->dead) return -1;
+  if (d->held) return 0;
   int n = wl_display_flush(d->wl);
   /* EAGAIN: socket full, poll() finishes it. EPIPE: poll() reads the reason. */
   return n < 0 && errno != EAGAIN && errno != EPIPE ? display_lost(d) : 0;
+}
+
+RS_API void rs_display_hold(rs_display_t *d, int hold) {
+  if (!d) return;
+  d->held = hold != 0;
+  if (!hold) rs_display_flush(d);
 }
 
 RS_API int rs_display_poll(rs_display_t *d, int timeout_ms) {

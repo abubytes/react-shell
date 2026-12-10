@@ -45,6 +45,7 @@ const library = dlopen(libraryPath, {
   rs_display_poll: { args: [d, 'i32'], returns: 'i32' },
   rs_display_next_timeout: { args: [d], returns: 'i32' },
   rs_display_flush: { args: [d], returns: 'i32' },
+  rs_display_hold: { args: [d, 'i32'], returns: 'void' },
   rs_display_get_output_count: { args: [d], returns: 'i32' },
   rs_display_get_output_size: { args: [d, 'i32', 'ptr', 'ptr', 'ptr'], returns: 'i32' },
   rs_display_get_output_refresh: { args: [d, 'i32'], returns: 'i32' },
