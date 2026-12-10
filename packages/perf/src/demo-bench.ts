@@ -50,7 +50,7 @@ function start() {
   const spawnedAt = performance.timeOrigin + performance.now();
   const child = Bun.spawn([process.execPath, ENTRY, '--duration', '120000'], {
     cwd: ROOT,
-    env: { ...process.env, NODE_ENV: 'production', REACT_SHELL_TRACE: tracePath },
+    env: { ...process.env, NODE_ENV: 'production', REACT_SHELL_TRACE: tracePath, REACT_SHELL_DBUS_NOTIFICATIONS: '0' },
     stdout: 'ignore',
     stderr: 'inherit',
   });

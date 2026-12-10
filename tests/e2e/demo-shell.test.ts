@@ -81,6 +81,14 @@ describe.skipIf(skip !== null)(`demo shell${skip ? ` [skipped: ${skip}]` : ''}`,
     );
   }, TIMEOUT);
 
+  test("other programs' notifications stay out of it", async () => {
+    await withShell(ENTRY, ARGS, async (shell) => {
+      await waitForBar(shell);
+      const { stdout } = Bun.spawnSync(['pgrep', '-g', String(shell.process.pid), '-a']);
+      expect(stdout.toString()).not.toContain('Notifications');
+    });
+  }, TIMEOUT);
+
   test('--open-launcher shows the launcher', async () => {
     await withShell(ENTRY, [...ARGS, '--open-launcher'], async (shell) => {
       const own = await shell.waitForLayers((layers) => layers.some(isBar) && layers.some(isLauncher));

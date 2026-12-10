@@ -14,6 +14,9 @@ export async function screenshot({ positionals, values, passthrough }: ParsedCom
   const env = headlessEnv();
   if (!env) throw new Error('no headless Hyprland running (systemctl --user start headless-hyprland.service)');
 
+  // Nobody's real notifications belong in a screenshot.
+  delete env.REACT_SHELL_DBUS_NOTIFICATIONS;
+
   exitOnSignals();
   const shell = new ShellProcess(entry, { env, args: passthrough });
   try {

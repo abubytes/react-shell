@@ -543,7 +543,7 @@ Ticks on the wall clock. Pass `60_000` if you do not show seconds.
 
 Items remove themselves after `timeoutMs`: 5000 by default, and 0 (never) for `critical`.
 
-**This is not a system notification daemon.** Nothing owns `org.freedesktop.Notifications`, so on its own `notify-send` does not arrive, but `startDbusMonitor()` also shows what apps send to whichever daemon does (needs `dbus-monitor`; without their actions). Or feed it with `push()`, or over a control socket:
+**This is not a system notification daemon.** Nothing owns `org.freedesktop.Notifications`, so on its own `notify-send` does not arrive, but `startDbusMonitor()` also shows what apps send to whichever daemon does (needs `dbus-monitor`; without their actions). Nothing calls that for you, because real notifications are private and end up in screenshots: the demo shell does only with `REACT_SHELL_DBUS_NOTIFICATIONS=1` or `--dbus-notifications`. Or feed it with `push()`, or over a control socket:
 
 ```tsx
 const service = getDefaultNotificationService();

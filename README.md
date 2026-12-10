@@ -64,6 +64,8 @@ bun packages/cli/src/main.ts doctor   # check what is missing
 
 In the demo, click the sparkle for the launcher, the bell for a notification, the gear for the control center. The power menu only pretends.
 
+The demo doesn't show other programs' notifications, which are private, unless you ask: `REACT_SHELL_DBUS_NOTIFICATIONS=1 bun run demo`.
+
 ### Without a display
 
 Development happens on a headless Hyprland, run by a systemd user unit (not in this repository; it runs [headless-hyprland-start.sh](scripts/headless-hyprland-start.sh) and [-post.sh](scripts/headless-hyprland-post.sh)):
@@ -128,7 +130,7 @@ An early prototype. The demo shell works, on the one compositor it has been trie
 - **No clipboard, text selection or input methods** in text fields, so no CJK input.
 - **Painting is on the CPU.** Fine for bars and panels; full-screen animations should manage 60 Hz at 1080p, but not 120 Hz or 4K (estimated).
 - **Monitor hotplug is untested** on a real compositor.
-- **Not a notification daemon.** It shows what others send to yours, without their action buttons.
+- **Not a notification daemon.** It can show what others send to yours, without their action buttons.
 - **Hyprland only** for workspaces and windows. No tray, Bluetooth, Wi-Fi control or lock screen.
 - **Hot reload** restarts the shell and loses state.
 - **No accessibility** natively.

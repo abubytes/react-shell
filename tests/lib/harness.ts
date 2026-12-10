@@ -12,6 +12,8 @@ export type { Layer, Monitor } from '../../packages/cli/src/hyprland.ts';
 
 const OUTPUT = 'HEADLESS-1';
 const env = headlessEnv();
+// Screenshots must not show the notifications of whoever runs the tests.
+if (env) delete env.REACT_SHELL_DBUS_NOTIFICATIONS;
 
 /** Why e2e tests cannot run at all on this machine, or null. */
 export const noCompositor: string | null = env

@@ -437,7 +437,7 @@ await getDefaultNotificationService().startControlSocket();
 **These are not equivalent yet.** AGS and Quickshell own `org.freedesktop.Notifications`, so `notify-send` reaches them. react-shell does not:
 
 - Notifications arrive through `push()` or a JSON control socket.
-- `startDbusMonitor()` is meant to eavesdrop on D-Bus, but it does not currently parse real `dbus-monitor` output, so it captures nothing.
+- `startDbusMonitor()` eavesdrops on D-Bus to also show what apps send to your daemon, without their actions. It is off unless you call it (the demo shell: `REACT_SHELL_DBUS_NOTIFICATIONS=1`).
 
 Until the bus name is owned natively (planned), **keep mako, dunst or your existing daemon running**.
 

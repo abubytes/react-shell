@@ -2,6 +2,7 @@
 import { renderShell } from '@react-shell/core';
 import { getDefaultNotificationService } from '../../../packages/services/src/notifications.ts';
 import { DemoShell } from './DemoShell.tsx';
+import { capturesNotifications } from './options.ts';
 
 function parseCli(argv: string[]) {
   const flags = new Set<string>();
@@ -37,7 +38,7 @@ const durationMs = options.has('duration') ? Number(options.get('duration')) : u
 const notifications = getDefaultNotificationService();
 
 await notifications.startControlSocket();
-void notifications.startDbusMonitor().catch(() => {});
+if (capturesNotifications(flags, process.env)) void notifications.startDbusMonitor().catch(() => {});
 
 let stopped = false;
 
