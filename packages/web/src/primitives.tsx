@@ -173,9 +173,6 @@ export function surfaceLayoutStyle(
     } else if (typeof props.height === "number") {
       style.height = scalePx(props.height, viewportHeight);
     }
-    if (layer === "overlay") {
-      style.boxShadow = "0 24px 80px rgba(0, 0, 0, 0.45)";
-    }
     return style;
   }
 
@@ -383,19 +380,6 @@ export function Surface({
         outlineOffset: inspectorEnabled ? "2px" : undefined,
       }}
     >
-      {!normalizeAnchor(anchor).size && layer === "overlay" ? (
-        <div
-          data-shell-surface-backdrop
-          aria-hidden
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.35)",
-            zIndex: SURFACE_LAYER_Z_INDEX.background,
-            pointerEvents: "none",
-          }}
-        />
-      ) : null}
       <div style={{ position: "relative", zIndex: 1, width: "100%", height: "100%" }}>
         {children}
       </div>

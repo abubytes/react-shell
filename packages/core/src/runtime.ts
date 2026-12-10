@@ -5,7 +5,7 @@ import { addDamage, collectDamage } from './damage.ts';
 import { InputDispatcher, inputRegion } from './input.ts';
 import { collectSurfaces, computeSurfaceLayout, setTextMeasurer, type ShellNode } from './nodes.ts';
 import { getOutputs, setOutputs } from './outputs.ts';
-import { paintSurface } from './painter.ts';
+import { paintSurface, solidColor } from './painter.ts';
 import { createShellContainer, runDiscrete, type ShellContainer } from './reconciler.ts';
 import type {
   BackendEvent,
@@ -383,9 +383,26 @@ export class ShellRuntime {
     }, pending ? STALLED_FRAME_MS : RETRY_MS);
   }
 
+  /**
+   * Layers are for motion: at rest, text that isn't at its natural size or on whole pixels looks
+   * better drawn where it is. Returns whether that calls for another frame.
+   */
+  private settle(surface: ShellNode): boolean {
+    if (surface.layers.size === 0 || this.clock.wanted) return false;
+    let found = false;
+    for (const node of surface.layers) {
+      if (node.disposed || !node.layered) continue;
+      node.settled = found = true;
+      node.markDirty(false);
+    }
+    surface.layers.clear();
+    return found;
+  }
+
   private draw(view: SurfaceView): void {
     const { node } = view;
-    if (!view.configured || view.waiting || !(node.needsPaint || node.needsLayout)) return;
+    if (!view.configured || view.waiting) return;
+    if (!node.needsPaint && !node.needsLayout && !this.settle(node)) return;
 
     let laidOut = false;
     const begun = performance.now();
@@ -399,7 +416,7 @@ export class ShellRuntime {
 
     let start = performance.now();
     node.needsPaint = false;
-    for (const rect of collectDamage(node)) addDamage(view.damage, rect);
+    for (const rect of collectDamage(node, view.native.layers)) addDamage(view.damage, rect);
     const { damage } = view;
     if (damage.length > 0) {
       const region = inputRegion(node);
@@ -416,7 +433,8 @@ export class ShellRuntime {
       const whole = damage.some(({ x, y, width, height }) => x <= 0 && y <= 0 && x + width >= view.width && y + height >= view.height);
       let drew = false;
       try {
-        drew = view.native.paint(whole ? null : damage, (ctx, areas) => {
+        const color = view.native.fill && solidColor(node);
+        drew = (color && view.native.fill?.(color)) ?? view.native.paint(whole ? null : damage, (ctx, areas) => {
           if (areas) this.stats.partialFrames++;
           paintSurface(ctx, node, areas);
         });

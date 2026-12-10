@@ -3,6 +3,9 @@ import { existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { useState } from 'react';
+import { AnimatedValue, createAnimatedStyle } from '@react-shell/animation';
+import { ShellRuntime } from './runtime.ts';
+import { FakeBackend, settle } from './testing.ts';
 import { Icon, iconNames, Input, renderOffscreen, renderToPng, Surface, Text, View, type OffscreenRender } from './index.ts';
 
 let render: OffscreenRender | null = null;
@@ -118,4 +121,100 @@ test('renderToPng writes a file', async () => {
   expect(result).toEqual({ path, width: 40, height: 20 });
   expect(existsSync(path)).toBe(true);
   rmSync(path);
+});
+
+describe('layers', () => {
+  const opacity = new AnimatedValue(1);
+  const y = new AnimatedValue(0);
+  const scale = new AnimatedValue(1);
+  const panel = createAnimatedStyle(() => ({ opacity: opacity.value, transform: { translateY: y.value, scale: scale.value } }));
+  const rowY = new AnimatedValue(0);
+  const row = createAnimatedStyle(() => ({ opacity: 1 - rowY.value / 20, transform: { translateY: rowY.value } }));
+
+  const Scene = ({ color = 'bg-red-500', extra = false }) => (
+    <Surface width={200} height={200}>
+      <View className="absolute top-[40px] left-[40px]" animatedStyle={panel}>
+        <View className="w-[120px] h-[110px] rounded-xl bg-indigo-900 p-2 gap-1 shadow-lg">
+          <View className={`w-[30px] h-[20px] ${color}`} />
+          <View animatedStyle={row} className="w-full">
+            <View className="flex-row gap-1 bg-emerald-600">
+              {[1, 2, 3].map((i) => <View key={i} className="w-[10px] h-[10px] bg-white"><View className="w-[4px] h-[4px] bg-black" /></View>)}
+            </View>
+          </View>
+          {extra ? <View className="absolute bottom-[4px] right-[4px] w-[16px] h-[16px] bg-amber-400" /> : null}
+        </View>
+      </View>
+    </Surface>
+  );
+  const set = (o: number, dy: number, s: number, ry: number) => {
+    opacity.value = o;
+    y.value = dy;
+    scale.value = s;
+    rowY.value = ry;
+  };
+
+  test('look the same as drawing without, through motion and changes', async () => {
+    set(1, 0, 1, 0);
+    const direct = renderOffscreen(<Scene />);
+    const layered = renderOffscreen(<Scene />, { layers: true });
+    const compare = async (tolerance: number, element = <Scene />) => {
+      await Bun.sleep(40); // the animated styles
+      direct.update(element);
+      layered.update(element);
+      let worst = 0;
+      for (let py = 0; py < 200; py += 2) {
+        for (let px = 0; px < 200; px += 2) {
+          const a = direct.pixel(px, py);
+          const b = layered.pixel(px, py);
+          worst = Math.max(worst, ...(['r', 'g', 'b'] as const).map((c) => Math.abs(a[c] * a.a - b[c] * b.a) / 255));
+        }
+      }
+      expect(worst).toBeLessThanOrEqual(tolerance);
+    };
+    try {
+      await compare(0);
+      expect(layered.surface.layers.size).toBe(0);
+      set(0.5, 10, 1, 0);
+      await compare(3);
+      expect(layered.surface.layers.size).toBe(1);
+      set(0.8, 20, 1, 6);
+      await compare(4);
+      expect(layered.surface.layers.size).toBe(2); // the row too
+      await compare(4, <Scene color="bg-blue-500" />);
+      await compare(4, <Scene color="bg-blue-500" extra />);
+      set(0.8, 20, 1, 9);
+      await compare(4, <Scene color="bg-blue-500" />); // something went
+      set(0.3, 0, 1, 0);
+      await compare(4);
+      set(1, 0, 1, 12);
+      await compare(4);
+      set(1, 0, 1, 0);
+      await compare(0);
+      expect(layered.surface.layers.size).toBe(0);
+    } finally {
+      direct.dispose();
+      layered.dispose();
+    }
+  });
+
+  test('are dropped for a crisp picture when the motion ends away from the natural place', async () => {
+    set(1, 0, 0.9, 0);
+    const backend = new FakeBackend();
+    const runtime = new ShellRuntime(backend);
+    try {
+      runtime.render(<Scene />);
+      await settle();
+      Object.assign(backend.live[0]!, { layers: true });
+      await backend.configure();
+      const last = () => backend.live[0]!.frames.at(-1)!.calls.map(([op]) => op);
+      expect(last()).toContain('drawLayer');
+      await backend.vblank();
+      expect(last()).not.toContain('drawLayer');
+      const count = backend.live[0]!.frames.length;
+      await backend.vblank();
+      expect(backend.live[0]!.frames).toHaveLength(count);
+    } finally {
+      runtime.destroy();
+    }
+  });
 });

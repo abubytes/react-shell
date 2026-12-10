@@ -15,11 +15,15 @@ export interface OverlayProps {
   children: (session: number) => ReactNode;
 }
 
+/** Surface around the panel for its shadow, which would be cut off at the edge. */
+const GUTTER = 76;
+
 /**
- * A panel centered on a dimmed, full-output surface with exclusive keyboard focus.
+ * A panel centered on a dimmed output, with exclusive keyboard focus.
  *
- * The surface covers the output rather than hugging the panel so that clicking outside
- * closes it, and so neither the shadow nor the scale animation is cut off at its edge.
+ * Two surfaces: one as big as the output that dims it and closes the panel when clicked, and
+ * one just big enough for the panel. Fading them is then cheap: the first is a single color,
+ * which takes one pixel to draw, and the second is small.
  *
  * Animated views here are bare wrappers: the web backend resets position, direction and
  * borders on any view it animates.
@@ -44,35 +48,43 @@ export function Overlay({ id, open, onClose, onKeyDown, className, children }: O
   );
 
   return (
-    <Surface
-      id={id}
-      layer="overlay"
-      anchor={['top', 'bottom', 'left', 'right']}
-      exclusiveZone={-1}
-      keyboardInteractivity={open ? 'exclusive' : 'none'}
-      visible={present}
-      onKeyDown={open ? onKeyDown : undefined}
-    >
-      {present ? (
-        <View
-          key={session}
-          className="relative flex flex-col items-center justify-center w-full h-full"
-          onClick={open ? onClose : undefined}
-        >
-          <View className="absolute inset-0">
+    <>
+      <Surface
+        id={`${id}-scrim`}
+        layer="overlay"
+        anchor={['top', 'bottom', 'left', 'right']}
+        exclusiveZone={-1}
+        visible={present}
+      >
+        {present ? (
+          <View className="w-full h-full" onClick={open ? onClose : undefined}>
             <View animatedStyle={scrimStyle} className="w-full h-full bg-[#05060d]/55" />
           </View>
-          <View animatedStyle={panelStyle} className="shrink-0">
-            <View
-              className={`flex flex-col ${PANEL_CLASS} ${className}`}
-              style={{ shadow: PANEL_SHADOW }}
-              onClick={(event) => event.stopPropagation()}
-            >
-              {children(session)}
+        ) : null}
+      </Surface>
+      <Surface
+        id={id}
+        layer="overlay"
+        exclusiveZone={-1}
+        keyboardInteractivity={open ? 'exclusive' : 'none'}
+        visible={present}
+        onKeyDown={open ? onKeyDown : undefined}
+        onPressOutside={open ? onClose : undefined}
+      >
+        {present ? (
+          <View key={session} className="flex flex-col shrink-0" style={{ padding: GUTTER }} onClick={open ? onClose : undefined}>
+            <View animatedStyle={panelStyle} className="shrink-0">
+              <View
+                className={`flex flex-col ${PANEL_CLASS} ${className}`}
+                style={{ shadow: PANEL_SHADOW }}
+                onClick={(event) => event.stopPropagation()}
+              >
+                {children(session)}
+              </View>
             </View>
           </View>
-        </View>
-      ) : null}
-    </Surface>
+        ) : null}
+      </Surface>
+    </>
   );
 }

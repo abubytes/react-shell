@@ -8,6 +8,7 @@ import type {
   FontSpec,
   MeasureText,
   OutputInfo,
+  PaintLayer,
   PathCommand,
   Radii,
   Rect,
@@ -47,7 +48,21 @@ export const measureNativeText: MeasureText = (text, font, options) => {
 
 /** Adapts the native drawing calls to what the painter expects. */
 export class NativePaintContext implements SurfacePaintContext {
-  constructor(private readonly draw: DrawContext) {}
+  constructor(
+    private readonly draw: DrawContext,
+    /** Device pixels per logical pixel. */
+    private readonly pixelScale: () => number = () => 1,
+  ) {}
+
+  layer(previous: PaintLayer | null, width: number, height: number): PaintLayer {
+    const scale = this.pixelScale();
+    if (previous instanceof NativeLayer && previous.matches(width, height, scale)) return previous;
+    previous?.destroy();
+    return new NativeLayer(width, height, scale);
+  }
+  drawLayer(layer: PaintLayer, x: number, y: number, alpha: number): void {
+    this.draw.offscreen((layer as NativeLayer).surface, x, y, alpha);
+  }
 
   save(): void {
     this.draw.save();
@@ -107,6 +122,36 @@ export class NativePaintContext implements SurfacePaintContext {
   }
 }
 
+class NativeLayer implements PaintLayer {
+  readonly surface: native.OffscreenSurface;
+  private readonly context: NativePaintContext;
+
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    scale: number,
+  ) {
+    this.surface = new native.OffscreenSurface(width, height, scale);
+    this.context = new NativePaintContext(this.surface.draw, () => scale);
+  }
+  matches(width: number, height: number, scale: number): boolean {
+    const { surface } = this;
+    return surface.width === width && surface.height === height && surface.scale === scale;
+  }
+  paint(areas: Rect[] | null, draw: (ctx: SurfacePaintContext) => void): void {
+    if (areas) this.surface.beginFrameDamage(areas);
+    else this.surface.beginFrame();
+    try {
+      draw(this.context);
+    } finally {
+      this.surface.endFrame();
+    }
+  }
+  destroy(): void {
+    this.surface.destroy();
+  }
+}
+
 function toNativeOptions(config: SurfaceConfig) {
   return {
     layer: config.layer,
@@ -125,7 +170,7 @@ class WaylandSurface implements BackendSurface {
 
   constructor(private readonly surface: native.Surface) {
     this.id = surface.id;
-    this.context = new NativePaintContext(surface.draw);
+    this.context = new NativePaintContext(surface.draw, () => surface.scale);
   }
 
   get size() {
@@ -146,6 +191,12 @@ class WaylandSurface implements BackendSurface {
       this.surface.endFrame(true);
     }
     return true;
+  }
+
+  readonly layers = true;
+
+  fill(color: RGBA): boolean | null {
+    return this.surface.fill(color);
   }
 
   setInputRegion(rects: Rect[]): void {

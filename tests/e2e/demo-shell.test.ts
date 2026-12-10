@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { sendControlMessage } from '../../packages/cli/src/commands/notify.ts';
 import { REPO_ROOT } from '../../packages/cli/src/env.ts';
 import {
-  monitor, noCompositor, preservingWorkspace, recordVideo, ShellExitedError, skipReason, waitForRegion,
+  monitor, noCompositor, preservingWorkspace, recordVideo, ShellExitedError, skipReason, sleep, waitForRegion,
   withShell, type Layer, type Monitor, type RunningShell,
 } from '../lib/harness.ts';
+import { buildVirtualInput, startVirtualInput } from '../../packages/native/test/virtual-input.ts';
 import { crop, diffImages, expectRegionNotBlank } from '../lib/image.ts';
 
 const ENTRY = 'apps/demo-shell/src/entry.wayland.tsx';
@@ -37,8 +38,8 @@ describe.skipIf(skip !== null)(`demo shell${skip ? ` [skipped: ${skip}]` : ''}`,
 
   const isBar = (layer: Layer) => layer.level === 'top' && layer.width === output.width && layer.height < 120;
 
-  /** Excludes the desktop widget, which sits below windows. */
-  const isLauncher = (layer: Layer) => layer.level === 'overlay' && layer.height > 150;
+  const isLauncher = (layer: Layer) => layer.namespace === 'react-shell-launcher';
+  const isScrim = (layer: Layer) => layer.namespace === 'react-shell-launcher-scrim';
 
   async function waitForBar(shell: RunningShell): Promise<Layer> {
     return (await shell.waitForLayers((own) => own.some(isBar))).find(isBar)!;
@@ -97,6 +98,26 @@ describe.skipIf(skip !== null)(`demo shell${skip ? ` [skipped: ${skip}]` : ''}`,
       const { surface } = await shell.captureLayer(launcher, 'demo-launcher.png');
       expectRegionNotBlank(surface, { x: 0, y: 0, width: surface.width, height: surface.height });
     });
+  }, TIMEOUT);
+
+  test('the launcher dims the output, and closes on a click next to its panel', async () => {
+    // Before the shell: Hyprland doesn't announce input devices that come later.
+    const input = startVirtualInput(buildVirtualInput());
+    await withShell(ENTRY, [...ARGS, '--open-launcher'], async (shell) => {
+      const own = await shell.waitForLayers((layers) => layers.some(isLauncher) && layers.some(isScrim));
+      const launcher = own.find(isLauncher)!;
+      expect(own.find(isScrim)!).toMatchObject({ width: output.width, height: output.height });
+      const click = (x: number, y: number) =>
+        input.send(`move ${x} ${y} ${output.width} ${output.height}`, 'sleep 50', 'button 272 1', 'sleep 30', 'button 272 0');
+      const isOpen = async () => (await shell.layers()).some(isLauncher);
+      // Inside the panel, on its search field.
+      click(launcher.x + launcher.width / 2, launcher.y + 110);
+      await sleep(800);
+      expect(await isOpen()).toBe(true);
+      // On the scrim, right next to the panel's surface.
+      click(launcher.x - 40, launcher.y + launcher.height / 2);
+      await shell.waitForLayers((layers) => !layers.some(isLauncher) && !layers.some(isScrim));
+    }).finally(() => input.close());
   }, TIMEOUT);
 
   test('a notification pops up on request and goes away when cleared', async () => {

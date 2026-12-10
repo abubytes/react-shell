@@ -230,6 +230,10 @@ export class InputDispatcher {
     this.pointer = { surface, x, y };
     const path = nodesAt(surface, x, y);
 
+    if (pressed && !contains(surface.rect, { x, y, width: 0, height: 0 })) {
+      call(surface, 'onPressOutside', undefined);
+      return;
+    }
     if (pressed) {
       this.pressed = { surface, path, button };
       if (button === 0) {

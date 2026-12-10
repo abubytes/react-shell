@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Surface, View, Text, Pressable, Icon } from '@react-shell/core';
 import { useSpringValue, useAnimatedStyle, interpolate } from '@react-shell/animation';
 import { FONT } from './theme.ts';
@@ -17,6 +18,9 @@ const EDGE = 14;
 /** Room for the cards' shadows. */
 const GUTTER = 32;
 const SPRING_ENTER = { stiffness: 360, damping: 28 } as const;
+const SPRING_EXIT = { stiffness: 420, damping: 36 } as const;
+/** How long a dismissed card stays, to slide out. */
+const CARD_EXIT_MS = 200;
 
 const URGENCY_THEME: Record<
   NotificationUrgency,
@@ -62,13 +66,14 @@ function clampProgress(progress: number): number {
 
 interface NotificationCardProps {
   item: NotificationItem;
+  leaving: boolean;
   onDismiss: (id: number) => void;
   onAction: (id: number, actionKey: string) => void;
 }
 
-function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) {
+function NotificationCard({ item, leaving, onDismiss, onAction }: NotificationCardProps) {
   const theme = URGENCY_THEME[item.urgency];
-  const enter = useSpringValue(1, { ...SPRING_ENTER, from: 0 });
+  const enter = useSpringValue(leaving ? 0 : 1, { ...(leaving ? SPRING_EXIT : SPRING_ENTER), from: 0 });
 
   const animatedStyle = useAnimatedStyle(
     () => ({
@@ -153,11 +158,47 @@ function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) 
   );
 }
 
+interface Card {
+  item: NotificationItem;
+  leaving: boolean;
+}
+
+/** The notifications to draw: the given ones, and for a moment those just gone, where they were. */
+function useCards(items: readonly NotificationItem[]): Card[] {
+  const shown = useRef<Card[]>([]);
+  const [, finish] = useState(0);
+
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const cards: Card[] = [];
+  for (const { item } of shown.current) {
+    const now = byId.get(item.id);
+    byId.delete(item.id);
+    cards.push(now ? { item: now, leaving: false } : { item, leaving: true });
+  }
+  for (const item of byId.values()) cards.push({ item, leaving: false });
+
+  // No cleanup: another card leaving must not give this one longer.
+  const leaving = cards.filter((card) => card.leaving).map((card) => card.item.id).join();
+  useEffect(() => {
+    shown.current = cards;
+  });
+  useEffect(() => {
+    if (!leaving) return;
+    setTimeout(() => {
+      const gone = leaving.split(',').map(Number);
+      shown.current = shown.current.filter((card) => !card.leaving || !gone.includes(card.item.id));
+      finish((n) => n + 1);
+    }, CARD_EXIT_MS);
+  }, [leaving]);
+  return cards;
+}
+
 export function NotificationStack({ maxVisible }: NotificationStackProps) {
   const { notifications, dismiss, invokeAction } = useNotifications();
 
   const visible =
     maxVisible != null ? notifications.slice(0, maxVisible) : notifications;
+  const cards = useCards(visible);
 
   return (
     <Surface
@@ -169,16 +210,17 @@ export function NotificationStack({ maxVisible }: NotificationStackProps) {
       width={CARD_WIDTH + GUTTER + EDGE}
       margin={{ top: BAR_HEIGHT }}
       keyboardInteractivity="none"
-      visible={visible.length > 0}
+      visible={cards.length > 0}
     >
       <View
         className="flex flex-col gap-2.5 w-full"
         style={{ paddingTop: 10, paddingRight: EDGE, paddingBottom: GUTTER, paddingLeft: GUTTER }}
       >
-        {visible.map((item) => (
+        {cards.map(({ item, leaving }) => (
           <NotificationCard
             key={item.id}
             item={item}
+            leaving={leaving}
             onDismiss={dismiss}
             onAction={invokeAction}
           />

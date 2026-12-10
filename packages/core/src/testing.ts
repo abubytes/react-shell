@@ -1,9 +1,11 @@
 // A RenderBackend without a compositor, for tests.
+import type { RGBA } from '@react-shell/style';
 import { setTextMeasurer } from './nodes.ts';
 import type {
   BackendEvent,
   BackendSurface,
   OutputInfo,
+  PaintLayer,
   Rect,
   RenderBackend,
   SurfaceConfig,
@@ -16,22 +18,31 @@ export type PaintCall = [op: string, ...args: any[]];
 export function recordingContext(calls: PaintCall[] = []): SurfacePaintContext & { calls: PaintCall[] } {
   const ops = [
     'save', 'restore', 'translate', 'scale', 'rotate', 'pushOpacity', 'popOpacity', 'fillRect', 'fillGradient',
-    'strokeRect', 'drawShadow', 'clipRect', 'drawText', 'fillPath', 'strokePath',
+    'strokeRect', 'drawShadow', 'clipRect', 'drawText', 'fillPath', 'strokePath', 'drawLayer',
   ] as const;
   const ctx: any = { calls };
   for (const op of ops) ctx[op] = (...args: any[]) => void calls.push([op, ...args]);
+  ctx.layer = (previous: PaintLayer | null, width: number, height: number): PaintLayer => {
+    if (previous?.width === width && previous.height === height) return previous;
+    return { width, height, paint: (_areas, draw) => draw(recordingContext()), destroy() {} };
+  };
   return ctx;
 }
 
 export class FakeSurface implements BackendSurface {
   size: { width: number; height: number } | null = null;
+  layers = false;
   destroyed = false;
   /** One entry per painted frame. */
   frames: { damage: Rect[] | null; calls: PaintCall[] }[] = [];
+  /** Frames shown by `fill`. */
+  fills: RGBA[] = [];
   region: Rect[] = [];
   updates: SurfaceConfig[] = [];
   /** Simulates a compositor that holds every buffer. */
   busy = false;
+  /** Whether one-color frames come as `fills` instead of `frames`. */
+  canFill = false;
 
   constructor(
     readonly id: number,
@@ -49,6 +60,11 @@ export class FakeSurface implements BackendSurface {
     draw(ctx, area);
     this.frames.push({ damage: area, calls: ctx.calls });
     return true;
+  }
+  fill(color: RGBA): boolean | null {
+    if (!this.canFill) return null;
+    if (!this.busy) this.fills.push(color);
+    return !this.busy;
   }
   setInputRegion(rects: Rect[]): void {
     this.region = rects;

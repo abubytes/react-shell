@@ -91,6 +91,12 @@ export interface SurfaceProps {
   className?: string;
   style?: StyleProp;
   onKeyDown?: (event: KeyEvent) => void;
+  /**
+   * A button was pressed elsewhere on the screen. Only some compositors tell, and only surfaces
+   * with `exclusive` keyboard focus: Hyprland sends those all presses. To close a popup on any
+   * compositor, also put a surface of the size of the output behind it.
+   */
+  onPressOutside?: () => void;
   children?: ReactNode;
 }
 
@@ -239,8 +245,22 @@ export interface SurfacePaintContext {
   clipRect(rect: Rect, radii: Radii): void;
   /** `height` bounds ellipsized text. */
   drawText(text: string, x: number, y: number, height: number, font: FontSpec, color: RGBA, options: TextLayoutOptions): void;
+  /**
+   * Optional: a picture that outlives the frame, for what moves or fades as a whole. Returns
+   * `previous` if that is of this size.
+   */
+  layer?(previous: PaintLayer | null, width: number, height: number): PaintLayer;
+  drawLayer?(layer: PaintLayer, x: number, y: number, alpha: number): void;
   fillPath(path: PathCommand[], color: RGBA): void;
   strokePath(path: PathCommand[], width: number, color: RGBA): void;
+}
+
+export interface PaintLayer {
+  readonly width: number;
+  readonly height: number;
+  /** Draws into it: all of it, or only the given areas. */
+  paint(areas: Rect[] | null, draw: (ctx: SurfacePaintContext) => void): void;
+  destroy(): void;
 }
 
 // ---------------------------------------------------------------- backend
@@ -298,6 +318,13 @@ export interface BackendSurface {
    * everything. Returns false if it could not draw (yet).
    */
   paint(damage: Rect[] | null, draw: (ctx: SurfacePaintContext, damage: Rect[] | null) => void): boolean;
+  /**
+   * Optional: shows a frame of one color, much more cheaply than `paint`. Returns false if it
+   * could not (yet), or null if it can't at all.
+   */
+  fill?(color: RGBA): boolean | null;
+  /** Whether `paint`'s context can draw layers. */
+  readonly layers?: boolean;
   /** Rects that receive pointer input; the rest is click-through. */
   setInputRegion(rects: Rect[]): void;
   /** The last size the compositor configured, if any. */

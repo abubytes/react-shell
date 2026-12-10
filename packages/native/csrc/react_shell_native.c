@@ -92,6 +92,7 @@ struct rs_surface {
   uint32_t entered;     /* bitmask of outputs */
   bool configured, hidden, closed;
   bool mapped; /* a buffer is attached */
+  bool solid;  /* the current frame is one color, from rs_surface_fill */
 
   rs_buffer *buffers;
   rs_buffer *last; /* most recently finished frame */
@@ -251,8 +252,12 @@ static int device_px(const rs_surface *s, int logical) {
   return (int)lround(logical * s->scale);
 }
 
+/* A surface of one color needs one pixel, which the compositor stretches. */
+static int buffer_width(const rs_surface *s) { return s->solid ? 1 : device_px(s, s->w); }
+static int buffer_height(const rs_surface *s) { return s->solid ? 1 : device_px(s, s->h); }
+
 static bool buffer_fits(const rs_surface *s, const rs_buffer *b) {
-  return b->w == device_px(s, s->w) && b->h == device_px(s, s->h);
+  return b->w == buffer_width(s) && b->h == buffer_height(s);
 }
 
 static void on_buffer_release(void *data, struct wl_buffer *wl UNUSED) {
@@ -263,7 +268,7 @@ static void on_buffer_release(void *data, struct wl_buffer *wl UNUSED) {
 static const struct wl_buffer_listener buffer_listener = {.release = on_buffer_release};
 
 static rs_buffer *buffer_create(rs_surface *s) {
-  int w = device_px(s, s->w), h = device_px(s, s->h);
+  int w = buffer_width(s), h = buffer_height(s);
   if (w <= 0 || h <= 0 || w > MAX_DIM || h > MAX_DIM) return NULL;
   rs_buffer *b = calloc(1, sizeof *b);
   if (!b) return NULL;
@@ -1237,6 +1242,10 @@ RS_API int32_t rs_offscreen_create(int w, int h) {
   g_surfaces = s;
   return s->id;
 }
+RS_API void rs_offscreen_set_scale(int32_t sid, double scale) {
+  rs_surface *s = sid < 0 ? find_surface(NULL, sid) : NULL;
+  if (s && scale > 0 && scale <= 16) s->scale = scale;
+}
 RS_API void rs_offscreen_destroy(int32_t sid) {
   if (sid < 0) rs_surface_destroy(NULL, sid);
 }
@@ -1284,7 +1293,7 @@ static void copy_pixels(const rs_buffer *src, rs_buffer *dst, rs_rect r) {
 }
 
 /* damage: `count` times logical x, y, w, h; NULL redraws everything. */
-static int begin_frame(rs_display_t *d, int32_t sid, const double *damage, int count) {
+static int begin_pixels(rs_display_t *d, int32_t sid, const double *damage, int count) {
   rs_surface *s = find_surface(d, sid);
   if (!s || s->closed || (s->display && s->display->dead)) return -1;
   if (!s->configured || s->hidden) return 0;
@@ -1332,6 +1341,32 @@ static int begin_frame(rs_display_t *d, int32_t sid, const double *damage, int c
   s->cr = cr;
   s->cur = b;
   return partial ? 2 : 1;
+}
+
+RS_API int rs_surface_fill(rs_display_t *d, int32_t sid, double r, double g, double b, double a) {
+  rs_surface *s = find_layer(d, sid);
+  if (!s || s->closed || d->dead) return -1;
+  if (!s->viewport) return -2; /* the compositor can't stretch */
+  bool was_solid = s->solid;
+  s->solid = true;
+  int begun = begin_pixels(d, sid, NULL, 0);
+  if (begun != 1) {
+    s->solid = was_solid;
+    return begun;
+  }
+  cairo_set_operator(s->cr, CAIRO_OPERATOR_SOURCE);
+  cairo_set_source_rgba(s->cr, r, g, b, a);
+  cairo_paint(s->cr);
+  return rs_surface_end_frame(d, sid, 1) == 0 ? 1 : -1;
+}
+
+static int begin_frame(rs_display_t *d, int32_t sid, const double *damage, int count) {
+  rs_surface *s = find_surface(d, sid);
+  bool was_solid = s && s->solid;
+  if (s) s->solid = false;
+  int begun = begin_pixels(d, sid, damage, count);
+  if (s && begun < 1) s->solid = was_solid;
+  return begun;
 }
 
 RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid) {
@@ -1669,6 +1704,41 @@ RS_API void rs_draw_path(rs_display_t *d, int32_t sid, const double *ops, int le
   } else {
     cairo_fill(cr);
   }
+}
+
+/* ======================================================================== */
+/* Drawing: other surfaces                                                  */
+/* ======================================================================== */
+
+/* The last frame of an offscreen surface, as one picture. */
+RS_API void rs_draw_offscreen(rs_display_t *d, int32_t sid, int32_t source, double x, double y,
+                              double alpha) {
+  cairo_t *cr = cr_of(d, sid);
+  rs_surface *src = source < 0 && source != sid ? find_surface(NULL, source) : NULL;
+  if (!cr || !src || !src->last || !isfinite(x) || !isfinite(y) || !(alpha > 0)) return;
+  rs_buffer *b = src->last;
+  cairo_save(cr);
+  cairo_translate(cr, x, y);
+  cairo_scale(cr, (double)src->w / b->w, (double)src->h / b->h);
+  cairo_rectangle(cr, 0, 0, b->w, b->h);
+  cairo_clip(cr);
+  /* Resizing and fading at once is several times slower than one after the other. */
+  cairo_matrix_t m;
+  cairo_get_matrix(cr, &m);
+  bool grouped = alpha < 1 && (m.xx != 1 || m.yy != 1 || m.xy != 0 || m.yx != 0);
+  if (grouped) {
+    cairo_push_group(cr);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+  }
+  cairo_set_source_surface(cr, b->image, 0, 0);
+  /* Cairo's default for shrinking is much slower, for a difference nobody sees in motion. */
+  cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+  if (grouped) {
+    cairo_paint(cr);
+    cairo_pop_group_to_source(cr);
+  }
+  cairo_paint_with_alpha(cr, fmin(alpha, 1));
+  cairo_restore(cr);
 }
 
 /* ======================================================================== */

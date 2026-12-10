@@ -1,7 +1,8 @@
 import { parseColor, type ColorValue, type RGBA, type ShellStyle } from '@react-shell/style';
 import { drawIcon } from './icons.ts';
 import { measureText, type ShellNode } from './nodes.ts';
-import { applyTransform, boundsOf, invert, overlaps, type Matrix } from './geometry.ts';
+import { toPixels } from './damage.ts';
+import { applyTransform, boundsOf, contains, invert, overlaps, type Matrix } from './geometry.ts';
 import type { Radii, Rect, SurfacePaintContext } from './types.ts';
 
 const DEFAULT_TEXT_COLOR: RGBA = { r: 0.945, g: 0.961, b: 0.976, a: 1 };
@@ -158,6 +159,21 @@ function isPlainFill(node: ShellNode): boolean {
   );
 }
 
+function transform(ctx: SurfacePaintContext, node: ShellNode): void {
+  const t = node.style.transform;
+  if (!t) return;
+  const { x, y, width, height } = node.rect;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  ctx.translate(cx + (t.translateX ?? 0), cy + (t.translateY ?? 0));
+  if (t.rotateDeg) ctx.rotate((t.rotateDeg * Math.PI) / 180);
+  const sx = t.scaleX ?? t.scale ?? 1;
+  const sy = t.scaleY ?? t.scale ?? 1;
+  // A zero scale would make the Cairo matrix singular.
+  if (sx !== 1 || sy !== 1) ctx.scale(sx || 1e-4, sy || 1e-4);
+  ctx.translate(-cx, -cy);
+}
+
 /** Paints a subtree, skipping what lies outside `cull` (see `collectDamage`). */
 export function paintNode(
   ctx: SurfacePaintContext,
@@ -172,31 +188,28 @@ export function paintNode(
   if (cull && !(bounds && cull.some((area) => overlaps(bounds, area)))) return;
   const opacity = Math.min(1, style.opacity ?? 1);
   if (opacity < 0.004) return; // below one 8-bit step
+  if (node.layered) {
+    paintLayered(ctx, node, opacity);
+    return;
+  }
 
-  const rect = node.rect;
-  const radii = radiiOf(style, rect);
   ctx.save();
   const plain = opacity < 1 && isPlainFill(node);
   const grouped = opacity < 1 && !plain;
   if (grouped) clipToInk(ctx, node, matrix);
-  matrix = applyTransform(node, matrix);
-
-  const t = style.transform;
-  if (t) {
-    const cx = rect.x + rect.width / 2;
-    const cy = rect.y + rect.height / 2;
-    ctx.translate(cx + (t.translateX ?? 0), cy + (t.translateY ?? 0));
-    if (t.rotateDeg) ctx.rotate((t.rotateDeg * Math.PI) / 180);
-    const sx = t.scaleX ?? t.scale ?? 1;
-    const sy = t.scaleY ?? t.scale ?? 1;
-    // A zero scale would make the Cairo matrix singular.
-    if (sx !== 1 || sy !== 1) ctx.scale(sx || 1e-4, sy || 1e-4);
-    ctx.translate(-cx, -cy);
-  }
-
+  transform(ctx, node);
   if (grouped) ctx.pushOpacity(opacity);
+  paintContent(ctx, node, plain ? opacity : 1, cull, applyTransform(node, matrix));
+  if (grouped) ctx.popOpacity();
+  ctx.restore();
+}
 
-  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii, plain ? opacity : 1);
+/** What a node draws, before its own transform and opacity. */
+function paintContent(ctx: SurfacePaintContext, node: ShellNode, alpha: number, cull: Rect[] | null, matrix: Matrix | null): void {
+  const style = node.style;
+  const rect = node.rect;
+  const radii = radiiOf(style, rect);
+  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii, alpha);
 
   const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
   if (clips) {
@@ -218,11 +231,72 @@ export function paintNode(
   }
 
   if (clips) ctx.restore();
-  if (grouped) ctx.popOpacity();
+}
+
+/** Brings a node's layer up to date, then draws it in one go. */
+function paintLayered(ctx: SurfacePaintContext, node: ShellNode, opacity: number): void {
+  if (!node.layerBounds) return;
+  let area = toPixels(node.layerBounds);
+  const { layer: before, layerOrigin } = node;
+  if (before) {
+    // Contents that move about shouldn't mean a new layer each time.
+    const old = { ...layerOrigin, width: before.width, height: before.height };
+    if (contains(old, area) && old.width * old.height <= area.width * area.height * 2) area = old;
+  }
+  const { x, y } = area;
+  const layer = ctx.layer!(before, area.width, area.height);
+  const fresh = layer !== before || layerOrigin.x !== x || layerOrigin.y !== y;
+  node.layer = layer;
+  node.layerOrigin = { x, y };
+  if (fresh || node.layerDamage.length > 0) {
+    const damage = fresh ? null : node.layerDamage.map(toPixels);
+    const areas = damage && damage.map((r) => ({ ...r, x: r.x - x, y: r.y - y }));
+    layer.paint(areas, (inner) => {
+      inner.save();
+      inner.translate(-x, -y);
+      paintContent(inner, node, 1, damage, null);
+      inner.restore();
+    });
+  }
+  node.layerDamage = [];
+  ctx.save();
+  transform(ctx, node);
+  ctx.drawLayer!(layer, x, y, opacity);
   ctx.restore();
 }
 
 /** Paints one surface. Layout must be up to date (`computeSurfaceLayout`). */
 export function paintSurface(ctx: SurfacePaintContext, surface: ShellNode, damage: Rect[] | null = null): void {
   paintNode(ctx, surface, damage);
+}
+
+const TRANSPARENT: RGBA = { r: 0, g: 0, b: 0, a: 0 };
+
+function over(top: RGBA, below: RGBA): RGBA {
+  if (top.a <= 0) return below;
+  const a = top.a + below.a * (1 - top.a);
+  const mix = (t: number, b: number) => (t * top.a + b * below.a * (1 - top.a)) / a;
+  return { r: mix(top.r, below.r), g: mix(top.g, below.g), b: mix(top.b, below.b), a };
+}
+
+/** The color of a subtree that is the same all over `area`, or null if it isn't. */
+export function solidColor(node: ShellNode, area: Rect = node.rect): RGBA | null {
+  const style = node.style;
+  const opacity = Math.min(1, style.opacity ?? 1);
+  if (style.display === 'none' || opacity < 0.004) return TRANSPARENT;
+  if (node.type === 'text' || node.type === 'icon' || style.transform || style.shadow || style.backgroundGradient) return null;
+  let color = TRANSPARENT;
+  const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
+  if (isPainted(node) || clips) {
+    const { x, y, width, height } = node.rect;
+    const covers = x <= area.x && y <= area.y && x + width >= area.x + area.width && y + height >= area.y + area.height;
+    if (!covers || borderWidths(style).some((w) => w > 0) || radiiOf(style, node.rect).some((r) => r > 0)) return null;
+    color = toRGBA(style.backgroundColor) ?? TRANSPARENT;
+  }
+  for (const child of paintOrder(node)) {
+    const above = solidColor(child, area);
+    if (!above) return null;
+    color = over(above, color);
+  }
+  return { ...color, a: color.a * opacity };
 }

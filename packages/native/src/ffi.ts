@@ -76,8 +76,11 @@ const library = dlopen(libraryPath, {
 
   rs_offscreen_create: { args: ['i32', 'i32'], returns: 'i32' },
   rs_offscreen_destroy: { args: [s], returns: 'void' },
+  rs_offscreen_set_scale: { args: [s, 'f64'], returns: 'void' },
+  rs_draw_offscreen: { args: [d, s, s, 'f64', 'f64', 'f64'], returns: 'void' },
 
   rs_surface_begin_frame: { args: [d, s], returns: 'i32' },
+  rs_surface_fill: { args: [d, s, 'f64', 'f64', 'f64', 'f64'], returns: 'i32' },
   rs_surface_begin_frame_rects: { args: [d, s, 'ptr', 'i32'], returns: 'i32' },
   rs_surface_end_frame: { args: [d, s, 'i32'], returns: 'i32' },
   rs_surface_request_frame: { args: [d, s], returns: 'i32' },

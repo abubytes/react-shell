@@ -174,6 +174,10 @@ export class DrawContext {
       c.r, c.g, c.b, c.a,
     );
   }
+  /** Draws the last frame of an offscreen surface, faded by `alpha`. */
+  offscreen(source: OffscreenSurface, x: number, y: number, alpha = 1): void {
+    symbols.rs_draw_offscreen(this.display, this.id, source.id, x, y, alpha);
+  }
   roundedRect(x: number, y: number, w: number, h: number, radii: CornerRadii, color: Rgba): void {
     const [tl, tr, br, bl] = typeof radii === 'number' ? [radii, radii, radii, radii] : radii;
     symbols.rs_draw_rounded_rect(
@@ -288,10 +292,13 @@ export class OffscreenSurface extends DrawSurface {
   constructor(
     readonly width: number,
     readonly height: number,
+    /** Device pixels per unit. */
+    readonly scale = 1,
   ) {
     const id = symbols.rs_offscreen_create(width, height);
     if (id === 0) throw new Error(`could not create a ${width}x${height} offscreen surface`);
     super(null, id);
+    if (scale !== 1) symbols.rs_offscreen_set_scale(id, scale);
   }
 
   /** Clears the surface and starts drawing. */
@@ -468,6 +475,16 @@ export class Surface extends DrawSurface {
     if (!this.live) return false;
     const result = beginRects(this.live, this.id, damage);
     return result === 2 ? 'partial' : result === 1 ? 'full' : false;
+  }
+
+  /**
+   * Shows a frame of one color, nearly for free at any size, followed by a 'frame' event.
+   * False if every buffer is busy; null if the compositor doesn't support it.
+   */
+  fill({ r, g, b, a }: Rgba): boolean | null {
+    if (!this.live) return false;
+    const result = symbols.rs_surface_fill(this.live, this.id, r, g, b, a);
+    return result === -2 ? null : result === 1;
   }
 
   /** Shows the frame. With `requestFrameCallback`, a 'frame' event says when to draw the next. */

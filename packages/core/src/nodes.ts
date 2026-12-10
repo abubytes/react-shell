@@ -2,7 +2,7 @@ import { isAnimatedStyle } from '@react-shell/animation';
 import { defaultTextMeasure, LayoutNode } from '@react-shell/layout';
 import { mergeStyles, type ShellStyle, type TransformStyle } from '@react-shell/style';
 import { union } from './geometry.ts';
-import type { AnimatedStyleProp, FontSpec, MeasureText, Rect, TextLayoutOptions } from './types.ts';
+import type { AnimatedStyleProp, FontSpec, MeasureText, PaintLayer, Rect, TextLayoutOptions } from './types.ts';
 
 export type ShellNodeType = 'root' | 'surface' | 'view' | 'text' | 'icon';
 
@@ -176,7 +176,7 @@ export class ShellNode {
   /** Only meaningful on `surface` nodes. */
   needsLayout = true;
   needsPaint = true;
-  /** Area left behind by removed children. Only on `surface` nodes. */
+  /** Area left behind by removed children. Only on `surface` and layered nodes. */
   staleArea: Rect | null = null;
 
   /** Must be redrawn, with everything inside it. Cleared by `collectDamage`. */
@@ -190,6 +190,25 @@ export class ShellNode {
   /** Height of the text as last measured. */
   inkHeight = 0;
   bounds: Rect | null = null;
+
+  /**
+   * Drawn into a picture of its own, which is then moved and faded as a whole. While it is, the
+   * bounds of nodes inside (but not its own) are relative to it, untransformed.
+   */
+  layered = false;
+  layer: PaintLayer | null = null;
+  /** The area the layer shows. */
+  layerBounds: Rect | null = null;
+  /** Areas of the layer to redraw. */
+  layerDamage: Rect[] = [];
+  /** Only moved or faded: what is in the layer stays. */
+  layerMoved = false;
+  /** Where in the surface, or the layer around it, its corner is. */
+  layerOrigin = { x: 0, y: 0 };
+  /** The layered nodes on a `surface`. */
+  readonly layers = new Set<ShellNode>();
+  /** Has come to rest, and so is drawn crisply, without a layer. */
+  settled = false;
 
   scrollX = 0;
   scrollY = 0;
@@ -293,6 +312,7 @@ export class ShellNode {
     const next = normalizeAnimatedValues(values) as Record<string, unknown>;
     let changed = false;
     let layoutChanged = false;
+    let onlyMoved = this.layered;
     for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
       const a = previous[key];
       const b = next[key];
@@ -300,12 +320,15 @@ export class ShellNode {
       if (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b)) continue;
       changed = true;
       if (LAYOUT_KEY_SET.has(key)) layoutChanged = true;
+      if (key !== 'opacity' && key !== 'transform') onlyMoved = false;
     }
     if (!changed) return;
+    this.settled = false;
+    if (onlyMoved) this.layerMoved = true;
     this.animatedOverrides = next as Partial<ShellStyle>;
     this.effective = null;
     if (layoutChanged) this.applyLayoutStyle();
-    this.markDirty(layoutChanged);
+    this.markDirty(layoutChanged, !onlyMoved);
   }
 
   setHidden(hidden: boolean): void {
@@ -374,13 +397,24 @@ export class ShellNode {
     this.children.splice(index, 1);
     child.parent = null;
     if (child.bounds && child.type !== 'surface') {
-      const surface = this.surface;
-      if (surface) surface.staleArea = union(surface.staleArea, child.bounds);
+      // The bounds are relative to that.
+      let owner: ShellNode | null = this;
+      while (owner && !owner.layered && owner.type !== 'surface') owner = owner.parent;
+      if (owner) owner.staleArea = union(owner.staleArea, child.bounds);
       child.bounds = child.ownBounds = null;
     }
     this.layoutNode.removeChild(child.layoutNode);
     this.refreshText();
     this.markDirty(true, false);
+  }
+
+  dropLayer(): void {
+    this.layered = false;
+    this.layer?.destroy();
+    this.layer = null;
+    this.layerBounds = null;
+    this.layerDamage = [];
+    this.layerMoved = false;
   }
 
   /** Removes a child for good: unsubscribes animations and frees the Yoga subtree. */
@@ -394,6 +428,7 @@ export class ShellNode {
     this.disposed = true;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.dropLayer();
     for (const child of [...this.children]) {
       child.dispose();
       child.parent = null;

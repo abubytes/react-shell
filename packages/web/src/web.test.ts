@@ -81,7 +81,6 @@ describe("@react-shell/web primitives", () => {
     expect(html).toContain('data-layer="overlay"');
     expect(html).toContain("z-index:100");
     expect(html).toContain("translate(-50%, -50%)");
-    expect(html).toContain("data-shell-surface-backdrop");
   });
 
   test("View and Text render style payload", () => {

@@ -101,6 +101,8 @@ RS_API double rs_surface_get_scale(rs_display_t *d, int32_t sid);
 /* ---- offscreen surfaces ------------------------------------------------- */
 RS_API int32_t rs_offscreen_create(int w, int h); /* negative id, 0 on failure */
 RS_API void rs_offscreen_destroy(int32_t sid);
+/* Device pixels per unit, from the next frame on. Default 1. */
+RS_API void rs_offscreen_set_scale(int32_t sid, double scale);
 
 /* ---- frames ------------------------------------------------------------- */
 /* 1 = draw now; 0 = not drawable yet (unconfigured, hidden, all buffers busy);
@@ -113,6 +115,9 @@ RS_API int rs_surface_begin_frame_damage(rs_display_t *d, int32_t sid, double x,
                                          double h);
 /* The same for up to 8 rectangles at once: x, y, w, h of each. */
 RS_API int rs_surface_begin_frame_rects(rs_display_t *d, int32_t sid, const double *rects, int count);
+/* A whole frame of one color, nearly free at any size: one pixel, stretched by the
+ * compositor. Requests a frame callback. 1 done, 0 try later, -1 failed, -2 unsupported. */
+RS_API int rs_surface_fill(rs_display_t *d, int32_t sid, double r, double g, double b, double a);
 RS_API int rs_surface_end_frame(rs_display_t *d, int32_t sid, int request_frame_callback);
 /* Ask for a FRAME event without drawing. -1 if the surface is not on screen yet. */
 RS_API int rs_surface_request_frame(rs_display_t *d, int32_t sid);
@@ -131,6 +136,9 @@ RS_API void rs_draw_pop_opacity(rs_display_t *d, int32_t sid);
 RS_API void rs_draw_clip_rounded_rect(rs_display_t *d, int32_t sid, double x, double y, double w,
                                       double h, double rtl, double rtr, double rbr, double rbl);
 /* CSS outer box-shadow of box (x,y,w,h): not painted underneath the box itself. */
+/* Draws the last frame of an offscreen surface. */
+RS_API void rs_draw_offscreen(rs_display_t *d, int32_t sid, int32_t source, double x, double y,
+                              double alpha);
 RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, double w, double h,
                            double radius, double ox, double oy, double blur, double r, double g,
                            double b, double a);

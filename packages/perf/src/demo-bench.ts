@@ -148,19 +148,34 @@ try {
     const rates: number[] = [];
     const gap = windows.length > 1 ? windows[1]! - windows[0]! : to - from;
     const starts = gap < 100 ? [from] : windows;
+    // CPU from an animation's first frame on: without what it takes to get there, like mounting a panel.
+    const moving = { cpu: 0, frames: 0 };
+    const starting: number[] = [];
     for (const begin of starts) {
       const end = gap < 100 ? to : begin + Math.min(gap, 500);
       const times = own.filter((f) => f.t >= begin && f.t < end).map((f) => f.t);
+      const inWindow = own.filter((f) => f.t >= begin && f.t < end);
+      if (inWindow.length > 1) {
+        moving.cpu += inWindow.at(-1)!.cpuMs - inWindow[0]!.cpuMs;
+        moving.frames += inWindow.length - 1;
+      }
+      const earlier = frames.filter((f) => f.t < begin).at(-1);
+      if (earlier && inWindow[0]) starting.push(inWindow[0].cpuMs - earlier.cpuMs);
       for (let i = 1; i < times.length; i++) intervals.push(times[i]! - times[i - 1]!);
       if (times.length > 2) rates.push(((times.length - 1) * 1000) / (times.at(-1)! - times[0]!));
     }
     return {
       name,
-      frames: all.length,
+      frames: own.length,
+      otherFrames: all.length - own.length,
       fps: round(percentile(rates, 0.5)),
       intervalMs: { p50: round(percentile(intervals, 0.5)), p95: round(percentile(intervals, 0.95)) },
-      /** Everything the process did in this time, React included. */
-      cpuMsPerFrame: round(cpu / all.length, 2),
+      /** Everything the process did in this time, React and other surfaces included, per frame of this surface. */
+      cpuMsPerFrame: round(cpu / own.length, 2),
+      /** From the first frame of each animation to its last. */
+      movingCpuMsPerFrame: round(moving.cpu / moving.frames, 2),
+      /** To get to the first. */
+      startCpuMs: { p50: round(percentile(starting, 0.5)), p95: round(percentile(starting, 0.95)) },
       frameWallMs: { p50: round(percentile(own.map((f) => f.ms), 0.5), 2), p95: round(percentile(own.map((f) => f.ms), 0.95), 2) },
       paintWallMs: { p50: round(percentile(own.map((f) => f.paintMs), 0.5), 2), p95: round(percentile(own.map((f) => f.paintMs), 0.95), 2) },
       cpuPercent: round((cpu / (to - from)) * 100),

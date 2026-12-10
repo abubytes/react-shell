@@ -17,6 +17,8 @@ export interface OffscreenOptions {
   surface?: string;
   /** Painted behind everything. Default: transparent. */
   background?: string;
+  /** Draw what is in motion as it would be on screen: through layers, faster but less crisp. */
+  layers?: boolean;
 }
 
 export interface OffscreenRender {
@@ -70,7 +72,7 @@ export function renderOffscreen(element: ReactNode, options: OffscreenOptions = 
       target = null;
     }
     target ??= new native.OffscreenSurface(width, height);
-    collectDamage(node);
+    collectDamage(node, options.layers);
     target.beginFrame();
     try {
       paintSurface(new NativePaintContext(target.draw), node);

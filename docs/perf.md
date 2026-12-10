@@ -36,11 +36,21 @@ The demo shell with `NODE_ENV=production`, three runs (load 20–33, 28–35, 28
 
 | Change | Before | After |
 |---|---|---|
+| **Launcher opening, CPU per frame** (`perf:launcher`, load 30–38) | 10.0–10.5 ms | **3.6 ms** |
+| The same, closing | 10.2–10.6 ms | 4.3 ms |
+| The same, one whole opening: 28 frames, mounting included | 280–284 ms | 119–125 ms |
+| **At rest, CPU** (`perf:idle`, settled for 10 minutes, side by side at load 21) | 0.67% | **0.34%** |
+| The same, frames per second | 3.0 | 2.0 |
 | Paint only the rim of a large shadow (1840x1000, blur 40, offscreen) | 21.9 ms | 2.7 ms |
 | Same, 400x560 | 3.4 ms | 1.1 ms |
 | Launcher fade: no opacity group for a plain fill, and production React | 15.5 CPU ms per frame | 10.2 |
 | Idle: production React, and no meters animating in the closed control center | 4.4% | 2.1% |
 | Memory at rest, same | 107 MB RSS | 90 MB |
+
+What made the difference:
+
+- **Launcher.** The scrim and the panel are surfaces of their own. The scrim is one color, which takes one pixel to draw; the compositor stretches it. And what moves or fades as a whole is drawn into a layer once, then only the layer is redrawn. The dear part wasn't the area: with the panel's scale changing on every frame, so did the size of its text, and each glyph had to be rasterized anew (4 ms a frame).
+- **At rest.** A clock tick no longer lays out the bar, since its digits are all as wide. CPU and memory tick together with the clock, in the same frame. Damage is up to four rectangles, so the clock and the meters don't repaint what is between them.
 
 The shadow rows are medians of 40 paints at load 34. The others compare one run before (load 25) with run 1 after.
 
@@ -48,6 +58,8 @@ The shadow rows are medians of 40 paints at load 34. The others compare one run 
 
 ```sh
 bun run perf:demo     # this page
+bun run perf:idle     # what wakes the shell at rest, and how much CPU that takes
+bun run perf:launcher # the launcher at 60 frames a second, without a compositor
 bun run perf          # microbenchmarks: style parser, layout, animation engine
 ```
 

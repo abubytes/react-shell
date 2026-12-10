@@ -26,6 +26,48 @@ async function show(element: React.ReactNode) {
   return backend.live[0]!;
 }
 
+describe('overlays', () => {
+  test('a press outside of a surface is not a click on it', async () => {
+    const log: string[] = [];
+    const surface = await show(
+      <Surface width={100} height={50} keyboardInteractivity="exclusive" onPressOutside={() => log.push('outside')}>
+        <View className="w-full h-full" onClick={() => log.push('click')} />
+      </Surface>,
+    );
+    await backend.click(surface, 10, 10);
+    expect(log).toEqual(['click']);
+    await backend.click(surface, -40, 10);
+    await backend.click(surface, 50, 50.5);
+    expect(log).toEqual(['click', 'outside', 'outside']);
+  });
+
+  test('a surface of one color is filled, not painted', async () => {
+    const App = ({ opacity = 1, text = '' }) => (
+      <Surface width={300} height={200}>
+        <View className="absolute inset-0 bg-black"><View className="w-full h-full bg-white" style={{ opacity }} /></View>
+        {text ? <Text>{text}</Text> : null}
+      </Surface>
+    );
+    runtime.render(<App opacity={0.5} />);
+    await settle();
+    const surface = backend.live[0]!;
+    surface.canFill = true;
+    await backend.configure();
+    await backend.vblank();
+    expect(surface.fills).toEqual([{ r: 0.5, g: 0.5, b: 0.5, a: 1 }]);
+    expect(surface.frames).toHaveLength(0);
+
+    runtime.render(<App opacity={0.5} text="hello" />);
+    await backend.vblank();
+    expect(surface.fills).toHaveLength(1);
+    expect(surface.frames).toHaveLength(1);
+
+    runtime.render(<App opacity={1} />);
+    await backend.vblank();
+    expect(surface.fills.at(-1)).toEqual({ r: 1, g: 1, b: 1, a: 1 });
+  });
+});
+
 describe('surfaces', () => {
   test('creates surfaces with the right configuration', async () => {
     const bar = await show(
