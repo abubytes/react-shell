@@ -333,10 +333,10 @@ export function createNotificationService(
       unix: path,
       socket: {
         open() {},
-        data(socket, data) {
+        data(socket: { write(chunk: string | Uint8Array): unknown }, data: string | Uint8Array | ArrayBufferView) {
           const key = socket as object;
           const prev = lineBuffers.get(key) ?? '';
-          const chunk = typeof data === 'string' ? data : new TextDecoder().decode(data);
+          const chunk = typeof data === 'string' ? data : new TextDecoder().decode(data as Uint8Array);
           const combined = prev + chunk;
           const lines = combined.split('\n');
           const incomplete = lines.pop() ?? '';
