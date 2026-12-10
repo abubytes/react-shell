@@ -817,7 +817,6 @@ Checked against the source on 2026-12-10.
 | Owning `org.freedesktop.Notifications` | Keep your current daemon |
 | State-preserving hot reload | |
 | Toggling a running shell from a keybind | |
-| Images and icon themes | |
 | Anchored popups that close on an outside click | |
 | Tray, Bluetooth, Wi-Fi control, lock screen, compositors other than Hyprland | |
 | Text selection, clipboard, input methods, accessibility | |

@@ -53,6 +53,8 @@ sudo apt install build-essential pkg-config libwayland-dev libwayland-bin waylan
   libcairo2-dev libpango1.0-dev libxkbcommon-dev
 ```
 
+For SVG icons and JPEG pictures, also `librsvg2-2` and `libgdk-pixbuf-2.0-0`, which most desktops have.
+
 ```sh
 bun install
 bun run build:native
@@ -89,8 +91,8 @@ bun run typecheck
 
 | | |
 |---|---|
-| [core](packages/core) | Reconciler, layout and painting, input, the Wayland runtime, and the components: `Surface` `View` `Text` `Pressable` `Input` `ScrollView` `Icon` |
-| [services](packages/services) | Hooks for Hyprland, audio, media, battery, network, clock, apps and notifications |
+| [core](packages/core) | Reconciler, layout and painting, input, the Wayland runtime, and the components: `Surface` `View` `Text` `Pressable` `Input` `ScrollView` `Icon` `Image` |
+| [services](packages/services) | Hooks for Hyprland, audio, media, battery, network, clock, apps, icon themes and notifications. `services/vanilla` has them without React |
 | [animation](packages/animation) | Springs and timing, in the style of Reanimated |
 | [style](packages/style) | Tailwind classes to style objects |
 | [layout](packages/layout) | Yoga |
@@ -106,11 +108,11 @@ On a busy VM with no GPU. Details and method: [docs/perf.md](docs/perf.md).
 
 | | |
 |---|---|
-| CPU per frame: bar animation / toast / full-screen launcher fade | 3–4 / 6–7 / 10 ms |
-| Demo shell at rest, with clocks showing seconds | 2% of a core, 90 MB RSS (48 MB PSS) |
-| Start to first frame | 0.6–0.9 s at load 20–30; 0.35 s at best |
+| CPU per frame: bar animation / toast / launcher opening over a dimmed screen | 3–4 / 5 / 3.5 ms |
+| Demo shell at rest, with clocks showing seconds | under 0.5% of a core, 89 MB RSS (48 MB PSS) |
+| Start to first frame | 0.6 s at load 20; 0.32 s at best |
 
-The frame rates measured there (8–29 fps) are those of the software-rendered compositor. On real hardware none has been measured yet.
+The launcher's number is without a compositor, which here is too slow to show more than a few frames of it. The frame rates measured with one (9–48 fps) are those of the software-rendered compositor. On real hardware none has been measured yet.
 
 ## Documentation
 
@@ -125,10 +127,10 @@ An early prototype. The demo shell works, on the one compositor it has been trie
 
 **Known gaps**
 
-- **No images or icon themes**: app icons and album art can't be shown.
+- **Pictures only from files**: album art on the web isn't downloaded.
 - **No background blur** of its own. Hyprland's `blur` layer rule works, and is what you see behind the launcher.
 - **No clipboard, text selection or input methods** in text fields, so no CJK input.
-- **Painting is on the CPU.** Fine for bars and panels; full-screen animations should manage 60 Hz at 1080p, but not 120 Hz or 4K (estimated).
+- **Painting is on the CPU.** Fine for bars, panels and dimming the screen behind one; a full-screen surface with detail that moves should manage 60 Hz at 1080p, but not 120 Hz or 4K (estimated).
 - **Monitor hotplug is untested** on a real compositor.
 - **Not a notification daemon.** It can show what others send to yours, without their action buttons.
 - **Hyprland only** for workspaces and windows. No tray, Bluetooth, Wi-Fi control or lock screen.
@@ -139,8 +141,8 @@ An early prototype. The demo shell works, on the one compositor it has been trie
 
 **Roadmap**
 
-1. Measure on real hardware; let the compositor do full-screen fades.
-2. Images and icon themes, popups, clipboard, tray.
+1. Measure on real hardware.
+2. Popups, clipboard, tray.
 3. A native paint thread, then GPU painting, if the measurements call for it. [Details](docs/architecture.md#11-roadmap).
 
-**Effect UI** is a [spike](spikes/effect-ui), not a package: one component using its Button, Switch and Progress runs on Wayland and on the web. About 33 of its 55 kit modules, among them all the popups, need real DOM elements and would have to be replaced.
+**Effect UI** is a [spike](spikes/effect-ui), not a package: an `<EffectView>` shows its components among React's, on Wayland and on the web. Tried with its Button, Switch, Progress and a text field. About 33 of its 55 kit modules, among them all the popups, need real DOM elements and would have to be replaced.

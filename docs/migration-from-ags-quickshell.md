@@ -457,7 +457,6 @@ Expiry is simpler here: items leave on their own after `timeoutMs` (5 seconds by
 | Per-app volume, choosing a sink | AstalWp | PipeWire nodes |
 | Anchored popups | `<popover>` | PopupWindow, HyprlandFocusGrab |
 | Compositors besides Hyprland | River, workspace protocol | i3/Sway, generic window management |
-| Images and icon themes | `<image>`, GTK icon theme | `Image`, `IconImage` |
 | Ready-made widgets | calendar, slider, menus, text entry with input methods | Qt Quick Controls |
 | Screen readers | GTK exposes widgets to them | Qt can expose controls |
 | GPU rendering | GTK's GPU renderer | Qt's scene graph |

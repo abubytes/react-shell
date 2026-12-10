@@ -6,7 +6,7 @@ Describes the tree as of 2026-12-10 23:30, while other lanes were still editing 
 
 Every performance number is marked **[M]**, measured by Lane F, or **[E]**, estimated. Measurements come from a busy 16-vCPU VM with no GPU (load 14–45), so wall-clock times are pessimistic. **No frame rate on real hardware has been measured yet.**
 
-**Done since then:** all of Stage 0 but the CI (an error boundary in each `Surface`, keyboard mode `none`, shared prop types), and Stage 1 items 1–3 (clipped opacity groups, no group for a plain fill, rim shadows). Current measurements: [perf.md](perf.md).
+**Done since then:** all of Stage 0 but the CI (an error boundary in each `Surface`, keyboard mode `none`, shared prop types), and Stage 1 items 1–3 (clipped opacity groups, no group for a plain fill, rim shadows). Instead of item 4: a surface of one color is a single pixel that the compositor stretches, and what moves or fades as a whole is drawn into a layer, so a launcher over a dimmed screen costs 3.5 ms a frame [M]. Damage is up to four rectangles, not one. There is an `Image` primitive. Current measurements: [perf.md](perf.md).
 
 ## 1. Decision
 
@@ -164,7 +164,8 @@ A frame lasts 16.7 ms at 60 Hz and 8.3 ms at 120 Hz. The compositor needs part o
 |---|---|---|---|
 | Bar, 45 nodes, one `transform` animating | 1.5 ms [M] | yes | yes |
 | Same, `width` animating | 1.6 ms [M] | yes | yes |
-| 1080p overlay fading in, painter as it is today | 14 ms [M] | barely | **no** |
+| 1080p overlay fading in, painted whole, as in the first version | 14 ms [M] | barely | **no** |
+| Same, as a one-color surface and a panel in a layer (today) | 3.5 ms [M] | yes | yes |
 | Same, after the Stage 1 painter fixes | about 5 ms [M, C prototype] | yes | yes |
 | Same at 4K | about 20 ms [E] | **no** | **no** |
 | 1080p overlay composited by the compositor (Stage 1) | under 1 ms [E] | yes | yes |
@@ -188,7 +189,6 @@ What breaks idle is app code: an endless pulse, a `setInterval`, a service that 
 |---|---|---|
 | `pushOpacity` makes a layer as big as the clip | Fading one small node on a 1080p surface costs 6.9 ms [M] | Stage 1 |
 | A shadow masks its whole box, not just the rim | 21.6 ms for a nearly full-screen box, 2.1 ms for a 400x560 panel [M] | Stage 1 |
-| Damage is one rectangle | Two small animations at opposite ends of a bar repaint the bar | Stage 2 |
 | Painting is on the JS thread | A slow render or GC pause drops animation frames | Stages 2 and 3 |
 | Pixels are painted on the CPU | Cost grows with area: 4K is four times 1080p | Stage 4 |
 | One animation clock for all outputs | See §7, mixed refresh rates | Stage 1 |
@@ -280,9 +280,9 @@ Wrap compositor-specific hooks before the API freezes: `useWorkspaces()` with a 
 
 ## 9. The universal component contract
 
-> A component that uses only the eight primitives, `ShellStyle` or `className`, `animatedStyle`, and service hooks runs unchanged on Wayland and in a browser, with the same layout within 0.5 px (**planned** test) and the same colors. Glyph edges and background blur will differ.
+> A component that uses only the nine primitives, `ShellStyle` or `className`, `animatedStyle`, and service hooks runs unchanged on Wayland and in a browser, with the same layout within 0.5 px (**planned** test) and the same colors. Glyph edges and background blur will differ.
 
-Primitives: `Shell`, `Surface`, `View`, `Text`, `Pressable`, `Input`, `ScrollView`, `Icon`. Host nodes behind them: root, surface, view, text, icon. Add `Image` next; resist the rest.
+Primitives: `Shell`, `Surface`, `View`, `Text`, `Pressable`, `Input`, `ScrollView`, `Icon`, `Image`. Host nodes behind them: root, surface, view, text, icon, image. Resist adding more.
 
 How the platform is chosen: each primitive looks for an implementation in `PlatformProvider` context, then `setPlatformPrimitives()`, then the Wayland default.
 

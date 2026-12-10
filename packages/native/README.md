@@ -49,12 +49,13 @@ function paint() {
 
 | | |
 |---|---|
-| `Display.connect(name?)` | `watch(onEvent, onLost?)`, `outputs()`, `createSurface(options)`, `surface(id)`, `setCursor(name)`, `flush()`, `roundtrip()`, `disconnect()`, `isClosed`, `fd`, `pointer` |
+| `Display.connect(name?)` | `watch(onEvent, onLost?)`, `outputs()`, `createSurface(options)`, `surface(id)`, `setCursor(name)`, `flush()`, `batch(draw)`, `roundtrip()`, `disconnect()`, `isClosed`, `fd`, `pointer` |
 | without `watch` | `poll(timeoutMs)` then `pollEvent()` until null, or `drain(timeoutMs)`. Call `poll` regularly: it also produces key repeats |
-| `Surface` | `id`, `draw`, `size`, `scale`, `updateConfig(changes)`, `setVisible(v)`, `setInputRects(rects \| null)`, `beginFrame()`, `beginFrameDamage(rect)`, `endFrame(requestFrameCallback?)`, `requestFrame()`, `savePng(path)`, `getPixel(x, y)`, `destroy()` |
+| `Surface` | `id`, `draw`, `size`, `scale`, `updateConfig(changes)`, `setVisible(v)`, `setInputRects(rects \| null)`, `beginFrame()`, `beginFrameDamage(rects)`, `fill(color)`, `endFrame(requestFrameCallback?)`, `requestFrame()`, `savePng(path)`, `getPixel(x, y)`, `destroy()` |
 | `SurfaceOptions` | `layer`, `anchor`, `width`, `height`, `exclusiveZone`, `margin`, `keyboard` (`none` / `on-demand` / `exclusive`), `namespace`, `output` (name) |
-| `DrawContext` (`surface.draw`) | `save`, `restore`, `translate`, `scale`, `rotate`, `pushOpacity`, `popOpacity`, `clipRoundedRect`, `shadow`, `roundedRect`, `linearGradient`, `strokeRoundedRect`, `circle`, `arc`, `fillPath`, `strokePath`, `text` |
-| `OffscreenSurface(w, h)` | the same drawing API, no compositor needed |
+| `DrawContext` (`surface.draw`) | `save`, `restore`, `translate`, `scale`, `rotate`, `pushOpacity`, `popOpacity`, `clipRoundedRect`, `shadow`, `roundedRect`, `linearGradient`, `strokeRoundedRect`, `circle`, `arc`, `fillPath`, `strokePath`, `text`, `image`, `offscreen` |
+| `OffscreenSurface(w, h, scale?)` | the same drawing API, no compositor needed |
+| `imageSize(src)` | of a PNG; with librsvg and gdk-pixbuf installed, also SVG, JPEG and others. They are loaded when first needed |
 | `measureText(text, style)` | whole pixels, rounded up; text drawn with the same style fits it |
 | `NativeEvent` | see `src/events.ts`; key events carry a DOM-style `key`, the `keysym`, the evdev `keycode`, `text` and `modifiers` |
 | `symbols` | every `rs_*` function of `csrc/react_shell_native.h`, 1:1. Strings are NUL-terminated buffers, not JS strings |
