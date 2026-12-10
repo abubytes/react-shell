@@ -17,8 +17,100 @@
         "typescript": "^5.8.0",
       },
     },
+    "apps/demo-shell": {
+      "name": "@react-shell/demo-shell",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/core": "workspace:*",
+        "@react-shell/services": "workspace:*",
+        "@react-shell/web": "workspace:*",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+      },
+    },
+    "packages/animation": {
+      "name": "@react-shell/animation",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/style": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": "^19.0.0",
+      },
+    },
+    "packages/cli": {
+      "name": "@react-shell/cli",
+      "version": "0.1.0",
+      "bin": {
+        "react-shell": "./src/main.ts",
+      },
+    },
+    "packages/core": {
+      "name": "@react-shell/core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/layout": "workspace:*",
+        "@react-shell/native": "workspace:*",
+        "@react-shell/style": "workspace:*",
+        "react-reconciler": "0.34.0",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
+    },
+    "packages/layout": {
+      "name": "@react-shell/layout",
+      "version": "0.1.0",
+      "dependencies": {
+        "yoga-layout": "3.2.1",
+      },
+    },
+    "packages/native": {
+      "name": "@react-shell/native",
+      "version": "0.1.0",
+    },
+    "packages/perf": {
+      "name": "@react-shell/perf",
+      "version": "0.1.0",
+    },
+    "packages/services": {
+      "name": "@react-shell/services",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "react": "^19.0.0",
+      },
+    },
+    "packages/style": {
+      "name": "@react-shell/style",
+      "version": "0.1.0",
+    },
+    "packages/web": {
+      "name": "@react-shell/web",
+      "version": "0.1.0",
+    },
   },
   "packages": {
+    "@react-shell/animation": ["@react-shell/animation@workspace:packages/animation"],
+
+    "@react-shell/cli": ["@react-shell/cli@workspace:packages/cli"],
+
+    "@react-shell/core": ["@react-shell/core@workspace:packages/core"],
+
+    "@react-shell/demo-shell": ["@react-shell/demo-shell@workspace:apps/demo-shell"],
+
+    "@react-shell/layout": ["@react-shell/layout@workspace:packages/layout"],
+
+    "@react-shell/native": ["@react-shell/native@workspace:packages/native"],
+
+    "@react-shell/perf": ["@react-shell/perf@workspace:packages/perf"],
+
+    "@react-shell/services": ["@react-shell/services@workspace:packages/services"],
+
+    "@react-shell/style": ["@react-shell/style@workspace:packages/style"],
+
+    "@react-shell/web": ["@react-shell/web@workspace:packages/web"],
+
     "@types/node": ["@types/node@26.6.12", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg=="],
 
     "@types/react": ["@types/react@19.3.3", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog=="],
