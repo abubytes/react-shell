@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Icon, Pressable, Surface, Text, View } from '@react-shell/core';
-import { interpolate, useAnimatedStyle, useSpringValue } from '@react-shell/animation';
-import type { KeyEvent } from '@react-shell/core';
+import { useState } from 'react';
+import { Icon, Pressable, Text, View, type KeyEvent } from '@react-shell/core';
+import { useAnimatedStyle, useSpringValue } from '@react-shell/animation';
+import { Overlay } from './Overlay.tsx';
+import { COLOR, FONT } from './theme.ts';
 
 export type PowerMenuAction = 'lock' | 'suspend' | 'logout' | 'reboot' | 'shutdown';
 
@@ -11,18 +12,6 @@ export interface PowerMenuProps {
   onAction?: (action: PowerMenuAction) => void;
 }
 
-const FONT = { fontFamily: 'IBM Plex Sans, system-ui, sans-serif' } as const;
-
-const SPRING_ENTER = { stiffness: 380, damping: 26 } as const;
-
-const PANEL_SHADOW = {
-  offsetX: 0,
-  offsetY: 20,
-  blur: 44,
-  spread: -6,
-  color: { r: 0, g: 0, b: 0, a: 0.62 },
-} as const;
-
 type ActionDef = {
   id: PowerMenuAction;
   label: string;
@@ -31,7 +20,6 @@ type ActionDef = {
   accent: string;
   borderIdle: string;
   borderActive: string;
-  bgHover: string;
   bgSelected: string;
 };
 
@@ -44,7 +32,6 @@ const ACTIONS: readonly ActionDef[] = [
     accent: '#818cf8',
     borderIdle: 'border-indigo-400/20',
     borderActive: 'border-indigo-400/55',
-    bgHover: 'bg-indigo-500/22',
     bgSelected: 'bg-indigo-500/28',
   },
   {
@@ -55,7 +42,6 @@ const ACTIONS: readonly ActionDef[] = [
     accent: '#22d3ee',
     borderIdle: 'border-cyan-400/20',
     borderActive: 'border-cyan-400/55',
-    bgHover: 'bg-cyan-500/20',
     bgSelected: 'bg-cyan-500/26',
   },
   {
@@ -66,7 +52,6 @@ const ACTIONS: readonly ActionDef[] = [
     accent: '#fbbf24',
     borderIdle: 'border-amber-400/20',
     borderActive: 'border-amber-400/55',
-    bgHover: 'bg-amber-500/18',
     bgSelected: 'bg-amber-500/24',
   },
   {
@@ -77,7 +62,6 @@ const ACTIONS: readonly ActionDef[] = [
     accent: '#34d399',
     borderIdle: 'border-emerald-400/20',
     borderActive: 'border-emerald-400/55',
-    bgHover: 'bg-emerald-500/18',
     bgSelected: 'bg-emerald-500/24',
   },
   {
@@ -88,7 +72,6 @@ const ACTIONS: readonly ActionDef[] = [
     accent: '#fb7185',
     borderIdle: 'border-rose-400/20',
     borderActive: 'border-rose-400/55',
-    bgHover: 'bg-rose-500/20',
     bgSelected: 'bg-rose-500/28',
   },
 ] as const;
@@ -101,45 +84,44 @@ const SHORTCUT_TO_ACTION: Record<string, PowerMenuAction> = {
   p: 'shutdown',
 };
 
-function actionIndex(id: PowerMenuAction): number {
-  return ACTIONS.findIndex((a) => a.id === id);
-}
-
 interface ActionTileProps {
   action: ActionDef;
   selected: boolean;
+  onSelect: () => void;
   onPress: () => void;
 }
 
-function ActionTile({ action, selected, onPress }: ActionTileProps) {
-  const [hovered, setHovered] = useState(false);
-
-  const accent = hovered || selected ? action.accent : '#94a3b8';
-  const surfaceClass = selected
-    ? hovered
-      ? `${action.bgSelected} ${action.borderActive}`
-      : `${action.bgSelected} ${action.borderActive}`
-    : hovered
-      ? `${action.bgHover} ${action.borderActive}`
-      : `bg-white/[0.04] ${action.borderIdle}`;
+function ActionTile({ action, selected, onSelect, onPress }: ActionTileProps) {
+  const lift = useSpringValue(selected ? 1 : 0, { stiffness: 480, damping: 26 });
+  const iconStyle = useAnimatedStyle(() => ({ transform: { scale: 1 + lift.value * 0.1 } }), [lift]);
 
   return (
-    <Pressable className="flex-1 h-full min-w-0" onPress={onPress} onHoverChange={setHovered}>
+    <Pressable
+      className="flex-1 h-full min-w-0"
+      onPress={onPress}
+      onHoverChange={(hovered) => {
+        if (hovered) onSelect();
+      }}
+    >
       <View
-        className={`flex flex-col items-center justify-center gap-2 h-full rounded-2xl border backdrop-blur-md px-2 py-3 ${surfaceClass}`}
+        className={`flex flex-col items-center justify-center gap-2 w-full h-full rounded-2xl border px-2 py-3 ${
+          selected ? `${action.bgSelected} ${action.borderActive}` : `bg-white/[0.04] ${action.borderIdle}`
+        }`}
       >
-        <View
-          className={`flex flex-row items-center justify-center w-11 h-11 rounded-xl border shrink-0 ${
-            selected || hovered ? 'bg-white/12 border-white/20' : 'bg-white/[0.06] border-white/10'
-          }`}
-        >
-          <Icon name={action.icon} size={22} color={accent} />
+        <View animatedStyle={iconStyle} className="shrink-0">
+          <View
+            className={`flex flex-row items-center justify-center w-11 h-11 rounded-xl border shrink-0 ${
+              selected ? 'bg-white/12 border-white/20' : 'bg-white/[0.06] border-white/10'
+            }`}
+          >
+            <Icon name={action.icon} size={22} color={selected ? action.accent : COLOR.muted} />
+          </View>
         </View>
         <Text className="text-[13px] font-semibold text-slate-50 text-center" style={FONT}>
           {action.label}
         </Text>
         <View className="flex flex-row items-center justify-center shrink-0 px-1.5 py-0.5 rounded-md bg-black/25 border border-white/10">
-          <Text className="text-[10px] font-bold text-slate-300 tabular-nums" style={FONT}>
+          <Text className="text-[10px] font-bold text-slate-300" style={FONT}>
             {action.hint}
           </Text>
         </View>
@@ -148,108 +130,85 @@ function ActionTile({ action, selected, onPress }: ActionTileProps) {
   );
 }
 
+interface PowerMenuPanelProps {
+  selectedIndex: number;
+  onSelect: (index: number) => void;
+  onTrigger: (id: PowerMenuAction) => void;
+}
+
+function PowerMenuPanel({ selectedIndex, onSelect, onTrigger }: PowerMenuPanelProps) {
+  return (
+    <>
+      <View className="flex flex-row items-center justify-between shrink-0 h-[22px]">
+        <View className="flex flex-row items-center gap-2 min-w-0">
+          <View className="shrink-0 w-[6px] h-[6px] rounded-full bg-rose-400" />
+          <Text className="text-[13px] font-bold text-slate-50" style={FONT}>
+            {'Power & Session'}
+          </Text>
+        </View>
+        <Text className="text-[10px] text-slate-500 shrink-0" style={FONT}>
+          ← → navigate · Enter confirm · Esc dismiss
+        </Text>
+      </View>
+
+      <View className="flex flex-row gap-2 flex-1 min-h-0 w-full">
+        {ACTIONS.map((action, index) => (
+          <ActionTile
+            key={action.id}
+            action={action}
+            selected={selectedIndex === index}
+            onSelect={() => onSelect(index)}
+            onPress={() => onTrigger(action.id)}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
+
 export function PowerMenu({ open, onClose, onAction }: PowerMenuProps) {
   const [selectedIndex, setSelectedIndex] = useState(0);
-
-  const enter = useSpringValue(open ? 1 : 0, SPRING_ENTER);
-  const panelStyle = useAnimatedStyle(() => {
-    const t = enter.value;
-    return {
-      opacity: interpolate(t, [0, 1], [0, 1], 'clamp'),
-      transform: `scale(${interpolate(t, [0, 1], [0.88, 1], 'clamp')})`,
-    };
-  }, [enter]);
-
-  useEffect(() => {
-    if (open) {
-      setSelectedIndex(0);
-    }
-  }, [open]);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setSelectedIndex(0);
+  }
 
   const trigger = (id: PowerMenuAction) => {
+    // Clicks can still land while the menu animates out.
+    if (!open) return;
     onAction?.(id);
     onClose();
   };
 
+  const step = (delta: number) => setSelectedIndex((index) => (index + delta + ACTIONS.length) % ACTIONS.length);
+
   const handleKeyDown = (event: KeyEvent) => {
-    if (!open) return;
-
-    const key = event.key;
-
-    if (key === 'Escape') {
-      onClose();
-      return;
+    const { key } = event;
+    if (key === 'Escape') onClose();
+    else if (key === 'ArrowRight' || (key === 'Tab' && !event.shiftKey)) step(1);
+    else if (key === 'ArrowLeft' || key === 'Tab' || key === 'ISO_Left_Tab') step(-1);
+    else if (key === 'Enter') trigger(ACTIONS[selectedIndex]!.id);
+    else {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      const action = SHORTCUT_TO_ACTION[key.toLowerCase()];
+      if (!action) return;
+      trigger(action);
     }
-
-    if (key === 'ArrowLeft') {
-      setSelectedIndex((idx) => (idx - 1 + ACTIONS.length) % ACTIONS.length);
-      return;
-    }
-
-    if (key === 'ArrowRight') {
-      setSelectedIndex((idx) => (idx + 1) % ACTIONS.length);
-      return;
-    }
-
-    if (key === 'Enter') {
-      const action = ACTIONS[selectedIndex];
-      if (action) trigger(action.id);
-      return;
-    }
-
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
-
-    const shortcut = key.length === 1 ? key.toLowerCase() : '';
-    const shortcutAction = SHORTCUT_TO_ACTION[shortcut];
-    if (shortcutAction) {
-      const idx = actionIndex(shortcutAction);
-      if (idx >= 0) setSelectedIndex(idx);
-      trigger(shortcutAction);
-    }
+    event.preventDefault();
   };
 
   return (
-    <Surface
+    <Overlay
       id="power-menu"
-      layer="overlay"
-      anchor={[]}
-      width={540}
-      height={190}
-      keyboardInteractivity="exclusive"
-      visible={open}
+      open={open}
+      onClose={onClose}
       onKeyDown={handleKeyDown}
+      className="w-[540px] h-[196px] rounded-[22px] px-4 py-3.5 gap-3"
     >
-      <View
-        animatedStyle={panelStyle}
-        className="flex flex-col w-[540px] h-[190px] rounded-[22px] bg-[#0f101a]/94 border border-white/12 backdrop-blur-xl px-4 py-3.5 gap-3 overflow-hidden"
-        style={{ shadow: PANEL_SHADOW }}
-      >
-        <View className="flex flex-row items-center justify-between shrink-0 h-[22px]">
-          <View className="flex flex-row items-center gap-2 min-w-0">
-            <View className="shrink-0 w-[6px] h-[6px] rounded-full bg-rose-400" />
-            <Text className="text-[13px] font-bold text-slate-50" style={FONT}>
-              Power & Session
-            </Text>
-          </View>
-          <Text className="text-[10px] text-slate-500 shrink-0" style={FONT}>
-            ← → navigate · Enter confirm · Esc dismiss
-          </Text>
-        </View>
-
-        <View className="flex flex-row gap-2 flex-1 min-h-0 w-full">
-          {ACTIONS.map((action, index) => (
-            <ActionTile
-              key={action.id}
-              action={action}
-              selected={selectedIndex === index}
-              onPress={() => {
-                setSelectedIndex(index);
-                trigger(action.id);
-              }}
-            />
-          ))}
-        </View>
-      </View>
-    </Surface>
+      {() => <PowerMenuPanel selectedIndex={selectedIndex} onSelect={setSelectedIndex} onTrigger={trigger} />}
+    </Overlay>
   );
 }
+
+export default PowerMenu;

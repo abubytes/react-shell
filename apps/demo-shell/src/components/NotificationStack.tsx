@@ -62,7 +62,7 @@ interface NotificationCardProps {
 
 function NotificationCard({ item, onDismiss, onAction }: NotificationCardProps) {
   const theme = URGENCY_THEME[item.urgency];
-  const enter = useSpringValue(1, SPRING_ENTER);
+  const enter = useSpringValue(1, { ...SPRING_ENTER, from: 0 });
 
   const animatedStyle = useAnimatedStyle(
     () => ({
