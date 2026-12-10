@@ -5,10 +5,12 @@
 #include <fcntl.h>
 #include <math.h>
 #include <poll.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -21,6 +23,8 @@
 #include <xkbcommon/xkbcommon.h>
 
 /* The protocol names an argument `namespace`; harmless in C. */
+#include "fractional-scale-v1-client-protocol.h"
+#include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #define UNUSED __attribute__((unused))
@@ -28,15 +32,22 @@
 #define MAX_STACK 128
 #define MAX_DIM 16384
 #define MAX_EVENTS 65536
+#define X11_LOCALES "/usr/share/X11/locale"
 #define PI 3.14159265358979323846
 
 _Static_assert(sizeof(rs_event_t) == 72, "rs_event_t layout is shared with TypeScript");
+_Static_assert(offsetof(rs_event_t, code) == 68, "rs_event_t layout is shared with TypeScript");
 
 /* ======================================================================== */
 /* Types                                                                    */
 /* ======================================================================== */
 
 typedef struct rs_surface rs_surface;
+
+/* Device pixels, half open. */
+typedef struct {
+  int x0, y0, x1, y1;
+} rs_rect;
 
 typedef struct rs_buffer {
   rs_surface *surface;
@@ -46,6 +57,7 @@ typedef struct rs_buffer {
   size_t size;
   int w, h; /* device pixels */
   bool busy;
+  rs_rect stale; /* out of date relative to surface->last */
   struct rs_buffer *next;
 } rs_buffer;
 
@@ -70,14 +82,20 @@ struct rs_surface {
   rs_config cfg;
   uint32_t anchor;
   int w, h; /* logical size of the last configure */
-  int scale, applied_scale;
+  double scale;      /* buffer pixels per logical pixel */
+  int applied_scale; /* wl_surface buffer scale; stays 1 when there is a viewport */
+  int dest_w, dest_h;
+  struct wp_viewport *viewport; /* set together with fractional, or not at all */
+  struct wp_fractional_scale_v1 *fractional;
   bool preferred_scale; /* compositor told us the scale explicitly */
   uint32_t entered;     /* bitmask of outputs */
   bool configured, hidden, closed;
+  bool mapped; /* a buffer is attached */
 
   rs_buffer *buffers;
   rs_buffer *last; /* most recently finished frame */
   rs_buffer *cur;  /* frame being drawn */
+  rs_rect damage;  /* of the frame being drawn */
   cairo_t *cr;
   double stack[MAX_STACK]; /* <0: plain save, otherwise opacity of a group/marker */
   int depth, overflow;
@@ -91,6 +109,8 @@ struct rs_display {
   struct wl_compositor *compositor;
   struct wl_shm *shm;
   struct zwlr_layer_shell_v1 *shell;
+  struct wp_viewporter *viewporter;
+  struct wp_fractional_scale_manager_v1 *fractional;
   uint32_t compositor_version, shell_version, seat_version, seat_global;
   rs_output outputs[RS_MAX_OUTPUTS];
 
@@ -225,8 +245,12 @@ static void buffer_destroy(rs_buffer *b) {
   free(b);
 }
 
+static int device_px(const rs_surface *s, int logical) {
+  return (int)lround(logical * s->scale);
+}
+
 static bool buffer_fits(const rs_surface *s, const rs_buffer *b) {
-  return b->w == s->w * s->scale && b->h == s->h * s->scale;
+  return b->w == device_px(s, s->w) && b->h == device_px(s, s->h);
 }
 
 static void on_buffer_release(void *data, struct wl_buffer *wl UNUSED) {
@@ -237,13 +261,14 @@ static void on_buffer_release(void *data, struct wl_buffer *wl UNUSED) {
 static const struct wl_buffer_listener buffer_listener = {.release = on_buffer_release};
 
 static rs_buffer *buffer_create(rs_surface *s) {
-  int w = s->w * s->scale, h = s->h * s->scale;
+  int w = device_px(s, s->w), h = device_px(s, s->h);
   if (w <= 0 || h <= 0 || w > MAX_DIM || h > MAX_DIM) return NULL;
   rs_buffer *b = calloc(1, sizeof *b);
   if (!b) return NULL;
   b->surface = s;
   b->w = w;
   b->h = h;
+  b->stale = (rs_rect){0, 0, w, h};
 
   if (!s->display) {
     b->image = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
@@ -299,7 +324,12 @@ static rs_buffer *buffer_acquire(rs_surface *s, bool *exhausted) {
   return *exhausted ? NULL : buffer_create(s);
 }
 
+/* Ends drawing. A frame that was never finished leaves garbage in its buffer. */
 static void abort_frame(rs_surface *s) {
+  if (s->cur) {
+    s->cur->stale = (rs_rect){0, 0, s->cur->w, s->cur->h};
+    if (s->last == s->cur) s->last = NULL;
+  }
   if (s->cr) cairo_destroy(s->cr);
   s->cr = NULL;
   s->cur = NULL;
@@ -315,15 +345,19 @@ static void cancel_frame_callback(rs_surface *s) {
 /* Outputs and scale                                                        */
 /* ======================================================================== */
 
+static void set_scale(rs_surface *s, double scale) {
+  if (!(scale > 0) || scale > 16 || scale == s->scale) return;
+  s->scale = scale;
+  if (s->configured) push_simple(s->display, RS_EVENT_CONFIGURE, s->id, s->w, s->h, 0, 0, 0);
+}
+
 static void surface_update_scale(rs_surface *s) {
   if (s->preferred_scale || !s->entered) return;
   int scale = 1;
   for (int i = 0; i < RS_MAX_OUTPUTS; i++)
     if ((s->entered & (1u << i)) && s->display->outputs[i].scale > scale)
       scale = s->display->outputs[i].scale;
-  if (scale == s->scale || s->display->compositor_version < 3) return;
-  s->scale = scale;
-  if (s->configured) push_simple(s->display, RS_EVENT_CONFIGURE, s->id, s->w, s->h, 0, 0, 0);
+  if (s->viewport || s->display->compositor_version >= 3) set_scale(s, scale);
 }
 
 static void on_output_geometry(void *data, struct wl_output *o UNUSED, int32_t x UNUSED,
@@ -404,7 +438,7 @@ static void apply_cursor(rs_display_t *d) {
     wl_pointer_set_cursor(d->pointer, d->pointer_serial, NULL, 0, 0);
     return;
   }
-  int scale = d->compositor_version >= 3 ? d->pointer_focus->scale : 1;
+  int scale = d->compositor_version >= 3 ? (int)ceil(d->pointer_focus->scale) : 1;
   if (!d->cursor_theme || d->cursor_scale != scale) {
     const char *env = getenv("XCURSOR_SIZE");
     int size = env ? atoi(env) : 0;
@@ -603,7 +637,8 @@ static void on_kb_key(void *data, struct wl_keyboard *k UNUSED, uint32_t serial 
   if (!pressed && d->repeat_key == code) d->repeat_key = 0;
   if (!d->kb_focus) return;
 
-  rs_event_t ev = {.type = RS_EVENT_KEY, .surface_id = d->kb_focus->id, .b = pressed, .time_ms = time};
+  rs_event_t ev = {.type = RS_EVENT_KEY, .surface_id = d->kb_focus->id, .b = pressed, .time_ms = time,
+                   .code = (int32_t)key};
   xkb_keysym_t sym = xkb_state_key_get_one_sym(d->xkb_state, code);
   ev.a = (int32_t)sym;
   ev.x = active_mods(d->xkb_state);
@@ -723,6 +758,10 @@ static void on_global(void *data, struct wl_registry *reg, uint32_t name, const 
   } else if (!strcmp(iface, zwlr_layer_shell_v1_interface.name) && !d->shell) {
     d->shell_version = umin(version, 4);
     d->shell = wl_registry_bind(reg, name, &zwlr_layer_shell_v1_interface, d->shell_version);
+  } else if (!strcmp(iface, wp_viewporter_interface.name) && !d->viewporter) {
+    d->viewporter = wl_registry_bind(reg, name, &wp_viewporter_interface, 1);
+  } else if (!strcmp(iface, wp_fractional_scale_manager_v1_interface.name) && !d->fractional) {
+    d->fractional = wl_registry_bind(reg, name, &wp_fractional_scale_manager_v1_interface, 1);
   } else if (!strcmp(iface, wl_output_interface.name)) {
     for (int i = 0; i < RS_MAX_OUTPUTS; i++) {
       rs_output *o = &d->outputs[i];
@@ -783,6 +822,8 @@ RS_API void rs_display_disconnect(rs_display_t *d) {
     else
       wl_proxy_destroy((struct wl_proxy *)d->shell);
   }
+  if (d->viewporter) wp_viewporter_destroy(d->viewporter);
+  if (d->fractional) wp_fractional_scale_manager_v1_destroy(d->fractional);
   if (d->shm) wl_shm_destroy(d->shm);
   if (d->compositor) wl_compositor_destroy(d->compositor);
   if (d->registry) wl_registry_destroy(d->registry);
@@ -809,8 +850,12 @@ RS_API rs_display_t *rs_display_connect(const char *name) {
     if (!locale || !*locale) locale = getenv("LC_CTYPE");
     if (!locale || !*locale) locale = getenv("LANG");
     if (!locale || !*locale) locale = "C";
+    /* A self-built xkbcommon looks for Compose files in its own prefix only. */
+    if (!access(X11_LOCALES "/locale.dir", R_OK)) setenv("XLOCALEDIR", X11_LOCALES, 0);
+    xkb_context_set_log_level(d->xkb, XKB_LOG_LEVEL_CRITICAL); /* dead keys are optional */
     d->compose_table =
         xkb_compose_table_new_from_locale(d->xkb, locale, XKB_COMPOSE_COMPILE_NO_FLAGS);
+    xkb_context_set_log_level(d->xkb, XKB_LOG_LEVEL_ERROR);
     if (d->compose_table)
       d->compose = xkb_compose_state_new(d->compose_table, XKB_COMPOSE_STATE_NO_FLAGS);
   }
@@ -894,6 +939,25 @@ RS_API int rs_display_poll(rs_display_t *d, int timeout_ms) {
   return (int)d->ring_count;
 }
 
+RS_API int rs_display_next_timeout(rs_display_t *d) {
+  if (!d || d->dead || !d->repeat_key) return -1;
+  int64_t left = d->repeat_next - now_ms();
+  return left > 0 ? (int)left : 0;
+}
+
+RS_API int rs_wake_create(void) { return eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); }
+RS_API void rs_wake_signal(int fd) {
+  uint64_t one = 1;
+  ssize_t n UNUSED = write(fd, &one, sizeof one);
+}
+RS_API void rs_wake_close(int fd) { close(fd); }
+RS_API int rs_fd_wait(int fd, int wake_fd) {
+  struct pollfd p[2] = {{.fd = wake_fd, .events = POLLIN}, {.fd = fd, .events = POLLIN}};
+  while (poll(p, 2, -1) < 0)
+    if (errno != EINTR) return -1;
+  return p[0].revents ? 0 : 1;
+}
+
 RS_API int rs_display_get_output_count(rs_display_t *d) {
   int n = 0;
   while (output_at(d, n)) n++;
@@ -958,11 +1022,19 @@ static void on_surface_leave(void *data, struct wl_surface *wl UNUSED, struct wl
 }
 static void on_surface_scale(void *data, struct wl_surface *wl UNUSED, int32_t scale) {
   rs_surface *s = data;
+  if (s->fractional) return; /* that protocol is more precise */
   s->preferred_scale = true;
-  if (scale < 1 || scale == s->scale) return;
-  s->scale = scale;
-  if (s->configured) push_simple(s->display, RS_EVENT_CONFIGURE, s->id, s->w, s->h, 0, 0, 0);
+  set_scale(s, scale);
 }
+static void on_fractional_scale(void *data, struct wp_fractional_scale_v1 *f UNUSED,
+                                uint32_t scale120) {
+  rs_surface *s = data;
+  if (s->preferred_scale && getenv("RS_SCALE")) return;
+  s->preferred_scale = true;
+  set_scale(s, scale120 / 120.0);
+}
+static const struct wp_fractional_scale_v1_listener fractional_listener = {
+    .preferred_scale = on_fractional_scale};
 static void on_surface_transform(void *data UNUSED, struct wl_surface *wl UNUSED,
                                  uint32_t t UNUSED) {}
 static const struct wl_surface_listener surface_listener = {
@@ -1009,6 +1081,16 @@ RS_API int32_t rs_surface_create(rs_display_t *d, int layer, uint32_t anchor, in
                        margin_r, margin_b, margin_l,       kb_interactivity};
   s->wl = wl_compositor_create_surface(d->compositor);
   wl_surface_add_listener(s->wl, &surface_listener, s);
+  if (d->viewporter && d->fractional) {
+    s->viewport = wp_viewporter_get_viewport(d->viewporter, s->wl);
+    s->fractional = wp_fractional_scale_manager_v1_get_fractional_scale(d->fractional, s->wl);
+    wp_fractional_scale_v1_add_listener(s->fractional, &fractional_listener, s);
+    const char *forced = getenv("RS_SCALE"); /* for testing: render at this scale */
+    if (forced && atof(forced) > 0) {
+      s->preferred_scale = true;
+      set_scale(s, atof(forced));
+    }
+  }
   s->layer = zwlr_layer_shell_v1_get_layer_surface(d->shell, s->wl, o ? o->wl : NULL,
                                                    (uint32_t)layer, ns && *ns ? ns : "react-shell");
   zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
@@ -1037,6 +1119,8 @@ static void surface_free(rs_surface *s) {
     }
     drop_events(d, s->id);
   }
+  if (s->viewport) wp_viewport_destroy(s->viewport);
+  if (s->fractional) wp_fractional_scale_v1_destroy(s->fractional);
   if (s->layer) zwlr_layer_surface_v1_destroy(s->layer);
   if (s->wl) wl_surface_destroy(s->wl);
   while (s->buffers) buffer_destroy(s->buffers);
@@ -1072,16 +1156,39 @@ RS_API void rs_surface_update_config(rs_display_t *d, int32_t sid, int width, in
 RS_API void rs_surface_set_visible(rs_display_t *d, int32_t sid, int visible) {
   rs_surface *s = find_layer(d, sid);
   if (!s || s->hidden == !visible) return;
+  if (visible) {
+    /* Unmapping invalidated every configure sent before it. Drain those while
+     * on_layer_configure still ignores them: acking one is a protocol error. */
+    if (wl_display_roundtrip(d->wl) < 0) {
+      display_lost(d);
+      return;
+    }
+    if (s->closed) return;
+  }
   s->hidden = !visible;
   if (s->hidden) {
     abort_frame(s);
     cancel_frame_callback(s);
-    s->configured = false;
+    s->configured = s->mapped = false;
+    s->last = NULL; /* the next frame must not be a partial one */
     wl_surface_attach(s->wl, NULL, 0, 0);
   } else {
     /* Unmapping reset the role state, so start over as if newly created. */
     send_config(s);
   }
+  wl_surface_commit(s->wl);
+  rs_display_flush(d);
+}
+
+RS_API void rs_surface_set_layer(rs_display_t *d, int32_t sid, int layer, uint32_t anchor) {
+  rs_surface *s = find_layer(d, sid);
+  if (!s || layer < 0 || layer > 3 || anchor > 15 || !size_ok(anchor, s->cfg.width, s->cfg.height))
+    return;
+  s->anchor = anchor;
+  if (d->shell_version >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
+    zwlr_layer_surface_v1_set_layer(s->layer, (uint32_t)layer);
+  zwlr_layer_surface_v1_set_anchor(s->layer, anchor);
+  if (s->hidden) return;
   wl_surface_commit(s->wl);
   rs_display_flush(d);
 }
@@ -1110,7 +1217,7 @@ RS_API void rs_surface_get_size(rs_display_t *d, int32_t sid, int *w, int *h, in
   if (configured) *configured = s && s->configured && !s->closed;
 }
 
-RS_API int rs_surface_get_scale(rs_display_t *d, int32_t sid) {
+RS_API double rs_surface_get_scale(rs_display_t *d, int32_t sid) {
   rs_surface *s = find_surface(d, sid);
   return s ? s->scale : 0;
 }
@@ -1150,7 +1257,32 @@ static void add_frame_callback(rs_surface *s) {
   wl_callback_add_listener(s->frame_cb, &frame_listener, s);
 }
 
-RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid) {
+static int imax(int a, int b) { return a > b ? a : b; }
+static int imin(int a, int b) { return a < b ? a : b; }
+static bool rect_empty(rs_rect r) { return r.x1 <= r.x0 || r.y1 <= r.y0; }
+static rs_rect rect_union(rs_rect a, rs_rect b) {
+  if (rect_empty(a)) return b;
+  if (rect_empty(b)) return a;
+  return (rs_rect){imin(a.x0, b.x0), imin(a.y0, b.y0), imax(a.x1, b.x1), imax(a.y1, b.y1)};
+}
+
+/* Copy r between two buffers of the same size. */
+static void copy_pixels(const rs_buffer *src, rs_buffer *dst, rs_rect r) {
+  if (rect_empty(r)) return;
+  cairo_surface_flush(src->image);
+  cairo_surface_flush(dst->image);
+  size_t stride = (size_t)cairo_image_surface_get_stride(dst->image);
+  const unsigned char *from = cairo_image_surface_get_data(src->image);
+  unsigned char *to = cairo_image_surface_get_data(dst->image);
+  for (int y = r.y0; y < r.y1; y++) {
+    size_t at = (size_t)y * stride + (size_t)r.x0 * 4;
+    memcpy(to + at, from + at, (size_t)(r.x1 - r.x0) * 4);
+  }
+  cairo_surface_mark_dirty(dst->image);
+}
+
+/* damage: logical x, y, w, h; NULL redraws everything. */
+static int begin_frame(rs_display_t *d, int32_t sid, const double *damage) {
   rs_surface *s = find_surface(d, sid);
   if (!s || s->closed || (s->display && s->display->dead)) return -1;
   if (!s->configured || s->hidden) return 0;
@@ -1163,14 +1295,40 @@ RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid) {
     cairo_destroy(cr);
     return -1;
   }
+  double sx = (double)b->w / s->w, sy = (double)b->h / s->h;
+  bool partial = damage && s->last && buffer_fits(s, s->last);
+  s->damage = (rs_rect){0, 0, b->w, b->h};
+  if (partial) {
+    /* Carry over what changed since this buffer was shown, then redraw only
+     * the damage, widened by a pixel for antialiased edges. */
+    if (b != s->last) copy_pixels(s->last, b, b->stale);
+    double x1 = fmin((damage[0] + damage[2]) * sx + 1, b->w);
+    double y1 = fmin((damage[1] + damage[3]) * sy + 1, b->h);
+    s->damage = (rs_rect){(int)floor(fmin(fmax(damage[0] * sx - 1, 0), b->w)),
+                          (int)floor(fmin(fmax(damage[1] * sy - 1, 0), b->h)), (int)ceil(fmax(x1, 0)),
+                          (int)ceil(fmax(y1, 0))};
+    if (rect_empty(s->damage)) s->damage = (rs_rect){0, 0, 0, 0};
+    cairo_rectangle(cr, s->damage.x0, s->damage.y0, s->damage.x1 - s->damage.x0,
+                    s->damage.y1 - s->damage.y0);
+    cairo_clip(cr);
+  }
   cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
   cairo_paint(cr);
   cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
   cairo_set_antialias(cr, CAIRO_ANTIALIAS_BEST);
-  cairo_scale(cr, s->scale, s->scale);
+  cairo_scale(cr, sx, sy);
   s->cr = cr;
   s->cur = b;
-  return 1;
+  return partial ? 2 : 1;
+}
+
+RS_API int rs_surface_begin_frame(rs_display_t *d, int32_t sid) {
+  return begin_frame(d, sid, NULL);
+}
+RS_API int rs_surface_begin_frame_damage(rs_display_t *d, int32_t sid, double x, double y, double w,
+                                         double h) {
+  bool finite = isfinite(x) && isfinite(y) && isfinite(w) && isfinite(h);
+  return begin_frame(d, sid, finite ? (double[]){x, y, w, h} : NULL);
 }
 
 static void pop_entry(rs_surface *s) {
@@ -1189,31 +1347,41 @@ RS_API int rs_surface_end_frame(rs_display_t *d, int32_t sid, int request_frame_
   rs_buffer *b = s->cur;
   cairo_status_t status = cairo_status(s->cr);
   cairo_surface_flush(b->image);
+  s->cur = NULL;
   abort_frame(s);
   s->last = b;
+  for (rs_buffer *o = s->buffers; o; o = o->next) o->stale = rect_union(o->stale, s->damage);
+  b->stale = (rs_rect){0, 0, 0, 0};
   if (status != CAIRO_STATUS_SUCCESS)
     fprintf(stderr, "react-shell: cairo: %s\n", cairo_status_to_string(status));
   if (!s->display) return status == CAIRO_STATUS_SUCCESS ? 0 : -1;
   if (s->display->dead || s->closed) return -1;
 
-  if (s->applied_scale != s->scale) {
-    wl_surface_set_buffer_scale(s->wl, s->scale);
-    s->applied_scale = s->scale;
+  if (s->viewport) {
+    /* From the buffer, not s->w: a configure may have arrived mid-frame. */
+    int dw = (int)lround(b->w / s->scale), dh = (int)lround(b->h / s->scale);
+    if (buffer_fits(s, b)) dw = s->w, dh = s->h;
+    if (dw != s->dest_w || dh != s->dest_h)
+      wp_viewport_set_destination(s->viewport, s->dest_w = dw, s->dest_h = dh);
+  } else if (s->applied_scale != (int)s->scale) {
+    s->applied_scale = (int)s->scale;
+    wl_surface_set_buffer_scale(s->wl, s->applied_scale);
   }
   wl_surface_attach(s->wl, b->wl, 0, 0);
   if (s->display->compositor_version >= 4)
-    wl_surface_damage_buffer(s->wl, 0, 0, b->w, b->h);
+    wl_surface_damage_buffer(s->wl, s->damage.x0, s->damage.y0, s->damage.x1 - s->damage.x0,
+                             s->damage.y1 - s->damage.y0);
   else
     wl_surface_damage(s->wl, 0, 0, INT32_MAX, INT32_MAX);
   if (request_frame_callback) add_frame_callback(s);
-  b->busy = true;
+  b->busy = s->mapped = true;
   wl_surface_commit(s->wl);
   return rs_display_flush(d);
 }
 
 RS_API int rs_surface_request_frame(rs_display_t *d, int32_t sid) {
   rs_surface *s = find_layer(d, sid);
-  if (!s || s->hidden || !s->configured) return -1;
+  if (!s || s->hidden || !s->mapped) return -1; /* nothing on screen: no frames */
   if (s->frame_cb) return 0;
   add_frame_callback(s);
   wl_surface_commit(s->wl);
@@ -1370,23 +1538,31 @@ RS_API void rs_draw_rounded_rect(rs_display_t *d, int32_t sid, double x, double 
   cairo_fill(cr);
 }
 
-RS_API void rs_draw_linear_gradient(rs_display_t *d, int32_t sid, double x, double y, double w,
-                                    double h, double rtl, double rtr, double rbr, double rbl,
-                                    double angle_deg, double r1, double g1, double b1, double a1,
-                                    double r2, double g2, double b2, double a2) {
+RS_API void rs_draw_linear_gradient_stops(rs_display_t *d, int32_t sid, double x, double y,
+                                          double w, double h, double rtl, double rtr, double rbr,
+                                          double rbl, double angle_deg, const double *stops,
+                                          int count) {
   cairo_t *cr = cr_of(d, sid);
-  if (!cr || !box_ok(x, y, w, h) || !isfinite(angle_deg)) return;
+  if (!cr || !box_ok(x, y, w, h) || !isfinite(angle_deg) || !stops || count < 1) return;
   double rad = angle_deg * PI / 180, dx = sin(rad), dy = -cos(rad);
   double half = (fabs(w * dx) + fabs(h * dy)) / 2, cx = x + w / 2, cy = y + h / 2;
   cairo_pattern_t *p = cairo_pattern_create_linear(cx - dx * half, cy - dy * half, cx + dx * half,
                                                    cy + dy * half);
-  cairo_pattern_add_color_stop_rgba(p, 0, r1, g1, b1, a1);
-  cairo_pattern_add_color_stop_rgba(p, 1, r2, g2, b2, a2);
+  for (int i = 0; i < count; i++, stops += 5)
+    cairo_pattern_add_color_stop_rgba(p, stops[0], stops[1], stops[2], stops[3], stops[4]);
   cairo_set_source(cr, p);
   cairo_pattern_destroy(p);
   cairo_new_path(cr);
   rounded_path(cr, x, y, w, h, rtl, rtr, rbr, rbl);
   cairo_fill(cr);
+}
+
+RS_API void rs_draw_linear_gradient(rs_display_t *d, int32_t sid, double x, double y, double w,
+                                    double h, double rtl, double rtr, double rbr, double rbl,
+                                    double angle_deg, double r1, double g1, double b1, double a1,
+                                    double r2, double g2, double b2, double a2) {
+  const double stops[10] = {0, r1, g1, b1, a1, 1, r2, g2, b2, a2};
+  rs_draw_linear_gradient_stops(d, sid, x, y, w, h, rtl, rtr, rbr, rbl, angle_deg, stops, 2);
 }
 
 RS_API void rs_draw_stroke_rounded_rect(rs_display_t *d, int32_t sid, double x, double y, double w,
@@ -1436,6 +1612,42 @@ RS_API void rs_draw_arc(rs_display_t *d, int32_t sid, double cx, double cy, doub
     cairo_arc_negative(cr, cx, cy, radius, start_rad, fmax(end_rad, start_rad - 2 * PI));
   cairo_stroke(cr);
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+}
+
+RS_API void rs_draw_path(rs_display_t *d, int32_t sid, const double *ops, int len, double line_w,
+                         double r, double g, double b, double a) {
+  static const int argc[] = {2, 2, 6, 5, 0};
+  cairo_t *cr = cr_of(d, sid);
+  if (!cr || !ops || !(a > 0)) return;
+  for (int i = 0; i < len; i++)
+    if (!isfinite(ops[i])) return;
+  cairo_new_path(cr);
+  for (int i = 0; i < len;) {
+    int op = (int)ops[i++];
+    if (op < 0 || op > 4 || i + argc[op] > len) break;
+    const double *v = ops + i;
+    switch (op) {
+    case 0: cairo_move_to(cr, v[0], v[1]); break;
+    case 1: cairo_line_to(cr, v[0], v[1]); break;
+    case 2: cairo_curve_to(cr, v[0], v[1], v[2], v[3], v[4], v[5]); break;
+    case 3:
+      if (v[2] > 0) cairo_arc(cr, v[0], v[1], v[2], v[3], v[4]);
+      break;
+    case 4: cairo_close_path(cr); break;
+    }
+    i += argc[op];
+  }
+  cairo_set_source_rgba(cr, r, g, b, a);
+  if (line_w > 0) {
+    cairo_set_line_width(cr, line_w);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+    cairo_stroke(cr);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+    cairo_set_line_join(cr, CAIRO_LINE_JOIN_MITER);
+  } else {
+    cairo_fill(cr);
+  }
 }
 
 /* ======================================================================== */
@@ -1617,9 +1829,10 @@ RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, dou
 #define DEFAULT_FONTS "IBM Plex Sans, Noto Sans, sans-serif"
 
 typedef struct {
-  double size, max_w, max_h, line_height;
+  double size, max_w, max_h, line_height, letter_spacing;
   int32_t weight, align, ellipsize, max_lines;
-} text_params;
+} text_params; /* hashed as bytes: no padding */
+_Static_assert(sizeof(text_params) == 5 * 8 + 4 * 4, "text_params has padding");
 
 typedef struct {
   char *key; /* params, font\0, text\0 */
@@ -1661,10 +1874,15 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
   pango_font_description_set_weight(fd, (PangoWeight)p->weight);
   pango_layout_set_font_description(l, fd);
   pango_font_description_free(fd);
-  if (p->line_height > 0) {
-    double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
+  if (p->line_height > 0 || p->letter_spacing != 0) {
     PangoAttrList *attrs = pango_attr_list_new();
-    pango_attr_list_insert(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
+    if (p->line_height > 0) {
+      double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
+      pango_attr_list_insert(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
+    }
+    if (p->letter_spacing != 0)
+      pango_attr_list_insert(attrs,
+                             pango_attr_letter_spacing_new((int)(p->letter_spacing * PANGO_SCALE)));
     pango_layout_set_attributes(l, attrs);
     pango_attr_list_unref(attrs);
   }
@@ -1699,6 +1917,7 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
   p.max_w = ceil(sane_extent(p.max_w) - 0.01);
   p.max_h = ceil(sane_extent(p.max_h) - 0.01);
   p.line_height = sane_extent(p.line_height);
+  p.letter_spacing = fabs(p.letter_spacing) < 1000 && p.letter_spacing != 0 ? p.letter_spacing : 0;
   p.weight = p.weight < 1 ? 400 : p.weight > 1000 ? 1000 : p.weight;
   p.max_w = p.max_w > 0 ? p.max_w : 0; /* also normalises -0.0 for the key */
   p.max_h = p.max_h > 0 ? p.max_h : 0;
@@ -1744,17 +1963,20 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
   return e;
 }
 
-RS_API void rs_draw_text(rs_display_t *d, int32_t sid, const char *text, double x, double y,
-                         double max_w, double max_h, const char *font_family, double font_size,
-                         int font_weight, double r, double g, double b, double a, int align,
-                         int ellipsize, double line_height) {
+RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, double x, double y,
+                            double max_w, double max_h, const char *font_family, double font_size,
+                            int font_weight, double r, double g, double b, double a, int align,
+                            int ellipsize, double line_height, int max_lines,
+                            double letter_spacing) {
   cairo_t *cr = cr_of(d, sid);
   if (!cr || !text || !*text || !isfinite(x) || !isfinite(y) || !(a > 0)) return;
   cairo_matrix_t m;
   cairo_get_matrix(cr, &m);
   if (fabs(m.xx * m.yy - m.xy * m.yx) < 1e-4) return; /* scaled to nothing */
   text_params p = {.size = font_size, .max_w = max_w, .max_h = max_h, .line_height = line_height,
-                   .weight = font_weight, .align = align, .ellipsize = !!ellipsize};
+                   .letter_spacing = letter_spacing, .weight = font_weight, .align = align,
+                   .ellipsize = ellipsize || max_lines > 0,
+                   .max_lines = max_lines > 0 ? max_lines : 0};
   const text_entry *e = text_layout(text, font_family, p);
   if (!e) return;
   if (!(sane_extent(max_w) > 0)) x -= align == 1 ? e->w / 2 : align == 2 ? e->w : 0;
@@ -1770,11 +1992,19 @@ RS_API void rs_draw_text(rs_display_t *d, int32_t sid, const char *text, double 
   cairo_new_path(cr);
 }
 
+RS_API void rs_draw_text(rs_display_t *d, int32_t sid, const char *text, double x, double y,
+                         double max_w, double max_h, const char *font_family, double font_size,
+                         int font_weight, double r, double g, double b, double a, int align,
+                         int ellipsize, double line_height) {
+  rs_draw_text_ex(d, sid, text, x, y, max_w, max_h, font_family, font_size, font_weight, r, g, b, a,
+                  align, ellipsize, line_height, 0, 0);
+}
+
 RS_API void rs_measure_text_ex(const char *text, const char *font_family, double font_size,
                                int font_weight, double max_w, double line_height, int max_lines,
-                               double *out_w, double *out_h) {
+                               double letter_spacing, double *out_w, double *out_h) {
   text_params p = {.size = font_size, .max_w = max_w, .line_height = line_height,
-                   .weight = font_weight, .ellipsize = max_lines > 0,
+                   .letter_spacing = letter_spacing, .weight = font_weight, .ellipsize = max_lines > 0,
                    .max_lines = max_lines > 0 ? max_lines : 0};
   const text_entry *e = text_layout(text, font_family, p);
   if (out_w) *out_w = e ? ceil(e->w) : 0;
@@ -1783,7 +2013,7 @@ RS_API void rs_measure_text_ex(const char *text, const char *font_family, double
 
 RS_API void rs_measure_text(const char *text, const char *font_family, double font_size,
                             int font_weight, double max_w, double *out_w, double *out_h) {
-  rs_measure_text_ex(text, font_family, font_size, font_weight, max_w, 0, 0, out_w, out_h);
+  rs_measure_text_ex(text, font_family, font_size, font_weight, max_w, 0, 0, 0, out_w, out_h);
 }
 
 RS_API void rs_clear_caches(void) {
