@@ -208,20 +208,17 @@ describe('MetricsCollector & formatPerfMarkdown', () => {
 });
 
 describe('parseBenchArgs', () => {
-  test('parses --json and --live-hyprland flags', () => {
+  test('parses --json', () => {
     expect(parseBenchArgs([])).toEqual({
       jsonPath: undefined,
-      liveHyprland: false,
     });
 
-    expect(parseBenchArgs(['--live-hyprland', '--json'])).toEqual({
+    expect(parseBenchArgs(['--json'])).toEqual({
       jsonPath: DEFAULT_ARTIFACT_REPORT_PATH,
-      liveHyprland: true,
     });
 
     const parsed = parseBenchArgs(['--json', 'artifacts/out.json']);
     expect(parsed.jsonPath?.endsWith('artifacts/out.json')).toBe(true);
-    expect(parsed.liveHyprland).toBe(false);
 
     const parsedEq = parseBenchArgs(['--json=custom.json']);
     expect(parsedEq.jsonPath?.endsWith('custom.json')).toBe(true);

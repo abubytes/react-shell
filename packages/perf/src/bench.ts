@@ -13,7 +13,6 @@ const PACKAGES_DIR = resolve(import.meta.dir, '../..');
 
 export interface BenchCliOptions {
   jsonPath?: string;
-  liveHyprland: boolean;
   idleDurationMs?: number;
 }
 
@@ -22,7 +21,6 @@ export interface BenchSuiteReport {
   platform: string;
   arch: string;
   runtime: string;
-  liveHyprland: boolean;
   availablePackages: Record<string, boolean>;
   packageNotes: Record<string, string>;
   entries: BenchmarkReportEntry[];
@@ -63,13 +61,10 @@ async function loadWorkspacePackage<T = Record<string, unknown>>(
 
 export function parseBenchArgs(argv: readonly string[]): BenchCliOptions {
   let jsonPath: string | undefined;
-  let liveHyprland = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === '--live-hyprland') {
-      liveHyprland = true;
-    } else if (arg === '--json') {
+    if (arg === '--json') {
       const next = argv[i + 1];
       if (next && !next.startsWith('--')) {
         jsonPath = resolve(next);
@@ -83,7 +78,7 @@ export function parseBenchArgs(argv: readonly string[]): BenchCliOptions {
     }
   }
 
-  return { jsonPath, liveHyprland };
+  return { jsonPath };
 }
 
 const REALISTIC_BAR_CLASSES = [
@@ -546,98 +541,72 @@ function runAnimationBenchmark(
   return { entry, clock };
 }
 
-async function runNativeRenderBenchmark(
-  nativeMod: Record<string, unknown> | null,
-  liveHyprland: boolean,
-  err?: string,
-): Promise<BenchmarkReportEntry> {
-  if (!nativeMod) {
-    return new MetricsCollector('Cairo + Pango Render (1920x52)', { unit: 'ms' }).finish({
-      status: 'skipped',
-      notes: err ? `@react-shell/native unavailable: ${err}` : '@react-shell/native not built yet',
-    });
-  }
+/** A bar like the demo shell's, drawn whole into memory. On a compositor, see demo-bench.ts. */
+function runNativeRenderBenchmark(nativeMod: Record<string, unknown> | null, err?: string): BenchmarkReportEntry {
+  const name = 'Cairo + Pango Render (1920x52)';
+  const skip = (notes: string) => new MetricsCollector(name, { unit: 'ms' }).finish({ status: 'skipped', notes });
+  if (!nativeMod) return skip(err ? `@react-shell/native unavailable: ${err}` : '@react-shell/native not built yet');
 
-  const hasWayland = Boolean(process.env.WAYLAND_DISPLAY);
-  const useLiveWayland = liveHyprland && hasWayland;
-
-  const createOffscreen = (nativeMod.createOffscreenSurface ??
-    nativeMod.createCairoSurface ??
-    nativeMod.createSurface) as ((opts: Record<string, unknown>) => Record<string, unknown>) | undefined;
-
-  if (typeof createOffscreen !== 'function') {
-    return new MetricsCollector('Cairo + Pango Render (1920x52)', { unit: 'ms' }).finish({
-      status: 'skipped',
-      notes: '@react-shell/native loaded but missing surface factory export',
-    });
-  }
+  const { OffscreenSurface } = nativeMod as typeof import('@react-shell/native');
+  if (typeof OffscreenSurface !== 'function') return skip('@react-shell/native has no OffscreenSurface');
 
   const FRAMES = 240;
-  let surface: Record<string, unknown> | null = null;
+  const islands = [
+    { x: 12, width: 420, texts: ['1', '2', '3', '4', '5', 'Desktop'] },
+    { x: 780, width: 360, texts: ['Thursday · Dec 10', '23:08:14', 'Nothing playing'] },
+    { x: 1468, width: 440, texts: ['42%', '57%', '72%', 'Ethernet'] },
+  ];
+  const rgba = (r: number, g: number, b: number, a: number) => ({ r, g, b, a });
+  const white = rgba(1, 1, 1, 1);
+
+  let surface: InstanceType<typeof OffscreenSurface>;
   try {
-    surface = createOffscreen({
-      width: 1920,
-      height: 52,
-      live: useLiveWayland,
-      layer: 'top',
-      anchor: ['top', 'left', 'right'],
-    });
+    surface = new OffscreenSurface(1920, 52);
   } catch (createErr) {
-    return new MetricsCollector('Cairo + Pango Render (1920x52)', { unit: 'ms' }).finish({
-      status: 'skipped',
-      notes: `Native surface init failed: ${createErr instanceof Error ? createErr.message : String(createErr)}`,
-    });
+    return skip(`Native surface init failed: ${createErr instanceof Error ? createErr.message : String(createErr)}`);
   }
-
-  const renderFrameFn = (surface?.renderFrame ??
-    surface?.render ??
-    nativeMod.renderFrame ??
-    nativeMod.drawFrame) as ((...args: unknown[]) => void) | undefined;
-
-  if (typeof renderFrameFn !== 'function') {
-    if (typeof surface?.destroy === 'function') (surface.destroy as () => void)();
-    return new MetricsCollector('Cairo + Pango Render (1920x52)', { unit: 'ms' }).finish({
-      status: 'skipped',
-      notes: '@react-shell/native surface missing renderFrame()/render()',
-    });
-  }
-
-  const scene = {
-    width: 1920,
-    height: 52,
-    islands: [
-      { x: 12, y: 6, width: 420, height: 40, radius: 14, glass: true, workspaces: 6, activeWorkspace: 2 },
-      { x: 780, y: 6, width: 360, height: 40, radius: 20, glass: true, label: 'Thu Dec 10  23:08' },
-      { x: 1468, y: 6, width: 440, height: 40, radius: 14, glass: true, audioLevel: 0.72 },
-    ],
+  const g = surface.draw;
+  const drawBar = (frame: number) => {
+    for (const { x, width, texts } of islands) {
+      g.shadow(x, 6, width, 40, 16, { offsetX: 0, offsetY: 10, blur: 15, color: rgba(0, 0, 0, 0.1) });
+      g.roundedRect(x, 6, width, 40, 16, rgba(0.07, 0.07, 0.12, 0.9));
+      g.strokeRoundedRect(x, 6, width, 40, 16, 1, rgba(1, 1, 1, 0.1));
+      texts.forEach((text, i) => {
+        // One label that isn't in the text cache, as a clock's isn't.
+        const label = text.includes(':') ? `23:${String(frame % 60).padStart(2, '0')}:14` : text;
+        g.text(label, x + 16 + (i * (width - 32)) / texts.length, 17, white, { size: 13, weight: 500 });
+      });
+    }
+    const level = 0.25 + ((frame % 60) / 60) * 0.75;
+    g.linearGradient(1600, 23, 56 * level, 6, 3, 90, [
+      { offset: 0, color: rgba(0.39, 0.4, 0.95, 1) },
+      { offset: 1, color: rgba(0.13, 0.83, 0.93, 1) },
+    ]);
   };
 
-  const collector = new MetricsCollector(
-    `Cairo + Pango Render (${useLiveWayland ? 'Wayland' : 'Offscreen'} 1920x52)`,
-    { unit: 'ms' },
-  );
-  collector.start();
-
-  for (let frame = 0; frame < FRAMES; frame++) {
-    scene.islands[2]!.audioLevel = 0.25 + ((frame % 60) / 60) * 0.75;
-    collector.measure(() => {
-      renderFrameFn.call(surface, scene);
+  const collector = new MetricsCollector(name, { unit: 'ms' });
+  try {
+    for (let warmUp = 0; warmUp < 20; warmUp++) {
+      surface.beginFrame();
+      drawBar(warmUp);
+      surface.endFrame();
+    }
+    collector.start();
+    for (let frame = 0; frame < FRAMES; frame++) {
+      collector.measure(() => {
+        surface.beginFrame();
+        drawBar(frame);
+        surface.endFrame();
+      });
+    }
+    return collector.finish({
+      throughputLabel: 'FPS',
+      details: { frames: FRAMES, width: 1920, height: 52, mode: 'offscreen' },
+      notes: `${FRAMES} whole frames of a bar, in memory`,
     });
+  } finally {
+    surface.destroy();
   }
-
-  const entry = collector.finish({
-    throughputLabel: 'FPS',
-    details: { frames: FRAMES, width: 1920, height: 52, mode: useLiveWayland ? 'wayland' : 'offscreen' },
-    notes: `${FRAMES} frames (${useLiveWayland ? 'live Hyprland' : 'offscreen Cairo+Pango'})`,
-  });
-
-  if (typeof surface?.destroy === 'function') {
-    (surface.destroy as () => void)();
-  } else if (typeof surface?.dispose === 'function') {
-    (surface.dispose as () => void)();
-  }
-
-  return entry;
 }
 
 async function runIdleOverheadCheck(durationMs = 1500): Promise<BenchmarkReportEntry> {
@@ -712,7 +681,7 @@ export async function runBenchmarks(options: BenchCliOptions): Promise<BenchSuit
   const animResult = runAnimationBenchmark(animRes.mod, styleRes.mod, animRes.error);
   entries.push(animResult.entry);
 
-  entries.push(await runNativeRenderBenchmark(nativeRes.mod, options.liveHyprland, nativeRes.error));
+  entries.push(runNativeRenderBenchmark(nativeRes.mod, nativeRes.error));
   entries.push(await runIdleOverheadCheck(options.idleDurationMs ?? 1500));
 
   const runtime = typeof Bun !== 'undefined' ? `Bun ${Bun.version}` : `Node ${process.version}`;
@@ -721,7 +690,6 @@ export async function runBenchmarks(options: BenchCliOptions): Promise<BenchSuit
     metadata: {
       Runtime: runtime,
       Platform: `${process.platform}/${process.arch}`,
-      Hyprland: options.liveHyprland && Boolean(process.env.WAYLAND_DISPLAY) ? 'live' : 'offscreen',
       Packages: Object.entries(availablePackages)
         .map(([k, ok]) => `${k}:${ok ? 'ok' : 'unavailable'}`)
         .join(', '),
@@ -733,7 +701,6 @@ export async function runBenchmarks(options: BenchCliOptions): Promise<BenchSuit
     platform: process.platform,
     arch: process.arch,
     runtime,
-    liveHyprland: options.liveHyprland && Boolean(process.env.WAYLAND_DISPLAY),
     availablePackages,
     packageNotes,
     entries,
