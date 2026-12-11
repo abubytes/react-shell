@@ -8,7 +8,7 @@ import {
   type BenchmarkReportEntry,
 } from './metrics.ts';
 
-export const DEFAULT_ARTIFACT_REPORT_PATH = '/home/duck/code/react-shell/artifacts/perf-report.json';
+export const DEFAULT_ARTIFACT_REPORT_PATH = new URL('../../../artifacts/perf-report.json', import.meta.url).pathname;
 const PACKAGES_DIR = resolve(import.meta.dir, '../..');
 
 export interface BenchCliOptions {

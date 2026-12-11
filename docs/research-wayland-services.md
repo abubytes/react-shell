@@ -1,7 +1,7 @@
 # Phase 1 Research (Lane 4): Wayland Layer-Shell Architecture, Frame-Clock Animation Engine, & Linux Desktop Services
 
 **Target Repository:** `/home/duck/code/react-shell`  
-**Host Verified:** `duck` (`cheaper-german`, Ubuntu 24.04 LTS, Linux x86_64, Bun 1.4.4, GCC 13.3.0, Wayland 1.24.0)  
+**Host Verified:** (Ubuntu 24.04 LTS, Linux x86_64, Bun 1.4.4, GCC 13.3.0, Wayland 1.24.0)  
 **Scope:** `@react-shell/native`, `@react-shell/core` (input/surface host integration), `@react-shell/animation`, `@react-shell/services`, and `@react-shell/web` parity hooks.
 
 ---
