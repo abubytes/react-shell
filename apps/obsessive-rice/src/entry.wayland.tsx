@@ -12,6 +12,7 @@ import { ToastLayer } from './popups/Toasts.tsx';
 import { Launcher } from './popups/Launcher.tsx';
 import { Background } from './desktop/Background.tsx';
 import { FingerBite } from './popups/FingerBite.tsx';
+import { NotiCenter } from './popups/NotiCenter.tsx';
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -34,6 +35,7 @@ function Rice() {
               {bg}
               {want('infobar') ? <InfoBar output={m.name} width={m.width} screenHeight={m.height} /> : null}
               {want('toasts') ? <ToastLayer output={m.name} screenWidth={m.width} /> : null}
+              {want('noticenter') ? <NotiCenter output={m.name} width={m.width} height={m.height} /> : null}
             </Fragment>
           );
         return (

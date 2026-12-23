@@ -1,6 +1,9 @@
 // InfoBar.qml: the 1fr strip's panel. Left column: active timeblock, day grid
 // (HourBars hourCols), task list; right: WorkstationsStrip; below: the prompt-duck
 // strip and the info-workspace nav. Layout heights follow InfoBar.qml exactly.
+import { BellRow, InboxRow, NotiPanel } from '../popups/NotiCenter.tsx';
+import { notif } from '../rice/notifications.ts';
+import { BarContext } from '../ui/HoverPopup.tsx';
 import { join } from 'node:path';
 import { Image, Pressable, ScrollView, Surface, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
@@ -122,14 +125,8 @@ function WorkstationsStrip({ height, activeId }: { height: number; activeId: str
           {sep}
         </View>
       ))}
-      <View style={{ height: 26, alignItems: 'center', justifyContent: 'center' }}>
-        <T color={C.muted} family={F.mono} size={11}>{'\uf0f3'}</T>
-        {sep}
-      </View>
-      <View style={{ height: 22, alignItems: 'center', justifyContent: 'center' }}>
-        <T color={C.muted} family={F.mono} size={11}>{'\uf0e0'}</T>
-        {sep}
-      </View>
+      <BellRow width={W} />
+      <InboxRow width={W} />
       <ScrollView style={{ width: W, flex: 1 }}>
         {sorted.map((w) => {
           const on = w.id === activeId;
@@ -206,6 +203,7 @@ const BOTTOM = process.env.RICE_PORT_INFO_BOTTOM === '1';
 
 export function InfoBar({ output, width, screenHeight }: { output: string; width: number; screenHeight: number }) {
   const lay = useStore(layoutFile, (s) => s.data);
+  const centreOpen = useStore(notif, (s) => s.centreOpen);
   const roles = useStore(workstationsFile, (s) => s.data.monitors);
   const list = useStore(workstationsFile, (s) => s.data.workstations);
   const mainName = monitorNameForRole(roles, 'main');
@@ -226,10 +224,13 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   return (
     // RICE_PORT_INFO_BOTTOM=1 parks the panel at the screen bottom (no exclusive zone) so the
     // headless comparison can show it whole under the real InfoBar; normal runs anchor top.
+    <BarContext.Provider value={{ output, width }}>
     <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H}>
       <View style={{ width, height: H, backgroundColor: C.base }}>
         <View style={{ flexDirection: 'row', height: mainPane }}>
           <View style={{ width: leftW, height: mainPane }}>
+            {/* NotiPanel autoClose: the centre opens over the left column, from the bell. */}
+            {centreOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><NotiPanel width={leftW} height={mainPane} autoClose /></View> : null}
             {showTimeblock ? <ActiveTimeblock showTimer={!showTimeline} /> : null}
             {showTimeblock ? sep : null}
             {showTimeline ? <HourBars width={leftW} height={tlH} /> : null}
@@ -243,5 +244,6 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
         <InfoWorkspaceNav output={output} width={width} />
       </View>
     </Surface>
+    </BarContext.Provider>
   );
 }

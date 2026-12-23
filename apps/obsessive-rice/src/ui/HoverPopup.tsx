@@ -19,7 +19,7 @@ export const BarContext = createContext<{ output: string; width: number }>({ out
  */
 export const SideAnchor = createContext<{ output: string; centerY: number; topInset: number; screenH: number }>({ output: '', centerY: 0, topInset: 0, screenH: 1440 });
 
-export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, side = 'bottom', openMs = 80, closeMs = 200 }: { widthHint?: number; popup: () => ReactNode; children: ReactNode; hPad?: number; vPad?: number; side?: 'bottom' | 'left'; openMs?: number; closeMs?: number }) {
+export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, side = 'bottom', openMs = 80, closeMs = 200, disabled = false }: { widthHint?: number; popup: () => ReactNode; children: ReactNode; hPad?: number; vPad?: number; side?: 'bottom' | 'left' | 'leftInScreen'; openMs?: number; closeMs?: number; disabled?: boolean }) {
   const { output, width: screenW } = useContext(BarContext);
   const sideAnchor = useContext(SideAnchor);
   const [popH, setPopH] = useState(0);
@@ -30,11 +30,11 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
   const [measured, setMeasured] = useState(widthHint > 0 ? widthHint + hPad * 2 : 0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const want = src || pop;
+    const want = !disabled && (src || pop);
     if (timer.current) clearTimeout(timer.current);
     if (want !== open) timer.current = setTimeout(() => setOpen(want), want ? openMs : closeMs);
     return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [src, pop, open]);
+  }, [src, pop, open, disabled]);
   const w = widthHint > 0 ? widthHint + hPad * 2 : measured;
   const left = rect ? Math.max(0, Math.min(screenW - w, Math.round(rect.x + rect.width / 2 - w / 2))) : 0;
   return (
@@ -42,6 +42,19 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
       {children}
       {open && rect && side === 'left' ? (
         <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: 0 }} exclusiveZone={0}>
+          <View
+            onHoverChange={setPop}
+            onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
+            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad, paddingVertical: vPad }}
+          >
+            <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
+          </View>
+        </Surface>
+      ) : null}
+      {/* HoverPopup preferredSide "left" for an item whose left is the same screen (the strip):
+          right edge at the item's left, centred on it vertically. Needs BarContext (output, width). */}
+      {open && rect && side === 'leftInScreen' ? (
+        <Surface namespace="obsessive-rice-popup" output={output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.round(rect.y + rect.height / 2 - popH / 2)), right: Math.round(screenW - rect.x) }} exclusiveZone={0}>
           <View
             onHoverChange={setPop}
             onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}

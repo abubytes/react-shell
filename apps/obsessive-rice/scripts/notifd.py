@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Owns org.freedesktop.Notifications on the session bus and prints each Notify as a JSON line.
 
-Only for buses where no notification daemon runs (the QML shell is the daemon on the real
-session; there the port watches passively instead). Close requests come back on stdin as
-"close <id>" lines and are signalled as NotificationClosed.
+Only for buses where no notification daemon runs: a private test bus with a test sender.
+On his real session the QML shell is the daemon and the port only watches.
+
+stdout, one JSON object per line:
+  {"notify": {...all Notify fields, scalar hints, image saved as a PNG file...}}
+  {"close": id}                      the sender called CloseNotification
+stdin, one command per line:
+  close <id> <reason>                1 expired, 2 dismissed, 3 closed
+  action <id> <key>                  ActionInvoked (the server closes it after, as Quickshell does)
 """
-import json, sys, threading
+import json, os, struct, sys, threading, zlib
 from gi.repository import Gio, GLib
 
 XML = """<node><interface name="org.freedesktop.Notifications">
@@ -18,47 +24,100 @@ XML = """<node><interface name="org.freedesktop.Notifications">
 <signal name="NotificationClosed"><arg type="u"/><arg type="u"/></signal>
 <signal name="ActionInvoked"><arg type="u"/><arg type="s"/></signal>
 </interface></node>"""
+PATH, IFACE = "/org/freedesktop/Notifications", "org.freedesktop.Notifications"
 node = Gio.DBusNodeInfo.new_for_xml(XML)
-state = {"next": 1, "conn": None}
+state = {"next": 1, "conn": None, "live": set()}
+IMG_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "rice-port-notif")
+
 
 def emit(obj):
     sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n"); sys.stdout.flush()
 
+
+def png(path, w, h, rowstride, alpha, data):
+    """image-data hint (iiibiiay) -> a PNG file the shell can load."""
+    ch = 4 if alpha else 3
+    raw = b"".join(b"\x00" + bytes(data[y * rowstride:y * rowstride + w * ch]) for y in range(h))
+    def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if alpha else 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 1)) + chunk(b"IEND", b""))
+
+
 def call(conn, sender, path, iface, method, params, inv):
     if method == "Notify":
         app, rid, icon, summary, body, actions, hints, timeout = params.unpack()
-        nid = rid or state["next"]
-        if not rid: state["next"] += 1
+        nid = rid if rid in state["live"] else state["next"]
+        if nid == state["next"]: state["next"] += 1
+        state["live"].add(nid)
+        image = ""
+        img = hints.get("image-data") or hints.get("image_data") or hints.get("icon_data")
+        if img:
+            try:
+                os.makedirs(IMG_DIR, exist_ok=True)
+                image = os.path.join(IMG_DIR, f"{nid}-{GLib.get_monotonic_time()}.png")
+                w, h, rs, alpha, _bits, _chans, data = img
+                png(image, w, h, rs, alpha, data)
+            except Exception:
+                image = ""
+        if not image:
+            image = hints.get("image-path") or hints.get("image_path") or ""
+        scalars = {k: v for k, v in hints.items() if isinstance(v, (str, int, float, bool))}
         urg = hints.get("urgency", 1)
-        emit({"id": nid, "app": app, "icon": icon or hints.get("image-path", ""), "summary": summary, "body": body,
-              "actions": [{"key": actions[i], "label": actions[i + 1]} for i in range(0, len(actions) - 1, 2)],
-              "urgency": ["low", "normal", "critical"][urg if urg in (0, 1, 2) else 1], "timeout": timeout})
+        emit({"notify": {
+            "id": nid, "appName": app, "appIcon": icon, "summary": summary, "body": body,
+            "actions": [{"identifier": actions[i], "text": actions[i + 1]} for i in range(0, len(actions) - 1, 2)],
+            "urgency": urg if urg in (0, 1, 2) else 1, "expireTimeout": timeout, "image": image,
+            "desktopEntry": hints.get("desktop-entry", ""), "transient": bool(hints.get("transient", False)),
+            "resident": bool(hints.get("resident", False)), "hints": scalars, "replaced": rid in state["live"] and rid == nid,
+        }})
         inv.return_value(GLib.Variant("(u)", (nid,)))
     elif method == "CloseNotification":
-        nid = params.unpack()[0]; emit({"close": nid})
-        conn.emit_signal(None, path, iface, "NotificationClosed", GLib.Variant("(uu)", (nid, 3)))
+        nid = params.unpack()[0]
+        if nid in state["live"]:
+            state["live"].discard(nid); emit({"close": nid})
+            conn.emit_signal(None, PATH, IFACE, "NotificationClosed", GLib.Variant("(uu)", (nid, 3)))
         inv.return_value(None)
     elif method == "GetCapabilities":
-        inv.return_value(GLib.Variant("(as)", (["body", "actions", "body-markup", "persistence"],)))
+        inv.return_value(GLib.Variant("(as)", (["actions", "action-icons", "body", "body-hyperlinks", "body-images",
+                                                "body-markup", "icon-static", "persistence", "inline-reply"],)))
     elif method == "GetServerInformation":
         inv.return_value(GLib.Variant("(ssss)", ("obsessive-rice-port", "react-shell", "0.1", "1.2")))
 
+
 def acquired(conn, name):
     state["conn"] = conn
-    conn.register_object("/org/freedesktop/Notifications", node.interfaces[0], call, None, None)
+    conn.register_object(PATH, node.interfaces[0], call, None, None)
+
 
 def lost(conn, name):
     emit({"error": "name taken"}); loop.quit()
 
+
+def closed(nid, reason):
+    if nid in state["live"]:
+        state["live"].discard(nid)
+        state["conn"].emit_signal(None, PATH, IFACE, "NotificationClosed", GLib.Variant("(uu)", (nid, reason)))
+    return False
+
+
+def invoked(nid, key):
+    if nid in state["live"]:
+        state["conn"].emit_signal(None, PATH, IFACE, "ActionInvoked", GLib.Variant("(us)", (nid, key)))
+    return False
+
+
 def stdin_reader():
     for line in sys.stdin:
-        parts = line.split()
-        if len(parts) == 2 and parts[0] in ("close", "action") and state["conn"]:
-            nid = int(parts[1]) if parts[0] == "close" else None
-            if nid is not None:
-                GLib.idle_add(lambda n=nid: state["conn"].emit_signal(None, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", GLib.Variant("(uu)", (n, 2))) and False)
+        parts = line.split(None, 2)
+        if len(parts) != 3 or not state["conn"]: continue
+        try: nid = int(parts[1])
+        except ValueError: continue
+        if parts[0] == "close": GLib.idle_add(closed, nid, int(parts[2]) if parts[2].strip().isdigit() else 2)
+        elif parts[0] == "action": GLib.idle_add(invoked, nid, parts[2].strip())
     GLib.idle_add(loop.quit)
 
-Gio.bus_own_name(Gio.BusType.SESSION, "org.freedesktop.Notifications", Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, acquired, lost)
+
+Gio.bus_own_name(Gio.BusType.SESSION, IFACE, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, acquired, lost)
 threading.Thread(target=stdin_reader, daemon=True).start()
 loop = GLib.MainLoop(); loop.run()

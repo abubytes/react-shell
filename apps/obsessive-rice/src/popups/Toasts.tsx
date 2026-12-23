@@ -1,136 +1,180 @@
-// ToastLayer.qml + ToastCard.qml + NotifTile.qml (arrival toasts on the info screen).
-// user intent (ToastLayer) -> one toast at a time over the InfoBar's left column,
-// "+N waiting" / "hide all" under it, a 5px tone stripe and a draining bar.
-// Strategy here: the QML shell owns org.freedesktop.Notifications, so the port
-// only *watches* Notify calls (react-shell's passive dbus-monitor reader) and never
-// claims the bus name; clicks dismiss locally. Voice-mail and blocker toasts need
-// the Toasts.qml policy engine and are not ported.
-import { useEffect, useState } from 'react';
-import { Image, Pressable, Surface, View } from '@react-shell/core';
-import { createNotificationService, useIcon, type NotificationItem } from '@react-shell/services';
-import { useSyncExternalStore } from 'react';
+// modules/notiCenter/ToastLayer.qml + ToastCard.qml.
+// user intent (ToastLayer) -> arrivals show at the top right of the desktop, over the
+// InfoBar's left column, leaving the strip with the bell clickable; mapped only while a
+// card is up, never taking keyboard focus; one card at a time with "+N waiting" and
+// "hide all" under it. Hovering holds the cards, but only a moving pointer does, for
+// 30 s at a time.
+// Strategy here: the surface is as tall as the card stack, so clicks outside pass through
+// like the QML mask. The card slides in from the right edge once (320 ms OutCubic) and
+// flashes its tone (900 ms OutQuad); the draining bar follows Toasts' `left`.
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, Surface, Text, View } from '@react-shell/core';
+import { useStore } from '@react-shell/services';
+import { Easing, useAnimatedStyle, useAnimatedValue, withTiming } from '@react-shell/animation';
 import { C, F, S } from '../theme.ts';
 import { T } from '../ui/common.tsx';
-import { shellPath } from '../rice/env.ts';
-import { join } from 'node:path';
-import { loadQmlJs } from '../rice/qmljs.ts';
+import { bodyPango, famOf, NotifButton, NotifText, NotifTile } from '../ui/notif.tsx';
+import * as Toasts from '../rice/toasts.ts';
+import { notif, openCentre } from '../rice/notifications.ts';
+import { popups } from '../rice/popups.ts';
 
-const NotifText = loadQmlJs<any>(`${shellPath}/modules/notiCenter/notifText.js`);
-export const notifications = createNotificationService({ defaultTimeoutMs: 8000 });
-if (process.env.RICE_PORT_DEMO_TOASTS === '1') {
-  // Fixture text only: nothing here comes from his notifications.
-  notifications.push({ appName: 'Telegram', summary: 'Demo sender', body: 'A short demo message body that wraps onto a second line to show the layout.', urgency: 'normal', timeoutMs: 600_000 });
-  notifications.push({ appName: 'notify-send', summary: 'رسالة تجريبية', body: 'نص عربي للتجربة فقط', urgency: 'critical', timeoutMs: 600_000 });
-} else if (process.env.RICE_PORT_NOTIFY_DAEMON === '1') {
-  // A private/test session bus with no daemon: own the name (scripts/notifd.py) so a test
-  // sender's notifications arrive as they do with the QML daemon. Never used on his real
-  // session, where the QML shell is the daemon.
-  const proc = Bun.spawn(['python3', join(import.meta.dir, '../../scripts/notifd.py')], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' });
-  const ids = new Map<number, number>();
-  (async () => {
-    let buf = '';
-    for await (const chunk of proc.stdout as any) {
-      buf += new TextDecoder().decode(chunk);
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        try {
-          const m = JSON.parse(line);
-          if (m.close) { const local = ids.get(m.close); if (local) notifications.dismiss(local); continue; }
-          if (!m.id) continue;
-          const ms = m.timeout > 0 ? Math.max(2500, m.timeout) : m.urgency === 'low' ? 5000 : 8000; // Toasts.qml policy
-          const item = notifications.push({ appName: m.app || 'unknown', summary: m.summary, body: m.body, icon: m.icon || undefined, urgency: m.urgency, timeoutMs: ms, actions: m.actions, replacesId: ids.get(m.id) });
-          ids.set(m.id, item.id);
-        } catch {}
-      }
+const ANIM = { fast: 120, normal: 200, slow: 320 };
+
+function ToastCard({ t, width }: { t: Toasts.Toast; width: number }) {
+  useStore(Toasts.toasts, (s) => s.rev);
+  const critical = t.urgency === 2;
+  const blocker = Toasts.isBlocker(t);
+  const voice = Toasts.isVoice(t);
+  const tone = blocker ? C.orange : voice ? C.mauve : critical ? C.red : t.urgency === 0 ? C.muted : C.accent;
+  const pad = S.toastPadding;
+  const bw = critical || blocker ? 2 : 1;
+
+  // Slide in once (the card remembers it in `entered`), flash on every new content.
+  const slide = useAnimatedValue(t.entered ? 0 : width + S.toastGap);
+  const flash = useAnimatedValue(0);
+  const pulse = useRef(-1);
+  useEffect(() => {
+    if (!t.entered) {
+      t.entered = true;
+      slide.animate(withTiming(0, { duration: ANIM.slow, easing: Easing.out(Easing.cubic) }));
     }
-  })().catch(() => {});
-  process.on('exit', () => proc.kill());
-} else {
-  void notifications.startDbusMonitor();
-}
+  }, [t, slide]);
+  useEffect(() => {
+    if (pulse.current === t.pulse) return;
+    const first = pulse.current === -1;
+    pulse.current = t.pulse;
+    if (first && t.entered && slide.value === 0) return; // carried over, already seen
+    flash.value = 0.45;
+    flash.animate(withTiming(critical || blocker ? 0.1 : 0, { duration: 900, easing: Easing.out(Easing.quad) }));
+  }, [t.pulse, critical, blocker, flash, slide, t.entered]);
+  const slideStyle = useAnimatedStyle(() => ({ transform: { translateX: slide.value } }), [slide]);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }), [flash]);
 
-const toneOf = (n: NotificationItem) => (n.urgency === 'critical' ? C.red : n.urgency === 'low' ? C.muted : C.accent);
-const fam = (s: string) => (NotifText.hasArabic(s) ? F.arabic : F.mono);
-const plain = (s: string) => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/\n{2,}/g, '\n').trim();
+  const [closeHov, setCloseHov] = useState(false);
+  const title = t.title;
+  const body = t.body;
+  const v = Toasts.voiceOf(t);
+  const speaking = Toasts.speaking(t);
+  const label = blocker ? 'BLOCKER · ' + t.app.toUpperCase() + (critical ? ' · CRITICAL' : '') : (voice ? 'VOICEMAIL · ' : critical ? 'CRITICAL · ' : '') + t.app;
+  const glyph = blocker ? '!' : !voice ? '' : speaking ? '\uf04d' : '\uf130';
+  const frac = Math.max(0, Math.min(1, t.left / Math.max(1, t.total)));
 
-function Tile({ n, tone, size }: { n: NotificationItem; tone: string; size: number }) {
-  const icon = useIcon(n.icon && !n.icon.startsWith('/') && !n.icon.startsWith('file:') ? n.icon : undefined);
-  const file = n.icon?.startsWith('file://') ? n.icon.slice(7) : n.icon?.startsWith('/') ? n.icon : null;
-  const src = file ?? icon ?? null;
   return (
-    <View style={{ width: size, height: size, backgroundColor: src ? 'transparent' : C.overlay, alignItems: 'center', justifyContent: 'center' }}>
-      {src ? <Image src={src} width={size - 6} height={size - 6} fit="contain" /> : (
-        <T color={C.text} family={F.mono} size={Math.round(size * 0.46)} weight="bold">{(n.appName.trim().charAt(0) || '?').toUpperCase()}</T>
-      )}
-      {void tone}
-    </View>
-  );
-}
-
-function ToastCard({ n, width }: { n: NotificationItem; width: number }) {
-  const tone = toneOf(n);
-  const critical = n.urgency === 'critical';
-  const pad = 12;
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
-  const left = Math.max(0, n.timestamp + n.timeoutMs - now) / Math.max(1, n.timeoutMs);
-  const body = plain(n.body);
-  return (
-    <View style={{ width, backgroundColor: C.surface, borderWidth: critical ? 2 : 1, borderColor: tone, flexDirection: 'row' }}>
-      <View style={{ width: 5, alignSelf: 'stretch', backgroundColor: tone }} />
-      <Pressable onPress={() => notifications.dismiss(n.id)} style={{ flex: 1, flexDirection: 'row', padding: pad, gap: pad }}>
-        <Tile n={n} tone={tone} size={52} />
-        <View style={{ flex: 1, gap: 4 }}>
+    <View animatedStyle={slideStyle} style={{ width, backgroundColor: C.surface, borderWidth: bw, borderColor: tone }}>
+      <View animatedStyle={flashStyle} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: tone, opacity: 0 }} />
+      <View style={{ position: 'absolute', left: -bw, top: -bw, bottom: -bw, width: 5, backgroundColor: tone }} />
+      {/* Click anywhere = the default action; right click = dismiss. */}
+      <Pressable
+        onPress={() => Toasts.activate(t)}
+        onPointerDown={(e) => { if (e.button === 273) Toasts.dismiss(t); }}
+        style={{ paddingTop: pad - bw, paddingBottom: pad - bw, paddingLeft: pad + 5 - bw, paddingRight: pad - bw, flexDirection: 'row' }}
+      >
+        <NotifTile size={S.toastIcon} image={t.image} icon={t.icon} name={t.app} glyph={glyph} tone={tone} />
+        <View style={{ flex: 1, marginLeft: pad, gap: 4 }}>
           <View style={{ height: 16, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1, marginRight: 8 }}>
-              <T color={critical ? tone : C.subtext} family={fam(n.appName)} size={F.base} weight="bold" lines={1}>{(critical ? 'CRITICAL · ' : '') + n.appName}</T>
+              <T color={voice || critical || blocker ? tone : C.subtext} family={famOf(label)} size={F.base} weight="bold" lines={1}>{label}</T>
             </View>
             <View style={{ marginRight: 30 }}>
-              <T color={C.muted} family={F.mono} size={F.base}>{NotifText.clock(n.timestamp)}</T>
+              <T color={C.muted} family={F.mono} size={F.base}>{NotifText.clock(t.at)}</T>
             </View>
           </View>
-          {n.summary ? <T color={C.text} family={fam(n.summary)} size={18} weight="bold" lines={2} style={{ textAlign: NotifText.isRtl(n.summary) ? 'right' : 'left' }}>{n.summary}</T> : null}
-          {body ? <T color={C.subtext} family={fam(body)} size={14} lines={4} style={{ textAlign: NotifText.isRtl(body) ? 'right' : 'left' }}>{body}</T> : null}
+          {title ? (
+            <T color={C.text} family={famOf(title)} size={S.toastTitle} weight="bold" lines={2} style={{ textAlign: NotifText.isRtl(title) ? 'right' : 'left' }}>{title}</T>
+          ) : null}
+          {body ? (
+            <Text markup numberOfLines={blocker ? 2 : 4} style={{ color: C.subtext, fontSize: S.toastBody, fontFamily: famOf(body), textAlign: NotifText.isRtl(body) ? 'right' : 'left' }}>
+              {bodyPango(body, C.accent)}
+            </Text>
+          ) : null}
+          {voice || t.buttons.length > 0 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 4 }}>
+              {voice ? (
+                <>
+                  <NotifButton width={92} usable={speaking || (!!v && (v.has_long || v.has_brief))} tone={C.mauve} label={speaking ? '\uf04d stop' : '\uf04b play'} onPress={() => Toasts.playVoice(t)} />
+                  <NotifButton label="open" onPress={() => Toasts.openVoice(t)} />
+                </>
+              ) : t.buttons.map((b) => <NotifButton key={b.id} label={b.text} onPress={() => Toasts.press(t, b.id)} />)}
+            </View>
+          ) : null}
         </View>
       </Pressable>
-      <Pressable onPress={() => notifications.dismiss(n.id)} style={{ position: 'absolute', top: 1, right: 1, width: 36, height: 34, alignItems: 'center', justifyContent: 'center' }} className="hover:bg-[#313244]">
-        <T color={C.subtext} family={F.mono} size={F.large}>{'\uf00d'}</T>
+      {/* x: big enough to hit without aiming. */}
+      <Pressable onPress={() => Toasts.dismiss(t)} onHoverChange={setCloseHov}
+        style={{ position: 'absolute', top: 0, right: 0, width: 36, height: 34, backgroundColor: closeHov ? C.overlay : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        <T color={closeHov ? C.text : C.subtext} family={F.mono} size={F.large}>{'\uf00d'}</T>
       </Pressable>
-      <View style={{ position: 'absolute', left: 0, bottom: 0, height: 3, width: Math.round(width * left), backgroundColor: tone }} />
+      {/* Time left; it stands still while the pointer is on the stack. */}
+      {!Toasts.sticky(t) ? (
+        <View style={{ position: 'absolute', left: -bw, bottom: -bw, height: 3, width: Math.round(width * frac), backgroundColor: Toasts.held() ? C.muted : tone }} />
+      ) : null}
     </View>
-  );
-}
-
-function FootButton({ label, tone, onPress }: { label: string; tone: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ height: 26, paddingHorizontal: 12, borderWidth: 1, borderColor: C.border, backgroundColor: C.base, justifyContent: 'center' }} className="hover:bg-[#313244]">
-      <T color={tone} family={F.mono} size={F.base}>{label}</T>
-    </Pressable>
   );
 }
 
 export function ToastLayer({ output, screenWidth }: { output: string; screenWidth: number }) {
-  const items = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot);
-  if (items.length === 0) return null;
-  const shown = items[items.length - 1]!;
-  const hidden = items.length - 1;
+  useStore(Toasts.toasts, (s) => s.rev);
+  useStore(popups, (s) => s.current);
+  const centreOpen = useStore(notif, (s) => s.centreOpen);
+  const shown = Toasts.shown();
+  const up = shown !== null && !centreOpen;
+  // Stay mapped for the last card's exit.
+  const [linger, setLinger] = useState(false);
+  const wasUp = useRef(false);
+  useEffect(() => {
+    if (up) { wasUp.current = true; setLinger(false); return; }
+    if (!wasUp.current) return;
+    wasUp.current = false;
+    setLinger(true);
+    const id = setTimeout(() => setLinger(false), ANIM.slow);
+    return () => clearTimeout(id);
+  }, [up]);
+  // only a moving pointer holds: two moves, then 30 s
+  const moves = useRef(0);
+  const parked = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (parked.current) clearTimeout(parked.current); }, []);
+  const lastCard = useRef<Toasts.Toast | null>(null);
+  if (shown) lastCard.current = shown;
+
+  if (!up && !(linger && !centreOpen)) return null;
   const width = screenWidth - S.infoBarStripWidth - 1;
-  const gap = 6;
+  const gap = S.toastGap;
+  const hidden = Toasts.hiddenCount();
+  const card = up ? shown : null;
   return (
-    <Surface namespace="quickshell:notificationPopup" output={output} layer="overlay" anchor={['top', 'left']} width={width} exclusiveZone={-1}>
-      <View style={{ width, backgroundColor: C.base }}>
-        <View style={{ padding: gap }}>
-          <ToastCard n={shown} width={width - gap * 2} />
-        </View>
-        {hidden > 0 ? (
-          <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gap }}>
-            <FootButton label={`+${hidden} waiting`} tone={C.accent} onPress={() => {}} />
-            <FootButton label="hide all" tone={C.subtext} onPress={() => notifications.dismissAll()} />
+    <Surface namespace="quickshell:notificationPopup" output={output} layer="overlay" anchor={['top', 'left']} width={width} exclusiveZone={-1} keyboardInteractivity="none">
+      <View
+        style={{ width, overflow: 'hidden' }}
+        onHoverChange={(h) => { moves.current = 0; if (!h) Toasts.setHovered(false); }}
+        onPointerMove={() => {
+          if (++moves.current < 2) return;
+          Toasts.setHovered(true);
+          if (parked.current) clearTimeout(parked.current);
+          parked.current = setTimeout(() => Toasts.setHovered(false), 30_000);
+        }}
+      >
+        {card ? (
+          <View key={card.key} style={{ padding: gap, backgroundColor: C.base }}>
+            <ToastCard t={card} width={width - gap * 2} />
+          </View>
+        ) : lastCard.current ? (
+          <FadeOut><View style={{ padding: gap, backgroundColor: C.base }}><ToastCard t={lastCard.current} width={width - gap * 2} /></View></FadeOut>
+        ) : null}
+        {up && hidden > 0 ? (
+          <View style={{ height: 32, backgroundColor: C.base, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: gap }}>
+            <NotifButton height={26} label={`+${hidden} waiting`} tone={C.accent} onPress={openCentre} />
+            <NotifButton height={26} label="hide all" tone={C.subtext} onPress={Toasts.hideAll} />
           </View>
         ) : null}
       </View>
     </Surface>
   );
+}
+
+/** ListView remove transition: opacity to 0 over anim.normal. */
+function FadeOut({ children }: { children: React.ReactNode }) {
+  const o = useAnimatedValue(1);
+  useEffect(() => { o.animate(withTiming(0, { duration: ANIM.normal })); }, [o]);
+  const st = useAnimatedStyle(() => ({ opacity: o.value }), [o]);
+  return <View animatedStyle={st} pointerEvents="none">{children}</View>;
 }
