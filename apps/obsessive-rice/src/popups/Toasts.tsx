@@ -56,7 +56,7 @@ function ToastCard({ t, width }: { t: Toasts.Toast; width: number }) {
   const v = Toasts.voiceOf(t);
   const speaking = Toasts.speaking(t);
   const label = blocker ? 'BLOCKER · ' + t.app.toUpperCase() + (critical ? ' · CRITICAL' : '') : (voice ? 'VOICEMAIL · ' : critical ? 'CRITICAL · ' : '') + t.app;
-  const glyph = blocker ? '!' : !voice ? '' : speaking ? '\uf04d' : '\uf130';
+  const glyph = blocker ? '!' : !voice ? '' : speaking ? '\uf028' : '\uf0e0';
   const frac = Math.max(0, Math.min(1, t.left / Math.max(1, t.total)));
 
   return (

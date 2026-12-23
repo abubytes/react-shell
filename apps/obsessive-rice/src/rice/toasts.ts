@@ -194,6 +194,9 @@ function voiceArrived(m: any) {
   push(t);
 }
 voicemailFile.subscribe(scanVoice);
+// The centre and the voicemail inbox share the left column: one open closes the other.
+N.setVoicemailCloser(() => { if (voiceUi.get().open) vmSetOpen(false); });
+voiceUi.subscribe(() => { if (voiceUi.get().open) N.closeCentre(); });
 voiceUi.subscribe(() => { if (voiceUi.get().open) for (const t of toasts.get().list.slice()) if (isVoice(t)) hide(t); });
 
 // -- blockers ----------------------------------------------------------------------------

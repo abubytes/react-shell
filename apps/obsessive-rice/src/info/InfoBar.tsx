@@ -3,6 +3,8 @@
 // strip and the info-workspace nav. Layout heights follow InfoBar.qml exactly.
 import { NotiPanel } from '../popups/NotiCenter.tsx';
 import { WorkstationsStrip } from './WorkstationsStrip.tsx';
+import { VoiceInbox } from './VoiceInbox.tsx';
+import { voiceUi } from '../rice/voicemail.ts';
 import { notif } from '../rice/notifications.ts';
 import { BarContext } from '../ui/HoverPopup.tsx';
 import { join } from 'node:path';
@@ -134,6 +136,7 @@ const BOTTOM = process.env.RICE_PORT_INFO_BOTTOM === '1';
 export function InfoBar({ output, width, screenHeight }: { output: string; width: number; screenHeight: number }) {
   const lay = useStore(layoutFile, (s) => s.data);
   const centreOpen = useStore(notif, (s) => s.centreOpen);
+  const vmOpen = useStore(voiceUi, (s) => s.open);
   const roles = useStore(workstationsFile, (s) => s.data.monitors);
   const list = useStore(workstationsFile, (s) => s.data.workstations);
   const mainName = monitorNameForRole(roles, 'main');
@@ -160,6 +163,8 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
         <View style={{ flexDirection: 'row', height: mainPane }}>
           <View style={{ width: leftW, height: mainPane }}>
             {/* NotiPanel autoClose: the centre opens over the left column, from the bell. */}
+            {/* VoiceInbox.qml: the voicemail inbox opens over the left column, from the strip. */}
+            {vmOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><VoiceInbox width={leftW} height={mainPane} /></View> : null}
             {centreOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><NotiPanel width={leftW} height={mainPane} autoClose /></View> : null}
             {showTimeblock ? <ActiveTimeblock showTimer={!showTimeline} /> : null}
             {showTimeblock ? sep : null}
