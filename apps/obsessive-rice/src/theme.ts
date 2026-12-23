@@ -101,3 +101,10 @@ export function withAlpha(hex: string, a: number): string {
 }
 
 export const arabicDigits = (s: unknown) => String(s).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]!);
+
+/** Qt.tint(base, rgba(over, a)): `over` at alpha `a` composited on an opaque `base`. */
+export function tint(base: string, over: string, a: number): string {
+  const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(base), p(over)];
+  return '#' + x.map((v, i) => Math.round(v + (y[i]! - v) * a).toString(16).padStart(2, '0')).join('');
+}

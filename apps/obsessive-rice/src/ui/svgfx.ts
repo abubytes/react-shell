@@ -3,17 +3,17 @@
 import { readFileSync } from 'node:fs';
 
 const cache = new Map<string, string>();
-export function stripesSvg(w: number, h: number, colour: string, step: number, lw: number, phase: number): string {
+export function stripesSvg(w: number, h: number, colour: string, step: number, lw: number, phase: number, vertical = true): string {
   w = Math.max(1, Math.round(w));
   h = Math.max(1, Math.round(h));
-  const key = `s|${w}|${h}|${colour}|${step}|${lw}|${phase % step}`;
+  const key = `s|${w}|${h}|${colour}|${step}|${lw}|${phase % step}|${vertical}`;
   let v = cache.get(key);
   if (v) return v;
-  // HourBars Stripes, vertical mode: lines from (0, t+across) to (across, t).
-  const across = w, along = h;
+  // HourBars Stripes: vertical lines from (0, t+across) to (across, t); rows (t+across, 0) to (t, across).
+  const across = vertical ? w : h, along = vertical ? h : w;
   let d = '';
   const start = -(phase % step) - Math.ceil(across / step) * step;
-  for (let t = start; t < along; t += step) d += `M0 ${t + across}L${across} ${t}`;
+  for (let t = start; t < along; t += step) d += vertical ? `M0 ${t + across}L${across} ${t}` : `M${t + across} 0L${t} ${across}`;
   v = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><path d="${d}" stroke="${colour}" stroke-width="${lw}" fill="none"/></svg>`)}`;
   cache.set(key, v);
   return v;

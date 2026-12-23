@@ -38,7 +38,7 @@ export const hijri = pollCmd(
   60_000,
 );
 
-function prayerParse(out: string, prev: { next: NextPrayer; prayers: PrayerRow[] }) {
+function prayerParse(out: string, prev: { next: NextPrayer; prayers: PrayerRow[]; byDay: Record<string, { key: string; time: string }[]> }) {
   const p = JSON.parse(out.trim());
   const next = p.next
     ? { key: p.next.prayer || '', name_ar: p.next.prayerAr || '', remaining_sec: Math.max(0, Math.floor((p.next.remainingMs || 0) / 1000)) }
@@ -53,9 +53,12 @@ function prayerParse(out: string, prev: { next: NextPrayer; prayers: PrayerRow[]
         is_next: !!x.isNext,
       }))
     : prev.prayers;
-  return { next, prayers };
+  // Time.qml prayersByDay: { "yyyy-MM-dd": [{ key, time }] } for ADHAN_DAYS_BACK/AHEAD
+  let byDay = prev.byDay;
+  if (p.days) { byDay = {}; for (const d in p.days) byDay[d] = p.days[d].map((x: any) => ({ key: x.name, time: x.time })); }
+  return { next, prayers, byDay };
 }
-const emptyPrayer = { next: { key: '', name_ar: '', remaining_sec: 0 }, prayers: [] as PrayerRow[] };
+const emptyPrayer = { next: { key: '', name_ar: '', remaining_sec: 0 }, prayers: [] as PrayerRow[], byDay: {} as Record<string, { key: string; time: string }[]> };
 export const prayer = pollCmd(
   emptyPrayer,
   () => (Machine.prayerCli ? [Machine.bun, Machine.prayerCli] : null),

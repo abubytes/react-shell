@@ -22,7 +22,7 @@ import { timeline } from '../rice/timeline.ts';
 import { slotsFile, workstationsFile, policyFile, workspaceAllowed, type Workstation } from '../rice/services.ts';
 import { awActivity, formatForWorkstation } from '../rice/awActivity.ts';
 import { BellRow, InboxRow } from '../popups/NotiCenter.tsx';
-import { Duration } from './HourBars.tsx';
+import { Duration } from '../rice/painter.ts';
 import { lifeFile, matchesW, projectSlugsFor } from './TaskList.tsx';
 import { readFileSync } from 'node:fs';
 import { ticker } from '../rice/stores.ts';

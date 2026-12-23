@@ -8,7 +8,7 @@ import { C, F, S, blockColor, withAlpha } from '../theme.ts';
 import { T } from '../ui/common.tsx';
 import { clock } from '../rice/services.ts';
 import { timeline, blockClock, endBlock, runAction, startBlock } from '../rice/timeline.ts';
-import { Duration } from './HourBars.tsx';
+import { Duration } from '../rice/painter.ts';
 
 const fmtClock = (mins: number) => {
   const t = ((mins % 1440) + 1440) % 1440;

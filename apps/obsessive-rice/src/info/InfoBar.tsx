@@ -5,6 +5,7 @@ import { NotiPanel } from '../popups/NotiCenter.tsx';
 import { WorkstationsStrip } from './WorkstationsStrip.tsx';
 import { VoiceInbox } from './VoiceInbox.tsx';
 import { RecordingStrip } from './RecordingStrip.tsx';
+import { focusFile, Machine, sessionOf, focusDriver } from '../rice/focus.ts';
 import { ActiveTimeblock, CompactTimeblock } from './Timeblock.tsx';
 import { voiceUi } from '../rice/voicemail.ts';
 import { notif } from '../rice/notifications.ts';
@@ -21,7 +22,8 @@ import { loadQmlJs } from '../rice/qmljs.ts';
 import { dispatchLua, hypr } from '../rice/hypr.ts';
 import { timeline, blockClock } from '../rice/timeline.ts';
 import { clock, slotsFile, workstationForWorkspace, workstationsFile, policyFile, workspaceAllowed, monitorNameForRole, type Workstation } from '../rice/services.ts';
-import { HourBars, Duration } from './HourBars.tsx';
+import { HourBars } from './HourBars.tsx';
+import { Duration } from '../rice/painter.ts';
 import { TaskList, lifeFile } from './TaskList.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
@@ -60,6 +62,7 @@ const BOTTOM = process.env.RICE_PORT_INFO_BOTTOM === '1';
 
 export function InfoBar({ output, width, screenHeight }: { output: string; width: number; screenHeight: number }) {
   const lay = useStore(layoutFile, (s) => s.data);
+  useStore(focusDriver, () => 0);
   const centreOpen = useStore(notif, (s) => s.centreOpen);
   const vmOpen = useStore(voiceUi, (s) => s.open);
   const roles = useStore(workstationsFile, (s) => s.data.monitors);
@@ -70,9 +73,13 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   const H = Math.round(screenHeight * 0.5 + S.infoWorkspaceNavHeight);
   const mainPane = H - 26 - S.infoWorkspaceNavHeight;
   const leftW = width - S.infoBarStripWidth - 1;
-  const showTimeblock = lay.timeblock !== 'hidden';
+  // user intent -> hyper focus must read from across the room: the timeline takes the
+  // whole column; the timeblock row and tasks give up their space while it's on.
+  const focusView = useStore(focusFile, (s) => Machine.isFocusView(sessionOf(s.data).state));
   const showTimeline = !!lay.show_timeline;
-  const showTasks = lay.show_tasks !== false;
+  const hyperOn = focusView && showTimeline;
+  const showTimeblock = lay.timeblock !== 'hidden' && !hyperOn;
+  const showTasks = lay.show_tasks !== false && !hyperOn;
   const compact = lay.timeblock !== 'full' && lay.timeblock !== 'hidden'; // InfoBarLayout: unknown -> compact
   const tbH = showTimeblock ? (compact ? S.compactBlockHeight : 34) : 0;
   const sepCount = (showTimeblock ? 1 : 0) + (showTimeline ? 1 : 0) + (showTasks && showTimeline ? 1 : 0);
@@ -94,7 +101,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
             {centreOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><NotiPanel width={leftW} height={mainPane} autoClose /></View> : null}
             {showTimeblock ? (compact ? <CompactTimeblock /> : <ActiveTimeblock showTimer={!showTimeline} />) : null}
             {showTimeblock ? sep : null}
-            {showTimeline ? <HourBars width={leftW} height={tlH} /> : null}
+            {showTimeline ? <HourBars width={leftW} height={tlH} workstation={mainW} /> : null}
             {showTimeline && showTasks ? sep : null}
             {showTasks ? <TaskList width={leftW} height={tasksH} workstation={mainW} mainOutput={mainName} /> : null}
           </View>
