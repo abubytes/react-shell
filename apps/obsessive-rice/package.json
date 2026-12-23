@@ -1,0 +1,16 @@
+{
+  "name": "@react-shell/obsessive-rice",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "NODE_ENV=production bun run src/entry.wayland.tsx"
+  },
+  "dependencies": {
+    "@react-shell/animation": "workspace:*",
+    "@react-shell/core": "workspace:*",
+    "@react-shell/services": "workspace:*",
+    "@react-shell/style": "workspace:*",
+    "react": "19.3.1"
+  }
+}

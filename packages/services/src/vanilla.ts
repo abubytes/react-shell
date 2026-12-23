@@ -4,7 +4,7 @@
  */
 export * from './types.ts';
 export { createStore, type Store } from './store.ts';
-export { detectServiceMode, type SystemIO } from './runtime.ts';
+export { detectServiceMode, every, onWallClock, delay, type SystemIO } from './runtime.ts';
 export * from './hyprland.ts';
 export * from './audio.ts';
 export * from './mpris.ts';
