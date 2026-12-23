@@ -13,6 +13,13 @@ import { Launcher } from './popups/Launcher.tsx';
 import { Background } from './desktop/Background.tsx';
 import { FingerBite } from './popups/FingerBite.tsx';
 import { NotiCenter } from './popups/NotiCenter.tsx';
+import { LimboDashboard } from './limbo/LimboDashboard.tsx';
+import { loadFont } from './rice/fonts.ts';
+import { shellPath } from './rice/env.ts';
+import { join } from 'node:path';
+
+// LimboDashboard.qml's FontLoader: Anton is bundled with the shell, not installed.
+loadFont(join(shellPath, 'assets/fonts/Anton-Regular.ttf'));
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -42,6 +49,7 @@ function Rice() {
           <Fragment key={`top-${m.name}`}>
             {bg}
             {want('topbar') ? <TopBar output={m.name} role={role} /> : null}
+            {want('limbo') && (role === 'laptop' || role === 'main') ? <LimboDashboard output={m.name} role={role} width={m.width} height={m.height} /> : null}
           </Fragment>
         );
       })}

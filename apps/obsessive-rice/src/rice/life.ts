@@ -35,7 +35,16 @@ export function lifeView() {
   const attempts: any[] = [];
   for (const a of life.task_attempts || []) if (a && !seen[a.id]) { seen[a.id] = true; attempts.push(a); }
   for (const e of queue) if (e && e.kind === 'task-attempt' && e.state !== 'failed' && e.value && !seen[e.value.id]) { seen[e.value.id] = true; attempts.push(e.value); }
-  return { tasks, storiesById, storyOrder: ord.order ?? [], groupOpts, openAgentOps, attempts, tab: ord.task_tab, groupByProject: !!ord.group_project, groupByStory: ord.group_story !== false };
+  // chore / habit logs with queued done overrides (Life.qml pending*Overrides)
+  const choreO: Record<string, boolean> = {}, habitO: Record<string, boolean> = {};
+  for (const e of queue) if (e && e.state !== 'failed') { if (e.kind === 'chore-done') choreO[e.page_id] = !!e.value; else if (e.kind === 'habit-done') habitO[e.page_id] = !!e.value; }
+  const todayChores = (life.chore_logs || []).map((c: any) => (choreO[c.id] !== undefined ? { ...c, done: choreO[c.id] } : c));
+  const todayHabits = (life.habit_logs || []).map((h: any) => (habitO[h.id] !== undefined ? { ...h, done: habitO[h.id] } : h));
+  return {
+    tasks, storiesById, storyOrder: ord.order ?? [], groupOpts, openAgentOps, attempts, tab: ord.task_tab, groupByProject: !!ord.group_project, groupByStory: ord.group_story !== false,
+    todayChores, todayHabits, choreO, habitO,
+    events: life.events || [], meals: life.meals || [], gymSessions: life.gym_sessions || [], exercises: life.exercises || [],
+  };
 }
 export const attemptsFor = (taskId: string) => (taskId ? lifeView().attempts.filter((a) => a.task_id === taskId) : []);
 export const setGroupByProject = (on: boolean) => patchJson(join(statePath, 'story-order.json'), { group_project: !!on });
@@ -98,9 +107,13 @@ function reconcile() {
     if (!e || e.state !== 'in_flight') return !!e;
     if (e.kind === 'task-status') return !!taskMap[e.page_id] && String(taskMap[e.page_id].status) !== String(e.value);
     if (e.kind === 'task-attempt') return !(e.value && attemptIds.has(e.value.id));
+    if (e.kind === 'chore-done') { const c = (life.chore_logs || []).find((x: any) => x.id === e.page_id); return !!c && !!c.done !== !!e.value; }
+    if (e.kind === 'habit-done') { const h = (life.habit_logs || []).find((x: any) => x.id === e.page_id); return !!h && !!h.done !== !!e.value; }
     return true;
   });
   if (next.length !== q.length) writeQueue(next);
 }
+export const setChoreDone = (id: string, done: boolean) => (id ? enqueueMutation('chore-done', id, !!done) : false);
+export const setHabitDone = (id: string, done: boolean) => (id ? enqueueMutation('habit-done', id, !!done) : false);
 export const setTaskStatus = (id: string, status: string) => (id ? enqueueMutation('task-status', id, status) : false);
 export const logTaskAttempt = (a: any) => (a && a.id && a.task_id ? enqueueMutation('task-attempt', a.task_id, a) : false);

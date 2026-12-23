@@ -6,6 +6,7 @@
 // Wheel / chips flip days. Focus (FocusView) covers the bars on single-day hosts.
 // Not ported: the 140 ms glide of a day flip (the port lands on the new day at once),
 // and asking the timeline service to load days beyond its loaded window.
+import { limboKeys } from '../rice/limbo.ts';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, View, type LayoutRect } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
@@ -301,7 +302,7 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
       onHoverChange={(h) => { if (!h) clear(); }}
       onPointerMove={(e) => onMove(e.x, e.y)}
       onWheel={(e) => {
-        if (hyperFocus) return;
+        if (hyperFocus || limboKeys.ctrl) return; // limbo: ctrl+wheel is the tab cycler's
         // one day per wheel notch (15 units); a pause drops the leftover
         const n = notch.current, now = Date.now();
         if (now - n.t > 400) n.acc = 0;
