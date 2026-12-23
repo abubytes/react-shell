@@ -5,12 +5,14 @@ import { Image, Pressable, Surface, Text, View } from '@react-shell/core';
 import { useApps, useIcon, useStore } from '@react-shell/services';
 import { C, F, S, luma, zoneColor } from '../theme.ts';
 import { T, VSep } from '../ui/common.tsx';
+import { BarContext, Hover } from '../ui/HoverPopup.tsx';
+import { AiUsagePopup, BatteryPopup, FingerBitePopup, PrayerPopup, ResourcePopup, WeQuotaPopup, WeatherPopup } from './popups.tsx';
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { iconsPath, shellPath } from '../rice/env.ts';
 import { loadQmlJs } from '../rice/qmljs.ts';
 import { dispatchLua, hypr, type HClient } from '../rice/hypr.ts';
 import {
-  baseWorkspace, decadeOf, extensionModeFile, prayer, prayerDA, slotsFile, topbarPrefs,
+  baseWorkspace, batterySummary, decadeOf, power, extensionModeFile, prayer, prayerDA, slotsFile, topbarPrefs,
   workstationForWorkspace, workstationsFile, type Workstation,
 } from '../rice/services.ts';
 import {
@@ -188,12 +190,22 @@ function NameTag({ w, extension }: { w: Workstation | null; extension: boolean }
   const label = w?.label ? String(w.label) : '';
   if (!show || !label) return null;
   const z = zoneColor(w?.theme?.color);
-  const ink = luma(z) > 0.5 ? 'black' : 'white';
-  // Qt draws an outline (Text.Outline); Pango here draws plain bold text.
+  const light = luma(z) > 0.5;
+  const ink = light ? 'black' : 'white';
+  const stroke = light ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.6)';
+  const text = extension ? `${label} (*)` : label;
+  // Qt's Text.Outline paints the text in styleColor at the four 1px offsets, then
+  // the text itself on top; the same four copies here give the same soft stroke.
+  const copy = (dx: number, dy: number) => (
+    <View key={`${dx},${dy}`} style={{ position: 'absolute', left: dx, top: dy }}>
+      <T color={stroke} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+    </View>
+  );
   return (
-    <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>
-      {extension ? `${label} (*)` : label}
-    </T>
+    <View>
+      {copy(-1, 0)}{copy(1, 0)}{copy(0, -1)}{copy(0, 1)}
+      <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+    </View>
   );
 }
 
@@ -212,31 +224,35 @@ export function TopBar({ output, role }: { output: string; role: string }) {
   const width = mon?.width ?? 1920;
   const p = useStore(prayer, (s) => s.next);
   const pDA = useStore(prayerDA, (s) => s.next);
+  const prayers = useStore(prayer, (s) => s.prayers);
+  const prayersDA = useStore(prayerDA, (s) => s.prayers);
+  const hasBattery = batterySummary(useStore(power)).has;
 
   const right = isLeft ? (
     <>
       <VSep />
       <KeyboardCell />
       <VSep />
-      <WeQuotaCell />
+      <Hover widthHint={320} popup={() => <WeQuotaPopup />}><WeQuotaCell /></Hover>
       <VSep />
-      <WeatherCell />
+      <Hover widthHint={260} popup={() => <WeatherPopup />}><WeatherCell /></Hover>
       <VSep />
       <HijriCell />
-      <BatteryCell />
+      {hasBattery ? <VSep /> : null}
+      <Hover popup={() => <BatteryPopup />}><BatteryCell /></Hover>
       <VSep />
-      <FingerBiteCell />
+      <Hover widthHint={220} popup={() => <FingerBitePopup />}><FingerBiteCell /></Hover>
       <PrayerMarker k={p.key} />
-      <PrayerCell next={p} />
+      <Hover popup={() => <PrayerPopup prayers={prayers} title="مواقيت الصلاة" />}><PrayerCell next={p} /></Hover>
       <PrayerMarker k={pDA.key} />
-      <PrayerCell next={pDA} place="دير عطية" />
+      <Hover popup={() => <PrayerPopup prayers={prayersDA} title="مواقيت الصلاة — دير عطية" />}><PrayerCell next={pDA} place="دير عطية" /></Hover>
     </>
   ) : (
     <>
       <VSep />
-      <AiUsageCell />
+      <Hover widthHint={280} popup={() => <AiUsagePopup />}><AiUsageCell /></Hover>
       <VSep />
-      <ResourceCell />
+      <Hover widthHint={310} popup={() => <ResourcePopup />}><ResourceCell /></Hover>
       <FocusBlockCell />
       <VSep />
       <MicCell />
@@ -247,11 +263,12 @@ export function TopBar({ output, role }: { output: string; role: string }) {
         <TimeClock />
       </View>
       <PrayerMarker k={p.key} />
-      <PrayerCell next={p} />
+      <Hover popup={() => <PrayerPopup prayers={prayers} />}><PrayerCell next={p} /></Hover>
     </>
   );
 
   return (
+    <BarContext.Provider value={{ output, width }}>
     <Surface
       namespace="obsessive-rice-topbar"
       output={output}
@@ -277,5 +294,6 @@ export function TopBar({ output, role }: { output: string; role: string }) {
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
       </View>
     </Surface>
+    </BarContext.Provider>
   );
 }

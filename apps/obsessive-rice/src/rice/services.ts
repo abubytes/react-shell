@@ -133,46 +133,76 @@ export function deepseekPeak(now = new Date()): boolean {
 
 // ── WE quota (curl to the Tailscale peer, every 5 min) ──────────────────────
 export const weQuota = pollCmd(
-  { available: false, loading: true, totalRemaining: 0, totalUsed: 0, daysRemaining: 0, raw: null as any },
+  { available: false, loading: true, lastError: '', totalRemaining: 0, totalUsed: 0, daysRemaining: 0, renewalDate: '', addonExpiryDate: '', quotas: [] as any[], updatedAt: '' },
   () => (Machine.weQuotaEndpoint ? ['curl', '-sS', '--fail', '--connect-timeout', '3', '--max-time', '7', Machine.weQuotaEndpoint] : null),
+  // WeQuota.qml: a failed fetch keeps the last numbers and only sets lastError.
   (out, prev) => {
+    if (!out.trim()) return { ...prev, loading: false, lastError: 'we-quota exit 1' };
     try {
       const d = JSON.parse(out.trim());
       const rem = Number(d.totalRemaining) || 0;
       const used = Number(d.totalUsed) || 0;
-      return { available: rem + used > 0, loading: false, totalRemaining: rem, totalUsed: used, daysRemaining: Number(d.daysRemaining) || 0, raw: d };
+      return { available: rem + used > 0, loading: false, lastError: '', totalRemaining: rem, totalUsed: used, daysRemaining: Number(d.daysRemaining) || 0, renewalDate: String(d.renewalDate || ''), addonExpiryDate: String(d.addonExpiryDate || ''), quotas: Array.isArray(d.quotas) ? d.quotas : [], updatedAt: String(d.timestamp || new Date().toISOString()) };
     } catch {
-      return { ...prev, available: false, loading: false };
+      return { ...prev, loading: false, lastError: 'we-quota parse failed' };
     }
   },
   5 * 60_000,
 );
 
-// ── Weather (open-meteo, every 15 min; the network may be off) ──────────────
+// ── Weather: services/Weather.qml (open-meteo through curl every 15 min) ───────
 const W_SHORT: Record<number, string> = { 0: 'CLR', 1: 'CLR', 2: 'PC', 3: 'OVC', 45: 'FOG', 48: 'FOG', 51: 'DRZ', 53: 'DRZ', 55: 'DRZ', 56: 'ICE', 57: 'ICE', 61: 'RN', 63: 'RN', 65: 'HVY', 66: 'ICE', 67: 'ICE', 71: 'SN', 73: 'SN', 75: 'SN', 77: 'SN', 80: 'SHW', 81: 'SHW', 82: 'HVY', 85: 'SN', 86: 'SN', 95: 'THR', 96: 'THR', 99: 'THR' };
-function weatherIcon(code: number, day: boolean): string {
-  if (code <= 1) return day ? 'weather-sunny' : 'weather-moon';
+const W_LONG: Record<number, string> = { 0: 'Clear', 1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog', 51: 'Drizzle', 53: 'Drizzle', 55: 'Drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains', 80: 'Light showers', 81: 'Showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers', 95: 'Thunderstorm', 96: 'Thunder hail', 99: 'Thunder hail' };
+export const weatherCondition = (code: number) => W_LONG[code] ?? 'Weather';
+export const weatherShort = (code: number) => W_SHORT[code] ?? 'WX';
+export function weatherIcon(code: number, day: boolean): string {
+  if (code === 0 || code === 1) return day ? 'weather-sunny' : 'weather-moon';
   if (code === 2) return day ? 'weather-partly-cloudy-day' : 'weather-partly-cloudy-night';
   if (code === 3) return 'weather-cloudy';
   if (code === 45 || code === 48) return 'weather-fog';
   if (code >= 51 && code <= 57) return 'weather-drizzle';
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return 'weather-rain';
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'weather-snow';
+  if (code >= 61 && code <= 67) return 'weather-rain';
+  if (code >= 71 && code <= 86) return 'weather-snow';
   if (code >= 95) return 'weather-thunderstorm';
-  return 'weather-cloudy';
+  return 'temperature';
 }
+export interface HourEntry { time: string; offset: number; offset_label: string; tempC: number; code: number; is_day: boolean; short_condition: string; icon_name: string; current: boolean }
+const asInt = (v: unknown, fb: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.round(Number(v)) : fb);
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+function hourlyWindow(currentTime: string, h: any): HourEntry[] {
+  if (!h || !Array.isArray(h.time)) return [];
+  const center = new Date(currentTime || Date.now());
+  if (!Number.isFinite(center.getTime())) return [];
+  center.setMinutes(0, 0, 0);
+  const out: HourEntry[] = [];
+  h.time.forEach((t: string, i: number) => {
+    const d = new Date(t);
+    if (!Number.isFinite(d.getTime())) return;
+    const offset = Math.round((d.getTime() - center.getTime()) / 3_600_000);
+    if (offset < -12 || offset > 12) return;
+    const code = asInt(h.weather_code?.[i], 0);
+    const day = Number(h.is_day?.[i] ?? (d.getHours() >= 6 && d.getHours() < 18 ? 1 : 0)) === 1;
+    out.push({ time: hhmm(d), offset, offset_label: offset === 0 ? 'now' : offset > 0 ? `+${offset}h` : `${offset}h`, tempC: asInt(h.temperature_2m?.[i], 0), code, is_day: day, short_condition: weatherShort(code), icon_name: weatherIcon(code, day), current: offset === 0 });
+  });
+  return out.sort((a, b) => a.offset - b.offset);
+}
+const W0 = { available: false, loading: true, lastError: '', updatedAt: '', tempC: 0, feelsLikeC: 0, humidity: 0, windKmh: 0, code: 0, isDay: true, hourly: [] as HourEntry[] };
 export const weather = pollCmd(
-  { available: false, loading: true, tempC: 0, code: 0, isDay: true },
+  W0,
   () => [
-    'curl', '-sS', '--fail', '--connect-timeout', '5', '--max-time', '12',
-    `https://api.open-meteo.com/v1/forecast?latitude=${Config.weatherLatitude}&longitude=${Config.weatherLongitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&timezone=Africa%2FCairo`,
+    'curl', '-sS', '--fail', '--connect-timeout', '3', '--max-time', '7', '--compressed',
+    `https://api.open-meteo.com/v1/forecast?latitude=${Config.weatherLatitude}&longitude=${Config.weatherLongitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&timezone=Africa%2FCairo&past_days=1&forecast_days=2`,
   ],
   (out, prev) => {
+    if (!out.trim()) return { ...prev, loading: false, lastError: 'weather exit 1' };
     try {
-      const c = JSON.parse(out).current;
-      return { available: true, loading: false, tempC: Math.round(c.temperature_2m), code: Number(c.weather_code), isDay: c.is_day === 1 };
+      const data = JSON.parse(out);
+      const c = data.current || {};
+      const tempC = asInt(c.temperature_2m, prev.tempC);
+      const updatedAt = String(c.time || new Date().toISOString());
+      return { available: true, loading: false, lastError: '', updatedAt, tempC, feelsLikeC: asInt(c.apparent_temperature, tempC), humidity: asInt(c.relative_humidity_2m, prev.humidity), windKmh: asInt(c.wind_speed_10m, prev.windKmh), code: asInt(c.weather_code, 0), isDay: Number(c.is_day ?? 1) === 1, hourly: hourlyWindow(updatedAt, data.hourly || {}) };
     } catch {
-      return { ...prev, available: prev.available, loading: false };
+      return { ...prev, loading: false, lastError: 'weather parse failed' };
     }
   },
   15 * 60_000,
@@ -184,7 +214,7 @@ export function weatherView(w: { available: boolean; code: number; isDay: boolea
   else if (code <= 1) color = isDay ? C.yellow : C.mauve;
   else if (code >= 95) color = C.orange;
   else if (code >= 51 && code <= 86) color = C.blue;
-  return { short: W_SHORT[code] ?? 'WX', icon: `${iconsPath}${weatherIcon(code, isDay)}.svg`, color };
+  return { short: weatherShort(code), icon: `${iconsPath}${weatherIcon(code, isDay)}.svg`, color };
 }
 
 // ── Resources (/proc every 3 s, df every 30 s) ──────────────────────────────
@@ -199,25 +229,34 @@ function readCpu(): number {
   const dt = total - prev[1]!;
   return dt > 0 ? 1 - (idle - prev[0]!) / dt : 0;
 }
+// ResourceUsage.qml: used = total - free - (buffers + cached + sreclaimable - shmem).
 function readMem() {
   const m: Record<string, number> = {};
   for (const line of readFileSync('/proc/meminfo', 'utf8').split('\n')) {
     const x = /^(\w+):\s+(\d+)/.exec(line);
     if (x) m[x[1]!] = Number(x[2]);
   }
-  const total = m.MemTotal ?? 1;
-  return { mem: (total - (m.MemAvailable ?? 0)) / total };
+  const g = (k: string) => m[k] ?? 0;
+  const totalKb = g('MemTotal');
+  const reclaimKb = Math.max(0, g('Buffers') + g('Cached') + g('SReclaimable') - g('Shmem'));
+  const usedKb = Math.max(0, totalKb - g('MemFree') - reclaimKb);
+  const swapTotalKb = g('SwapTotal');
+  const swapFreeKb = g('SwapFree');
+  return {
+    mem: totalKb > 0 ? usedKb / totalKb : 0, memUsedKb: usedKb, memTotalKb: totalKb, memAvailKb: g('MemAvailable'),
+    reclaimKb, reclaimPct: totalKb > 0 ? reclaimKb / totalKb : 0,
+    swapTotalKb, swapFreeKb, swapUsedKb: Math.max(0, swapTotalKb - swapFreeKb),
+  };
 }
 export const resources = ticker(() => ({ cpu: readCpu(), ...readMem() }), 3000);
 export const disk = pollCmd(
-  { ok: false, freeKb: 0, usedPct: 0 },
+  { ok: false, freeKb: 0, usedKb: 0, totalKb: 0, usedPct: 0, mountedOn: '' },
   () => ['df', '-kP', Config.resourceDiskPath],
-  (out, prev) => {
-    const f = out.trim().split('\n')[1]?.split(/\s+/);
-    if (!f) return prev;
-    const total = Number(f[1]);
-    const used = Number(f[2]);
-    return { ok: true, freeKb: Number(f[3]), usedPct: total ? used / total : 0 };
+  (out) => {
+    const f = out.trim().split('\n').find((l) => !l.startsWith('Filesystem'))?.trim().split(/\s+/);
+    const total = Number(f?.[1]), used = Number(f?.[2]), free = Number(f?.[3]);
+    if (!f || f.length < 6 || !(total > 0) || !Number.isFinite(used) || !Number.isFinite(free)) return { ok: false, freeKb: 0, usedKb: 0, totalKb: 0, usedPct: 0, mountedOn: '' };
+    return { ok: true, freeKb: free, usedKb: used, totalKb: total, usedPct: used / total, mountedOn: f.slice(5).join(' ') };
   },
   30_000,
 );
@@ -277,28 +316,69 @@ export const keyboard = createStore({ label: 'EN' }, () => {
 }, 2000);
 
 // ── Battery (UPower in QML; here the kernel's power_supply files) ───────────
-export const battery = ticker(() => {
-  try {
-    const dir = '/sys/class/power_supply';
-    const names: string[] = require('node:fs').readdirSync(dir);
-    const bat = names.find((n) => n.startsWith('BAT'));
-    if (!bat) return { present: false, percent: -1, charging: false };
-    const cap = Number(readFileSync(`${dir}/${bat}/capacity`, 'utf8'));
-    const st = readFileSync(`${dir}/${bat}/status`, 'utf8').trim();
-    return { present: true, percent: cap, charging: st === 'Charging' };
-  } catch {
-    return { present: false, percent: -1, charging: false };
+// ── Battery: services/Battery.qml (UPower devices + BlueZ batteries) ─────────
+// QML follows UPower over D-Bus; here `upower --monitor` lines trigger a coalesced
+// `upower -d` re-read, and connected BlueZ devices come from bluetoothctl.
+export interface PowerDevice { path: string; model: string; type: string; isLaptopBattery: boolean; percentage: number; state: string; timeToEmpty: number; timeToFull: number }
+export interface BtBattery { name: string; battery: number }
+const toSec = (v: string | undefined) => {
+  const m = /([\d.]+)\s*(second|minute|hour|day)/.exec(v ?? '');
+  if (!m) return 0;
+  return Number(m[1]) * ({ second: 1, minute: 60, hour: 3600, day: 86400 } as Record<string, number>)[m[2]!]!;
+};
+export function parseUpowerDump(out: string): { display: PowerDevice | null; devices: PowerDevice[] } {
+  const devices: PowerDevice[] = [];
+  let display: PowerDevice | null = null;
+  for (const block of out.split(/\n(?=Device: )/)) {
+    const path = /^Device: (\S+)/.exec(block)?.[1];
+    if (!path) continue;
+    const f = (k: string) => new RegExp(`^\\s+${k}:\\s+(.*)$`, 'm').exec(block)?.[1]?.trim();
+    const type = /^  (\S+)\s*$/m.exec(block)?.[1] ?? '';
+    const d: PowerDevice = {
+      path, type, model: f('model') ?? '',
+      isLaptopBattery: type === 'battery' && f('power supply') === 'yes',
+      percentage: (parseFloat(f('percentage') ?? '0') || 0) / 100,
+      state: f('state') ?? '', timeToEmpty: toSec(f('time to empty')), timeToFull: toSec(f('time to full')),
+    };
+    if (path.endsWith('/DisplayDevice')) { display = d; continue; }
+    if (f('present') === 'no' || type === 'line-power') continue;
+    devices.push(d);
   }
-}, 30_000);
-
-// Peripheral batteries (headsets, mice) the QML gets from UPower: `upower -e` lists them;
-// everything but the laptop battery, line power and the display device counts.
-export const peripheralBatteries = pollCmd(
-  { count: 0 },
-  () => ['upower', '-e'],
-  (out) => ({ count: out.split('\n').filter((l) => l.includes('/devices/') && !/battery_BAT|line_power|DisplayDevice/.test(l)).length }),
-  60_000,
-);
+  return { display, devices };
+}
+const B0 = { available: false, percent: -1, charging: false, timeToEmpty: 0, timeToFull: 0, devices: [] as PowerDevice[], bt: [] as BtBattery[] };
+export const power = createStore(B0, () => {
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  const read = async () => {
+    const { display, devices } = parseUpowerDump(await runCmd(['upower', '-d'], { timeoutMs: 5000 }));
+    const bt: BtBattery[] = [];
+    const conn = await runCmd(['bluetoothctl', 'devices', 'Connected'], { timeoutMs: 3000 });
+    for (const line of conn.split('\n')) {
+      const m = /^Device (\S+) (.*)$/.exec(line.trim());
+      if (!m) continue;
+      const info = await runCmd(['bluetoothctl', 'info', m[1]!], { timeoutMs: 3000 });
+      const pct = /Battery Percentage: \S+ \((\d+)\)/.exec(info)?.[1];
+      if (pct) bt.push({ name: m[2]!, battery: Number(pct) / 100 });
+    }
+    const avail = !!display && display.type === 'battery' && display.isLaptopBattery;
+    power.set({
+      available: avail, percent: avail ? Math.round(display!.percentage * 100) : -1, charging: avail && display!.state === 'charging',
+      timeToEmpty: avail ? display!.timeToEmpty : 0, timeToFull: avail ? display!.timeToFull : 0, devices, bt,
+    });
+  };
+  const kick = () => { if (!pending) pending = setTimeout(() => { pending = null; void read(); }, 200); };
+  const mon = Bun.spawn(['upower', '--monitor'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' });
+  (async () => { for await (const _ of mon.stdout as any) kick(); })().catch(() => {});
+  const slow = setInterval(kick, 60_000); // bluetooth battery levels have no upower event
+  void read();
+  return () => { mon.kill(); clearInterval(slow); if (pending) clearTimeout(pending); };
+});
+export function batterySummary(b: typeof B0) {
+  const peripherals = b.devices.filter((d) => !d.isLaptopBattery);
+  const has = b.available || b.devices.length > 0 || b.bt.length > 0;
+  const primaryPercent = b.available ? b.percent : b.devices.length ? Math.round(b.devices[0]!.percentage * 100) : b.bt.length ? Math.round(b.bt[0]!.battery * 100) : -1;
+  return { has, primaryPercent, primaryCharging: b.available ? b.charging : false, extra: Math.max(peripherals.length, b.bt.length) };
+}
 
 // ── Focus blocker status file ───────────────────────────────────────────────
 export const focusBlock = jsonFile('/run/focus-block/status.json', { text: '', open: false }, 15_000);

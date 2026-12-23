@@ -90,10 +90,13 @@ export async function runCmd(argv: string[], opts: { env?: Record<string, string
     });
     const kill = setTimeout(() => p.kill(), opts.timeoutMs ?? 20_000);
     const out = await new Response(p.stdout).text();
-    await p.exited;
+    const code = await p.exited;
     clearTimeout(kill);
+    // Like the QML Process onExited handlers, a failure only logs (to stderr).
+    if (code !== 0 && process.env.RICE_PORT_DEBUG === '1') console.error(`[cmd] ${argv[0]} exit ${code}`);
     return out;
-  } catch {
+  } catch (e) {
+    if (process.env.RICE_PORT_DEBUG === '1') console.error(`[cmd] ${argv[0]} failed: ${e}`);
     return '';
   }
 }

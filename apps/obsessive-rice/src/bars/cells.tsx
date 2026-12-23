@@ -6,7 +6,7 @@ import { T } from '../ui/common.tsx';
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { iconsPath } from '../rice/env.ts';
 import {
-  aiUsageFile, battery, peripheralBatteries, deepseekPeak, disk, focusBlock, hijri, idle, keyboard, micFlags, micMute,
+  aiUsageFile, power, batterySummary, deepseekPeak, disk, focusBlock, hijri, idle, keyboard, micFlags, micMute,
   resources, weQuota, weather, weatherView, clockMinute,
 } from '../rice/services.ts';
 
@@ -57,19 +57,15 @@ export function HijriCell() {
 }
 
 export function BatteryCell() {
-  const b = useStore(battery);
-  const extra = useStore(peripheralBatteries, (s) => s.count);
-  if (!b.present) return null;
-  // BatteryIndicator.qml's glyph strings are empty in the source, so only the gap shows.
+  const b = batterySummary(useStore(power));
+  if (!b.has) return null;
+  // BatteryIndicator.qml's glyph strings are empty in the source, so only the 5px gap shows.
   return (
-    <>
-    <View style={{ width: 1, height: S.barHeight, backgroundColor: C.overlay }} />
     <View style={{ height: S.barHeight, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View style={{ width: 0 }} />
-      <T color={C.subtext} family={F.mono} size={F.small}>{`${b.percent}%`}</T>
-      {extra > 0 ? <T color={C.teal} family={F.mono} size={F.small}>{`+${extra}`}</T> : null}
+      <T color={C.subtext} family={F.mono} size={F.small}>{`${b.primaryPercent}%`}</T>
+      {b.extra > 0 ? <T color={C.teal} family={F.mono} size={F.small}>{`+${b.extra}`}</T> : null}
     </View>
-    </>
   );
 }
 

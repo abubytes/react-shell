@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react';
 import { C, F, S } from '../theme.ts';
 import { T } from '../ui/common.tsx';
 import { shellPath } from '../rice/env.ts';
+import { join } from 'node:path';
 import { loadQmlJs } from '../rice/qmljs.ts';
 
 const NotifText = loadQmlJs<any>(`${shellPath}/modules/notiCenter/notifText.js`);
@@ -20,6 +21,32 @@ if (process.env.RICE_PORT_DEMO_TOASTS === '1') {
   // Fixture text only: nothing here comes from his notifications.
   notifications.push({ appName: 'Telegram', summary: 'Demo sender', body: 'A short demo message body that wraps onto a second line to show the layout.', urgency: 'normal', timeoutMs: 600_000 });
   notifications.push({ appName: 'notify-send', summary: 'رسالة تجريبية', body: 'نص عربي للتجربة فقط', urgency: 'critical', timeoutMs: 600_000 });
+} else if (process.env.RICE_PORT_NOTIFY_DAEMON === '1') {
+  // A private/test session bus with no daemon: own the name (scripts/notifd.py) so a test
+  // sender's notifications arrive as they do with the QML daemon. Never used on his real
+  // session, where the QML shell is the daemon.
+  const proc = Bun.spawn(['python3', join(import.meta.dir, '../../scripts/notifd.py')], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' });
+  const ids = new Map<number, number>();
+  (async () => {
+    let buf = '';
+    for await (const chunk of proc.stdout as any) {
+      buf += new TextDecoder().decode(chunk);
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        try {
+          const m = JSON.parse(line);
+          if (m.close) { const local = ids.get(m.close); if (local) notifications.dismiss(local); continue; }
+          if (!m.id) continue;
+          const ms = m.timeout > 0 ? Math.max(2500, m.timeout) : m.urgency === 'low' ? 5000 : 8000; // Toasts.qml policy
+          const item = notifications.push({ appName: m.app || 'unknown', summary: m.summary, body: m.body, icon: m.icon || undefined, urgency: m.urgency, timeoutMs: ms, actions: m.actions, replacesId: ids.get(m.id) });
+          ids.set(m.id, item.id);
+        } catch {}
+      }
+    }
+  })().catch(() => {});
+  process.on('exit', () => proc.kill());
 } else {
   void notifications.startDbusMonitor();
 }

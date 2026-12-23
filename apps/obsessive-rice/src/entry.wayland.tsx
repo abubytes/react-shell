@@ -10,6 +10,7 @@ import { InfoBar } from './info/InfoBar.tsx';
 import { VolumeOsd } from './popups/VolumeOsd.tsx';
 import { ToastLayer } from './popups/Toasts.tsx';
 import { Launcher } from './popups/Launcher.tsx';
+import { Background } from './desktop/Background.tsx';
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -25,14 +26,21 @@ function Rice() {
       {monitors.map((m) => {
         const info = isInfoScreen(m.width, m.height);
         const role = Object.keys(roles).find((r) => monitorNameForRole(roles, r) === m.name) ?? '';
+        const bg = want('background') ? <Background output={m.name} width={m.width} height={m.height} /> : null;
         if (info)
           return (
             <Fragment key={`info-${m.name}`}>
+              {bg}
               {want('infobar') ? <InfoBar output={m.name} width={m.width} screenHeight={m.height} /> : null}
               {want('toasts') ? <ToastLayer output={m.name} screenWidth={m.width} /> : null}
             </Fragment>
           );
-        return want('topbar') ? <TopBar key={`top-${m.name}`} output={m.name} role={role} /> : null;
+        return (
+          <Fragment key={`top-${m.name}`}>
+            {bg}
+            {want('topbar') ? <TopBar output={m.name} role={role} /> : null}
+          </Fragment>
+        );
       })}
       {/* VolumeOsd.qml: on the laptop screen, else the first non-info screen. */}
       {want('osd') && osdOutput ? <VolumeOsd output={osdOutput} /> : null}

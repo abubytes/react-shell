@@ -2068,7 +2068,16 @@ static PangoContext *pango_ctx(void) {
   if (t_pango) return t_pango;
   t_pango = pango_font_map_create_context(pango_cairo_font_map_get_default());
   cairo_font_options_t *fo = cairo_font_options_create();
-  cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY); /* transparent background */
+  /* Gray by default: text may sit on a transparent background, where subpixel
+   * coverage would leave colour fringes in the alpha. REACT_SHELL_TEXT_AA=subpixel
+   * opts in for apps whose text sits on opaque fills (as Qt draws it there). */
+  const char *aa = getenv("REACT_SHELL_TEXT_AA");
+  if (aa && strcmp(aa, "subpixel") == 0) {
+    cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_SUBPIXEL);
+    cairo_font_options_set_subpixel_order(fo, CAIRO_SUBPIXEL_ORDER_RGB);
+  } else {
+    cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
+  }
   cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
   /* Unhinted advances: layout is identical at any scale, and measure == draw. */
   cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
