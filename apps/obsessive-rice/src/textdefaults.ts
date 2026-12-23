@@ -1,0 +1,13 @@
+// Text the way Qt draws it for this shell (its surfaces are opaque fills): subpixel
+// antialiasing and no vertical hinting, so the "--" ligature and thin strokes land
+// on the same soft rows as in the QML. The native lib reads these with getenv() on
+// its first text draw, and Bun's process.env does not reach the C environment, so
+// they are set with libc setenv (overwrite=0: an explicit env value still wins).
+import { dlopen, FFIType } from 'bun:ffi';
+
+const libc = dlopen('libc.so.6', { setenv: { args: [FFIType.cstring, FFIType.cstring, FFIType.i32], returns: FFIType.i32 } });
+const cstr = (s: string) => Buffer.from(s + '\0');
+for (const [k, v] of [['REACT_SHELL_TEXT_AA', 'subpixel'], ['REACT_SHELL_TEXT_HINT', 'none']] as const) {
+  libc.symbols.setenv(cstr(k), cstr(v), 0);
+  process.env[k] ??= v;
+}

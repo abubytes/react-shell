@@ -106,9 +106,10 @@ function LetterToggle({ letter, active, hidden, onPress }: { letter: string; act
     </Pressable>
   );
 }
-function GlyphBtn({ g, color, onPress }: { g: string; color: string; onPress: () => void }) {
+function GlyphBtn({ g, color, onPress, top }: { g: string; color: string; onPress: () => void; top?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={{ width: S.icon + S.padding, height: S.icon + S.padding, alignItems: 'center', justifyContent: 'center' }} className="hover:bg-[#313244]">
+    // top: the QML Row puts IconButtons at the row's top (title line), not centred
+    <Pressable onPress={onPress} style={{ width: S.icon + S.padding, height: S.icon + S.padding, alignItems: 'center', justifyContent: 'center', alignSelf: top ? 'flex-start' : 'auto' }} className="hover:bg-[#313244]">
       <T color={color} family={F.mono} size={F.small}>{g}</T>
     </Pressable>
   );
@@ -311,9 +312,9 @@ export function TaskList({ width, height, workstation, mainOutput }: { width: nu
             <T color={C.text} family={F.mono} size={F.base} lines={1}>{t.title || ''}</T>
             <T color={C.subtext} family={F.mono} size={F.small} lines={1}>{meta}</T>
           </View>
-          {!missing ? <GlyphBtn g=">" color={C.blue} onPress={() => setStatus(t.id, 'in progress')} /> : null}
-          {!missing ? <GlyphBtn g="-" color={C.yellow} onPress={() => setStatus(t.id, 'todo')} /> : null}
-          {!missing ? <GlyphBtn g="✓" color={C.green} onPress={() => setStatus(t.id, 'done')} /> : null}
+          {!missing ? <GlyphBtn top g=">" color={C.blue} onPress={() => setStatus(t.id, 'in progress')} /> : null}
+          {!missing ? <GlyphBtn top g="-" color={C.yellow} onPress={() => setStatus(t.id, 'todo')} /> : null}
+          {!missing ? <GlyphBtn top g="✓" color={C.green} onPress={() => setStatus(t.id, 'done')} /> : null}
           <Line />
         </View>
       );

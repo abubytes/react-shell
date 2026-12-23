@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // obsessive-rice on react-shell: the QML shell's surfaces, per screen as shell.qml makes them.
+import './textdefaults.ts';
 import { Fragment } from 'react';
 import { renderShell } from '@react-shell/core';
 import { useStore } from '@react-shell/services';

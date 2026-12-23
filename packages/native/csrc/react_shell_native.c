@@ -2101,7 +2101,11 @@ static PangoContext *pango_ctx(void) {
   } else {
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_GRAY);
   }
-  cairo_font_options_set_hint_style(fo, CAIRO_HINT_STYLE_SLIGHT);
+  /* REACT_SHELL_TEXT_HINT=none: no vertical snapping, as Qt draws on Wayland
+   * (a 1px stroke at a half-pixel height spans two soft rows, e.g. the "--"
+   * ligature). Default slight hinting snaps it to one crisp row. */
+  const char *hint = getenv("REACT_SHELL_TEXT_HINT");
+  cairo_font_options_set_hint_style(fo, hint && strcmp(hint, "none") == 0 ? CAIRO_HINT_STYLE_NONE : CAIRO_HINT_STYLE_SLIGHT);
   /* Unhinted advances: layout is identical at any scale, and measure == draw. */
   cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
   pango_cairo_context_set_font_options(t_pango, fo);
