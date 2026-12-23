@@ -64,17 +64,9 @@ function KAction({ icon, label, active, danger, ringing, height, onPress }: { ic
   );
 }
 
-export function KlaxonHero({ width, height, alarm, now, live, takeover = false }: { width: number; height: number; alarm: any; now: Date; live: boolean; takeover?: boolean }) {
-  const B = OAlarm;
-  const ringing = !!alarm && alarm.state === 'ringing';
-  const napSnoozed = !!B.napSnoozed(alarm);
-  const stc = !alarm ? C.muted : alarm.state === 'ringing' ? C.red : alarm.state === 'snoozed' ? C.subtext : alarm.state === 'dismissed' ? C.muted : C.text;
-  const ink = ringing ? C.base : stc;
-  const gapLine = ringing ? C.base : C.overlay;
-  const keyColor = ringing ? withAlpha(C.base, 0.6) : C.muted;
-  const valColor = ringing ? C.base : C.subtext;
-  const valBold = ringing ? C.base : C.text;
-  const warnColor = ringing ? C.base : C.red;
+/** The hero's geometry; `natural` is the QML implicitHeight (fixedContent + naturalChrome). */
+export function heroGeometry(width: number, alarm: any, now: Date, takeover: boolean) {
+  const napSnoozed = !!OAlarm.napSnoozed(alarm);
   const showDial = width >= 920;
   const actionHeight = takeover ? 112 : 64;
   const dialWidth = width > 1250 ? 420 : 340;
@@ -91,6 +83,20 @@ export function KlaxonHero({ width, height, alarm, now, live, takeover = false }
   const factH = rows.reduce((s, r) => s + Math.max(...r.map((f) => 24 + 13 + 6 + 17 * Math.max(1, Math.ceil(((f.v + f.rest).length * 8.6) / Math.max(40, cellW - 28))))), 0) + rows.length - 1 + 2;
   const fixed = statewordPx * 1.32 + countdownPx * 1.4 + 10 + factH + 26 + actionHeight + 32;
   const naturalChrome = 40 + 32 + 18 + 28 + 28 + 28, minChrome = 14 + 12 + 8 + 10 + 10 + 10;
+  return { showDial, actionHeight, dialWidth, statewordPx, countdownPx, facts, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome, natural: fixed + naturalChrome + 18 /* text-height estimate, calibrated on the QML takeover */ };
+}
+export function KlaxonHero({ width, height, alarm, now, live, takeover = false }: { width: number; height: number; alarm: any; now: Date; live: boolean; takeover?: boolean }) {
+  const B = OAlarm;
+  const ringing = !!alarm && alarm.state === 'ringing';
+  const napSnoozed = !!B.napSnoozed(alarm);
+  const stc = !alarm ? C.muted : alarm.state === 'ringing' ? C.red : alarm.state === 'snoozed' ? C.subtext : alarm.state === 'dismissed' ? C.muted : C.text;
+  const ink = ringing ? C.base : stc;
+  const gapLine = ringing ? C.base : C.overlay;
+  const keyColor = ringing ? withAlpha(C.base, 0.6) : C.muted;
+  const valColor = ringing ? C.base : C.subtext;
+  const valBold = ringing ? C.base : C.text;
+  const warnColor = ringing ? C.base : C.red;
+  const { showDial, actionHeight, dialWidth, statewordPx, countdownPx, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome } = heroGeometry(width, alarm, now, takeover);
   const compress = Math.max(0, Math.min(1, (height - fixed - minChrome) / (naturalChrome - minChrome)));
   const padTop = 14 + compress * 26, padBottom = 12 + compress * 20;
   const gap1 = 8 + compress * 10, gap2 = 10 + compress * 18, gap3 = gap2, gap5 = gap2;

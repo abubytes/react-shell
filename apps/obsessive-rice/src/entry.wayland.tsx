@@ -13,6 +13,8 @@ import { ToastLayer } from './popups/Toasts.tsx';
 import { Launcher } from './popups/Launcher.tsx';
 import { Background } from './desktop/Background.tsx';
 import { FingerBite } from './popups/FingerBite.tsx';
+import { AlarmOverlay } from './alarm/AlarmOverlay.tsx';
+import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
 import { loadFont } from './rice/fonts.ts';
@@ -51,6 +53,8 @@ function Rice() {
             {bg}
             {want('topbar') ? <TopBar output={m.name} role={role} /> : null}
             {want('limbo') && (role === 'laptop' || role === 'main') ? <LimboDashboard output={m.name} role={role} width={m.width} height={m.height} /> : null}
+            {/* AlarmOverlay.qml: every screen but the InfoBar strip */}
+            {want('alarm') ? <AlarmOverlay output={m.name} width={m.width} height={m.height} /> : null}
           </Fragment>
         );
       })}
