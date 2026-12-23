@@ -18,6 +18,8 @@ export interface HClient {
   cls: string;
   title: string;
   workspace: number;
+  /** "special:name" for special workspaces */
+  wsName: string;
   monitorName: string;
   focusHistoryID: number;
   urgent: boolean;
@@ -61,6 +63,7 @@ async function snapshot(): Promise<Omit<HyprState, 'connected'>> {
       cls: String(c.class || c.initialClass || ''),
       title: String(c.title || ''),
       workspace: Number(c.workspace?.id ?? 0),
+      wsName: String(c.workspace?.name ?? ''),
       monitorName: workspaceMonitor[Number(c.workspace?.id)] ?? '',
       focusHistoryID: Number(c.focusHistoryID ?? 99),
       urgent: !!c.urgent,

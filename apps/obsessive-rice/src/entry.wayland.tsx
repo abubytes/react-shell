@@ -19,6 +19,7 @@ import { SettingsPanel } from './settings/SettingsPanel.tsx';
 import { KeyboardPanel } from './settings/KeyboardPanel.tsx';
 import { InfoChatCover } from './info/InfoChatCover.tsx';
 import { PieOverlay } from './popups/PieMenu.tsx';
+import { WorkstationLauncher } from './popups/WorkstationLauncher.tsx';
 import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
@@ -63,6 +64,8 @@ function Rice() {
             {want('limbo') && (role === 'laptop' || role === 'main') ? <LimboDashboard output={m.name} role={role} width={m.width} height={m.height} /> : null}
             {/* AlarmOverlay.qml: every screen but the InfoBar strip */}
             {want('alarm') ? <AlarmOverlay output={m.name} width={m.width} height={m.height} /> : null}
+            {/* WorkstationLauncher.qml: keep-warm, never on the info strip */}
+            {want('wslauncher') ? <WorkstationLauncher output={m.name} width={m.width} height={m.height} /> : null}
           </Fragment>
         );
       })}
