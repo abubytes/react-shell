@@ -88,6 +88,11 @@ export interface SurfaceProps {
   output?: string | number | undefined;
   /** Layer-shell namespace, used by compositor rules. */
   namespace?: string | undefined;
+  /**
+   * Draw at this many buffer pixels per logical pixel and let the compositor stretch it,
+   * e.g. 1/12 for a soft full-screen wash. Omitted: the output's scale. Wayland only.
+   */
+  renderScale?: number | undefined;
   className?: string | undefined;
   style?: StyleProp | undefined;
   onKeyDown?: ((event: KeyEvent) => void) | undefined;
@@ -110,6 +115,11 @@ export interface LayoutRect {
 }
 
 export interface ViewProps {
+  /**
+   * `none`: this view and its children are drawn but take no pointer input (it passes through).
+   * `box-none`: the same for this view's own box, while its children still take input.
+   */
+  pointerEvents?: 'auto' | 'none' | 'box-none' | undefined;
   /** Called after layout whenever this view's surface-local rect changed. */
   onLayout?: ((rect: LayoutRect) => void) | undefined;
   className?: string | undefined;
@@ -317,6 +327,8 @@ export interface SurfaceConfig {
   /** Connector name or index; undefined lets the compositor choose. */
   output: string | number | undefined;
   keyboardInteractivity: KeyboardInteractivity;
+  /** 0: the output's scale. */
+  renderScale: number;
 }
 
 export type BackendEvent =

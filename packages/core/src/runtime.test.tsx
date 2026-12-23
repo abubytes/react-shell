@@ -504,6 +504,21 @@ describe('pointer', () => {
     ]);
     expect(inputRegion(runtime.container.root.children[0]!)).toEqual(surface.region);
   });
+
+  test('pointerEvents none is drawn but lets clicks through', async () => {
+    const surface = await show(
+      <Surface width={200} height={100}>
+        <View pointerEvents="none" className="absolute left-0 top-0 w-[200px] h-[100px] bg-white">
+          <Pressable className="w-[5px] h-[5px] bg-black" />
+        </View>
+        <View className="absolute left-[50px] top-[10px] w-[20px] h-[20px] bg-white" />
+        <View pointerEvents="box-none" className="absolute left-[100px] top-0 w-[60px] h-[60px] bg-white">
+          <Pressable className="w-[10px] h-[10px]" />
+        </View>
+      </Surface>,
+    );
+    expect(surface.region).toEqual([{ x: 50, y: 10, width: 20, height: 20 }, { x: 100, y: 0, width: 10, height: 10 }]);
+  });
 });
 
 describe('keyboard', () => {

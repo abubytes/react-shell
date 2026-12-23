@@ -108,10 +108,13 @@ export function inputRegion(surface: ShellNode): Rect[] {
   const visit = (node: ShellNode, matrix: Matrix | null, clip: Rect) => {
     const style = node.style;
     if (style.display === 'none' || (style.opacity ?? 1) < 0.004) return;
+    // pointerEvents="none": drawn, but clicks pass to whatever is below.
+    if (node.props.pointerEvents === 'none') return;
     matrix = applyTransform(node, matrix);
     const bounds = intersect(boundsOf(node.rect, matrix), clip);
     const visible = bounds.width > 0 && bounds.height > 0;
-    if (visible && (isPainted(node) || takesPointer(node))) {
+    // box-none: not this box, but its children still take input
+    if (visible && node.props.pointerEvents !== 'box-none' && (isPainted(node) || takesPointer(node))) {
       const x = Math.floor(bounds.x);
       const y = Math.floor(bounds.y);
       const rect = { x, y, width: Math.ceil(bounds.x + bounds.width) - x, height: Math.ceil(bounds.y + bounds.height) - y };

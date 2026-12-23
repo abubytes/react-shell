@@ -85,6 +85,8 @@ struct rs_surface {
   uint32_t anchor;
   int w, h; /* logical size of the last configure */
   double scale;      /* buffer pixels per logical pixel */
+  double forced_scale; /* rs_surface_set_render_scale; 0 = the compositor's */
+  double fractional_scale; /* last preferred_scale from wp_fractional_scale_v1 */
   int applied_scale; /* wl_surface buffer scale; stays 1 when there is a viewport */
   int dest_w, dest_h;
   struct wp_viewport *viewport; /* set together with fractional, or not at all */
@@ -1045,6 +1047,8 @@ static void on_surface_scale(void *data, struct wl_surface *wl UNUSED, int32_t s
 static void on_fractional_scale(void *data, struct wp_fractional_scale_v1 *f UNUSED,
                                 uint32_t scale120) {
   rs_surface *s = data;
+  s->fractional_scale = scale120 / 120.0;
+  if (s->forced_scale > 0) return;
   if (s->preferred_scale && getenv("RS_SCALE")) return;
   s->preferred_scale = true;
   set_scale(s, scale120 / 120.0);
@@ -1224,6 +1228,25 @@ RS_API void rs_surface_set_input_rects(rs_display_t *d, int32_t sid, const int32
   }
   if (!s->hidden) wl_surface_commit(s->wl);
   rs_display_flush(d);
+}
+
+/* Draw this surface at `scale` buffer pixels per logical pixel and let the compositor
+ * stretch it (viewport). Below 1 it is for soft, full-screen washes that need few pixels.
+ * 0 goes back to the compositor's scale. -2: no viewporter, so it can't stretch. */
+RS_API int rs_surface_set_render_scale(rs_display_t *d, int32_t sid, double scale) {
+  rs_surface *s = find_layer(d, sid);
+  if (!s) return -1;
+  if (!s->viewport) return -2;
+  if (!(scale > 0) || scale > 16) {
+    if (s->forced_scale <= 0) return 0;
+    s->forced_scale = 0;
+    if (s->fractional_scale > 0) set_scale(s, s->fractional_scale);
+    return 0;
+  }
+  s->forced_scale = scale;
+  s->preferred_scale = true;
+  set_scale(s, scale);
+  return 0;
 }
 
 RS_API void rs_surface_get_size(rs_display_t *d, int32_t sid, int *w, int *h, int *configured) {

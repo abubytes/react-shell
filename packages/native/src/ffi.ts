@@ -74,6 +74,7 @@ const library = dlopen(libraryPath, {
   rs_surface_destroy: { args: [d, s], returns: 'void' },
   rs_surface_get_size: { args: [d, s, 'ptr', 'ptr', 'ptr'], returns: 'void' },
   rs_surface_get_scale: { args: [d, s], returns: 'f64' },
+  rs_surface_set_render_scale: { args: [d, s, 'f64'], returns: 'i32' },
 
   rs_offscreen_create: { args: ['i32', 'i32'], returns: 'i32' },
   rs_offscreen_destroy: { args: [s], returns: 'void' },

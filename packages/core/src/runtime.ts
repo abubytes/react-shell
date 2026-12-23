@@ -562,6 +562,7 @@ export class ShellRuntime {
       exclusiveZone: Math.round(props.exclusiveZone ?? 0),
       margin: marginsOf(props.margin),
       keyboardInteractivity: props.keyboardInteractivity ?? 'none',
+      renderScale: props.renderScale ?? 0,
       output: props.output,
     };
   }

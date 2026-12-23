@@ -489,6 +489,14 @@ export class Surface extends DrawSurface {
     if (moved && stretched) place();
   }
 
+  /**
+   * Draw at `scale` buffer pixels per logical pixel and let the compositor stretch the
+   * buffer; 0 restores the compositor's scale. False if the compositor can't stretch.
+   */
+  setRenderScale(scale: number): boolean {
+    return this.live !== null && symbols.rs_surface_set_render_scale(this.live, this.id, scale) === 0;
+  }
+
   /** Hiding unmaps the surface. After showing it, wait for 'configure' and redraw. */
   setVisible(visible: boolean): void {
     if (this.live) symbols.rs_surface_set_visible(this.live, this.id, visible ? 1 : 0);

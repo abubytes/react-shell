@@ -4,7 +4,7 @@
 // Strategy: same ranking (count, then lastUsed, then name) read from
 // state/launcher-usage.json; the port does not write it (read-only test), and a
 // launch goes through act() so a dry run only logs it.
-// Toggle: SIGUSR1 to the port process (the QML one keeps its IpcHandler/shortcut).
+// Toggle: `scripts/ipc.ts launcher toggle` (IpcHandler target launcher), or SIGUSR1.
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Input, Pressable, Surface, View } from '@react-shell/core';
 import { createStore, useApps, useIcon, useStore, type AppEntry } from '@react-shell/services';
@@ -13,11 +13,17 @@ import { C, F } from '../theme.ts';
 import { T } from '../ui/common.tsx';
 import { statePath } from '../rice/env.ts';
 import { act, jsonFile } from '../rice/stores.ts';
+import { ipcHandler } from '../rice/ipc.ts';
 
 const usageFile = jsonFile(join(statePath, 'launcher-usage.json'), { usage: {} as Record<string, { count?: number; lastUsed?: number }> });
 export const launcherOpen = createStore({ open: process.env.RICE_PORT_LAUNCHER_OPEN === '1' });
 process.on('SIGUSR1', () => launcherOpen.set({ open: !launcherOpen.get().open }));
 const close = () => launcherOpen.set({ open: false });
+ipcHandler('launcher', {
+  open: () => launcherOpen.set({ open: true }),
+  close,
+  toggle: () => launcherOpen.set({ open: !launcherOpen.get().open }),
+});
 
 const ROW = 36;
 const VISIBLE = 10;

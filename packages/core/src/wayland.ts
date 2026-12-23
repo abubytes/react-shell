@@ -171,9 +171,18 @@ class WaylandSurface implements BackendSurface {
   readonly id: number;
   private readonly context: NativePaintContext;
 
-  constructor(private readonly surface: native.Surface) {
+  private renderScale = 0;
+
+  constructor(private readonly surface: native.Surface, renderScale = 0) {
     this.id = surface.id;
     this.context = new NativePaintContext(surface.draw, () => surface.scale);
+    this.setRenderScale(renderScale);
+  }
+
+  private setRenderScale(scale: number) {
+    if (scale === this.renderScale) return;
+    this.renderScale = scale;
+    this.surface.setRenderScale(scale);
   }
 
   get size() {
@@ -183,6 +192,7 @@ class WaylandSurface implements BackendSurface {
 
   update(config: SurfaceConfig): void {
     this.surface.updateConfig(toNativeOptions(config));
+    this.setRenderScale(config.renderScale);
   }
 
   paint(damage: Rect[] | null, draw: (ctx: SurfacePaintContext, damage: Rect[] | null) => void): boolean {
@@ -261,6 +271,7 @@ export function connectWayland(displayName?: string): RenderBackend {
       const name = typeof output === 'number' ? outputs[output]?.name : output;
       return new WaylandSurface(
         display.createSurface({ ...toNativeOptions(config), namespace: config.namespace, output: name }),
+        config.renderScale,
       );
     },
     batch: (draw) => display.batch(draw),

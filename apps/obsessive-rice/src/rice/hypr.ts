@@ -130,3 +130,6 @@ export function dispatchLua(lua: string): void {
   if (DRY_RUN && process.env.RICE_PORT_DRY_RUN_HYPR === '1') return void console.log(`[dry-run] dispatch ${lua}`);
   req(`dispatch ${lua}`).catch((e) => console.error('[hypr]', e));
 }
+
+/** One `hyprctl <cmd>` request; '' on failure. */
+export const hyprRequest = (c: string): Promise<string> => req(c).catch(() => '');

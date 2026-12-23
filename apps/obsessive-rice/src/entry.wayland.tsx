@@ -11,6 +11,7 @@ import { VolumeOsd } from './popups/VolumeOsd.tsx';
 import { ToastLayer } from './popups/Toasts.tsx';
 import { Launcher } from './popups/Launcher.tsx';
 import { Background } from './desktop/Background.tsx';
+import { FingerBite } from './popups/FingerBite.tsx';
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -45,6 +46,8 @@ function Rice() {
       {/* VolumeOsd.qml: on the laptop screen, else the first non-info screen. */}
       {want('osd') && osdOutput ? <VolumeOsd output={osdOutput} /> : null}
       {want('launcher') ? <Launcher /> : null}
+      {/* FingerBiteOverlay.qml: every screen but the InfoBar strip */}
+      {want('fingerbite') ? <FingerBite screens={monitors.filter((m) => !isInfoScreen(m.width, m.height))} /> : null}
     </>
   );
 }
