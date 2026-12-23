@@ -17,6 +17,7 @@ import { AlarmOverlay } from './alarm/AlarmOverlay.tsx';
 import { Clipboard } from './popups/Clipboard.tsx';
 import { SettingsPanel } from './settings/SettingsPanel.tsx';
 import { KeyboardPanel } from './settings/KeyboardPanel.tsx';
+import { InfoChatCover } from './info/InfoChatCover.tsx';
 import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
@@ -51,6 +52,7 @@ function Rice() {
               {want('noticenter') ? <NotiCenter output={m.name} width={m.width} height={m.height} /> : null}
               {want('settings') ? <SettingsPanel output={m.name} width={m.width} height={m.height} /> : null}
               {want('keyboard') ? <KeyboardPanel output={m.name} width={m.width} /> : null}
+              {want('chatcover') ? <InfoChatCover output={m.name} width={m.width} height={m.height} /> : null}
             </Fragment>
           );
         return (

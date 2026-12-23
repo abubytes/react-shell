@@ -9,7 +9,8 @@ import { StudySlot, useStudySlot } from './StudySlot.tsx';
 import { focusFile, Machine, sessionOf, focusDriver } from '../rice/focus.ts';
 import { ActiveTimeblock, CompactTimeblock } from './Timeblock.tsx';
 import { voiceUi } from '../rice/voicemail.ts';
-import { notif } from '../rice/notifications.ts';
+import { notif, notifState, unreadCount } from '../rice/notifications.ts';
+import { chatCoverSecs, infobarCover, infobarPath } from './InfoChatCover.tsx';
 import { BarContext } from '../ui/HoverPopup.tsx';
 import { join } from 'node:path';
 import { Image, Pressable, ScrollView, Surface, View } from '@react-shell/core';
@@ -18,7 +19,7 @@ import { C, F, S, blockColor, withAlpha } from '../theme.ts';
 import { T } from '../ui/common.tsx';
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { iconsPath, machineGet, shellPath, statePath } from '../rice/env.ts';
-import { jsonFile, act } from '../rice/stores.ts';
+import { jsonFile, act, patchJson } from '../rice/stores.ts';
 import { loadQmlJs } from '../rice/qmljs.ts';
 import { dispatchLua, hypr } from '../rice/hypr.ts';
 import { timeline, blockClock } from '../rice/timeline.ts';
@@ -36,6 +37,11 @@ function InfoWorkspaceNav({ output, width }: { output: string; width: number }) 
   const items = useStore(infoWsFile, (s) => s.data.workspaces).filter((i: any) => Number.isInteger(Number(i.workspace)) && Number(i.workspace) > 0);
   const activeWs = useStore(hypr, (s) => s.monitors.find((m) => m.name === output)?.activeWorkspace ?? 0);
   const n = Math.max(items.length, 1);
+  const chatCover = useStore(infobarCover, (s) => !!s.data.chat_cover);
+  const coverSecs = useStore(chatCoverSecs, (s) => s.n);
+  const unread = useStore(notif, (s) => unreadCount(s));
+  const silent = useStore(notifState, (s) => !!s.data.silent);
+  const Dot = ({ color }: { color: string }) => <View style={{ position: 'absolute', top: 4, right: 4, width: 6, height: 6, borderRadius: 3, backgroundColor: color }} />;
   return (
     <View style={{ width, height: S.infoWorkspaceNavHeight }}>
       <View style={{ height: 1, backgroundColor: C.overlay }} />
@@ -46,11 +52,16 @@ function InfoWorkspaceNav({ output, width }: { output: string; width: number }) 
           const raw = String(it.image || it.icon || '');
           const src = raw === '' ? '' : raw.startsWith('/') || raw.includes(':') ? raw : iconsPath + raw;
           return (
-            <Pressable key={ws} onPress={() => dispatchLua(`obs.focus_workspace(${ws}, "info sidebar")`)} style={{ width: width / n, height: S.infoWorkspaceNavHeight - 1, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.text : 'transparent' }} className={on ? undefined : "hover:bg-[#181825]"}>
-              {src ? (it.image ? <Image src={src} width={S.icon} height={S.icon} /> : <TintIcon src={src} color={on ? C.base : C.subtext} size={S.icon} />) : (
+            // user intent -> already on Telegram: tap again to cover or uncover the leftover strip.
+            <Pressable key={ws} onPress={() => (ws === 9002 && on ? patchJson(infobarPath, { chat_cover: !chatCover }) : dispatchLua(`obs.focus_workspace(${ws}, "info sidebar")`))} style={{ width: width / n, height: S.infoWorkspaceNavHeight - 1, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.text : 'transparent' }} className={on ? undefined : "hover:bg-[#181825]"}>
+              {ws === 9002 && coverSecs > 0 ? (
+                <T color={on ? C.base : C.text} family={F.mono} size={F.large} weight="bold">{String(coverSecs)}</T>
+              ) : src ? (it.image ? <Image src={src} width={S.icon} height={S.icon} /> : <TintIcon src={src} color={on ? C.base : C.subtext} size={S.icon} />) : (
                 <T color={on ? C.base : C.subtext} family={F.mono} size={F.large} weight={on ? 'bold' : 'normal'}>{String(((ws % 10) + 10) % 10)}</T>
               )}
               {!on ? <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 1, backgroundColor: C.overlay }} /> : null}
+              {ws === 9002 && chatCover && coverSecs <= 0 ? <Dot color={on ? C.base : C.subtext} /> : null}
+              {ws === 9009 && !on && !silent && unread > 0 ? <Dot color={C.red} /> : null}
             </Pressable>
           );
         })}
