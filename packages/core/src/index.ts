@@ -42,6 +42,7 @@ export type {
   SurfaceProps,
   TextProps,
   ViewProps,
+  LayoutRect,
 } from './types.ts';
 
 // Loaded on use, so that importing the components (as the web preview does) doesn't load the C library.

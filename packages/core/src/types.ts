@@ -101,7 +101,17 @@ export interface SurfaceProps {
   children?: ReactNode | undefined;
 }
 
+/** Surface-local logical pixels. */
+export interface LayoutRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface ViewProps {
+  /** Called after layout whenever this view's surface-local rect changed. */
+  onLayout?: ((rect: LayoutRect) => void) | undefined;
   className?: string | undefined;
   style?: StyleProp | undefined;
   animatedStyle?: AnimatedStyleProp | undefined;

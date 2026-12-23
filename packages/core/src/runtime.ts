@@ -3,7 +3,27 @@ import { getFrameClock, setFrameClock, type FrameCallback, type FrameClock } fro
 import type { ReactNode } from 'react';
 import { addDamage, collectDamage } from './damage.ts';
 import { InputDispatcher, inputRegion } from './input.ts';
-import { collectSurfaces, computeSurfaceLayout, setImageMeasurer, setTextMeasurer, type ShellNode } from './nodes.ts';
+import { collectSurfaces, computeSurfaceLayout, setImageMeasurer, setTextMeasurer, walkNodes, type ShellNode } from './nodes.ts';
+import type { LayoutRect } from './types.ts';
+
+const lastLayout = new WeakMap<ShellNode, string>();
+/**
+ * Calls `onLayout` on nodes whose surface-local rect changed in this layout pass.
+ * Deferred to a microtask: handlers usually set state, which must not happen mid-draw.
+ */
+function reportLayouts(surface: ShellNode): void {
+  const calls: Array<() => void> = [];
+  walkNodes(surface, (node) => {
+    const handler = node.props.onLayout as ((rect: LayoutRect) => void) | undefined;
+    if (typeof handler !== 'function') return;
+    const { x, y, width, height } = node.rect; // already surface-absolute
+    const key = `${x},${y},${width},${height}`;
+    if (lastLayout.get(node) === key) return;
+    lastLayout.set(node, key);
+    calls.push(() => handler({ x, y, width, height }));
+  });
+  if (calls.length > 0) queueMicrotask(() => { for (const call of calls) call(); });
+}
 import { getOutputs, setOutputs } from './outputs.ts';
 import { paintSurface, solidColor } from './painter.ts';
 import { createShellContainer, runDiscrete, type ShellContainer } from './reconciler.ts';
@@ -423,6 +443,7 @@ export class ShellRuntime {
       laidOut = true;
       const start = performance.now();
       this.layout(view);
+      reportLayouts(node);
       this.stats.layouts++;
       this.stats.layoutMs += performance.now() - start;
     }

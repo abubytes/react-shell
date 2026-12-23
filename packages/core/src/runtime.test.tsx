@@ -663,3 +663,25 @@ describe('for other libraries on the scene', () => {
     expect(child.disposed).toBe(true);
   });
 });
+
+describe('onLayout', () => {
+  test('reports the surface-local rect once, and again when it moves', async () => {
+    const seen: string[] = [];
+    const App = ({ pad }: { pad: number }) => (
+      <Surface width={200} height={40}>
+        <View style={{ flexDirection: 'row', paddingLeft: pad }}>
+          <View style={{ width: 30, height: 20 }} />
+          <View style={{ width: 50, height: 10 }} onLayout={(r) => seen.push(`${r.x},${r.y},${r.width},${r.height}`)} />
+        </View>
+      </Surface>
+    );
+    await show(<App pad={0} />);
+    await settle();
+    expect(seen).toEqual(['30,0,50,10']);
+    runtime.render(<App pad={5} />);
+    await settle();
+    await backend.vblank();
+    await settle();
+    expect(seen).toEqual(['30,0,50,10', '35,0,50,10']);
+  });
+});
