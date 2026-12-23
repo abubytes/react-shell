@@ -5,6 +5,7 @@ import { NotiPanel } from '../popups/NotiCenter.tsx';
 import { WorkstationsStrip } from './WorkstationsStrip.tsx';
 import { VoiceInbox } from './VoiceInbox.tsx';
 import { RecordingStrip } from './RecordingStrip.tsx';
+import { StudySlot, useStudySlot } from './StudySlot.tsx';
 import { focusFile, Machine, sessionOf, focusDriver } from '../rice/focus.ts';
 import { ActiveTimeblock, CompactTimeblock } from './Timeblock.tsx';
 import { voiceUi } from '../rice/voicemail.ts';
@@ -82,8 +83,11 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   const showTasks = lay.show_tasks !== false && !hyperOn;
   const compact = lay.timeblock !== 'full' && lay.timeblock !== 'hidden'; // InfoBarLayout: unknown -> compact
   const tbH = showTimeblock ? (compact ? S.compactBlockHeight : 34) : 0;
-  const sepCount = (showTimeblock ? 1 : 0) + (showTimeline ? 1 : 0) + (showTasks && showTimeline ? 1 : 0);
-  const rest = Math.max(0, mainPane - tbH - sepCount);
+  // user intent -> only the studying workstation reserves the study slot, and only
+  // while it has something to show (a block target or a daily Anki target).
+  const showStudySlot = useStudySlot(!!mainW && (mainW as any).kind === 'study' && !hyperOn);
+  const sepCount = (showTimeblock ? 1 : 0) + (showTimeline ? 1 : 0) + (showTasks && showTimeline ? 1 : 0) + (showStudySlot ? 1 : 0);
+  const rest = Math.max(0, mainPane - tbH - (showStudySlot ? S.quickShareHeight : 0) - sepCount);
   const tlH = !showTimeline ? 0 : !showTasks ? rest : Math.max(0, Math.min(Math.max(120, lay.timeline_height || 180), rest - 96));
   const tasksH = !showTasks ? 0 : showTimeline ? Math.max(0, rest - tlH) : rest;
   const sep = <View style={{ width: leftW, height: 1, backgroundColor: C.overlay }} />;
@@ -104,6 +108,8 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
             {showTimeline ? <HourBars width={leftW} height={tlH} workstation={mainW} /> : null}
             {showTimeline && showTasks ? sep : null}
             {showTasks ? <TaskList width={leftW} height={tasksH} workstation={mainW} mainOutput={mainName} /> : null}
+            {showStudySlot ? sep : null}
+            {showStudySlot ? <StudySlot width={leftW} /> : null}
           </View>
           <View style={{ width: 1, height: mainPane, backgroundColor: C.overlay }} />
           <WorkstationsStrip height={mainPane} activeId={mainW?.id ?? ''} />
