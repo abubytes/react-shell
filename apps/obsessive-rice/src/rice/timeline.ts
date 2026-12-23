@@ -4,8 +4,9 @@
 // the port only reads the projection that the QML shell / CLI keep up to date.
 import { join } from 'node:path';
 import { createStore } from '@react-shell/services';
-import { shellPath, statePath } from './env.ts';
-import { jsonFile } from './stores.ts';
+import { DRY_RUN, repoPath, shellPath, statePath } from './env.ts';
+import { act, jsonFile } from './stores.ts';
+import { dispatchLua } from './hypr.ts';
 import { onWallClock } from '@react-shell/services';
 
 export const Core: any = await import(join(shellPath, 'services/timeline/core.mjs'));
@@ -141,3 +142,35 @@ export const timeline = createStore<TimelineState>(derive(projection.get().data,
 }, 3000);
 
 export const blockClock = (v: any, nowMs: number) => Core.blockClock(v, nowMs);
+
+// ── Mutations: all through scripts/timeline/timeline.mjs (Timeline.qml runCli), queued
+// one at a time like the QML Process; RICE_PORT_DRY_RUN=1 only logs them (act()).
+const cliPath = join(repoPath, 'scripts/timeline/timeline.mjs');
+export const runCli = (args: string[]) => { act('timeline ' + args[0], ['/usr/bin/env', 'node', cliPath, ...args]); return true; };
+const isRunning = (b: any) => b && b.started_at != null && b.ended_at == null && !b.escaped;
+export function startBlock(id: string) {
+  const t = timeline.get().pool.find((b: any) => b.id === id);
+  return t && t.can_start ? runCli(['start', id]) : false;
+}
+// user intent -> any block can be ended at any moment with an honest outcome; locked
+// blocks can't, and an "emergency" end_rule needs the emergency flag.
+export function endBlock(id: string, outcome: string, note = '', emergency = false) {
+  const t = timeline.get().blocks.find((b: any) => b.id === id);
+  if (!t || !isRunning(t) || t.end_rule === 'locked' || (t.end_rule === 'emergency' && !emergency)) return false;
+  const args = ['end', id, '--outcome', outcome];
+  if (note) args.push('--note', note);
+  if (t.end_rule === 'emergency') args.push('--emergency');
+  return runCli(args);
+}
+export const markDone = (id: string) => endBlock(id, 'done');
+const luaString = (v: unknown) => '"' + String(v).split('\\').join('\\\\').split('\n').join('\\n').split('\r').join('\\r').split('\t').join('\\t').split('"').join('\\"') + '"';
+export function runAction(action: any) {
+  if (!action || !action.command) return false;
+  const ws = Number(action.workspace ?? action.workspace_id ?? action.workspaceId);
+  const label = action.label ?? action.id ?? 'app';
+  const cmd = Number.isFinite(ws) && ws > 0 ? `obs.launch_on_workspace(${ws}, ${luaString(action.command)}, ${luaString(label)})` : 'exec ' + action.command;
+  // Launching an app is a real effect: logged only in a dry run.
+  if (DRY_RUN) { console.log(`[dry-run] block action: ${cmd}`); return true; }
+  dispatchLua(cmd);
+  return true;
+}

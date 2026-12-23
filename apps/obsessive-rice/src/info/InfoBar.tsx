@@ -5,6 +5,7 @@ import { NotiPanel } from '../popups/NotiCenter.tsx';
 import { WorkstationsStrip } from './WorkstationsStrip.tsx';
 import { VoiceInbox } from './VoiceInbox.tsx';
 import { RecordingStrip } from './RecordingStrip.tsx';
+import { ActiveTimeblock, CompactTimeblock } from './Timeblock.tsx';
 import { voiceUi } from '../rice/voicemail.ts';
 import { notif } from '../rice/notifications.ts';
 import { BarContext } from '../ui/HoverPopup.tsx';
@@ -26,63 +27,6 @@ import { TaskList, lifeFile } from './TaskList.tsx';
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 const layoutFile = jsonFile(join(statePath, 'infobar.json'), { timeblock: 'compact', show_timeline: false, timeline_height: 180, show_tasks: true });
 const infoWsFile = jsonFile(join(statePath, 'info-workspaces.json'), { workspaces: [] as any[] });
-
-// ── ActiveTimeblock.qml (block running) ─────────────────────────────────────
-function ActiveTimeblock({ showTimer }: { showTimer: boolean }) {
-  const tl = useStore(timeline);
-  // QML redraws this row per second only for the visible timer; with the timer
-  // hidden (timeline shown) its progress follows Timeline.nowMs, which moves per minute.
-  useStore(clock, (s) => (showTimer ? s.now.getTime() : 0));
-  const b = tl.active;
-  if (!b) {
-    return (
-      <View style={{ height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: tl.asleep ? C.blue : C.red }} />
-        <T color={C.subtext} family={F.mono} size={F.base} weight="medium">{tl.asleep ? 'sleeping' : 'waste'}</T>
-        <T color={tl.asleep ? C.blue : tl.currentWasteMins >= 30 ? C.red : C.muted} family={F.mono} size={F.small}>
-          {tl.currentWasteStartMs >= 0 ? Duration.mmss((Date.now() - tl.currentWasteStartMs) / 1000) : 'no block running'}
-        </T>
-      </View>
-    );
-  }
-  const clk = blockClock(b, showTimer ? Date.now() : tl.nowMs);
-  const bleeding = clk.overMs > 0;
-  const colour = blockColor(b.color);
-  const accent = bleeding ? C.playhead : colour;
-  const progress = clk.progress ?? 0;
-  return (
-    <View style={{ height: 34, flexDirection: 'row' }}>
-      <View style={{ width: 4, height: 34, backgroundColor: accent }} />
-      <View style={{ flex: 1, height: 34, backgroundColor: withAlpha(accent, 0.08), flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 8, gap: 8, overflow: 'hidden' }}>
-        <View style={{ maxWidth: 220 }}>
-          <T color={C.text} family={F.mono} size={F.base} weight="bold" lines={1}>{b.label}</T>
-        </View>
-        <View style={{ height: 18, paddingHorizontal: 6, borderRadius: 3, backgroundColor: withAlpha(accent, 0.22), justifyContent: 'center' }}>
-          <T color={C.text} family={F.mono} size={F.small} weight="medium">{b.kind}</T>
-        </View>
-        {b.unescapable ? <T color={C.red} family={F.mono} size={F.small} weight="medium">forced</T> : null}
-        {b.end_rule && b.end_rule !== 'free' ? <T color={C.muted} family={F.mono} size={F.small}>{b.end_rule === 'locked' ? 'locked' : 'early end = emergency'}</T> : null}
-        {b.end_rule === 'free' && b.kind === 'break' ? <ActionPill label="end" symbol="■" accent={C.teal} onPress={() => act('timeline end block', ['node', join(shellPath, '..', 'scripts/timeline/timeline.mjs'), 'end', b.id, 'done'])} /> : null}
-        {(b.actions || []).map((a: any) => (
-          <ActionPill key={a.id || a.label} label={a.label || a.id || 'start'} symbol={a.symbol || '▶'} accent={C.blue} onPress={() => console.log('[dry] action', a.id)} />
-        ))}
-        <View style={{ flex: 1 }} />
-        {showTimer ? <T color={accent} family={F.mono} size={F.base} weight="bold">{bleeding ? '+' + Duration.mmss(clk.overMs / 1000) : Duration.mmss(Math.ceil(clk.leftMs / 1000))}</T> : null}
-      </View>
-      <View style={{ position: 'absolute', left: 4, right: 0, bottom: 0, height: 4, overflow: 'hidden' }}>
-        <View style={{ width: `${Math.min(progress, 1) * 100}%`, height: 4, backgroundColor: colour }} />
-      </View>
-    </View>
-  );
-}
-function ActionPill({ label, symbol, accent, onPress }: { label: string; symbol: string; accent: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ height: 20, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: accent, backgroundColor: withAlpha(accent, 0.14), flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <T color={accent} family={F.mono} size={F.small} weight="bold">{symbol}</T>
-      <T color={accent} family={F.mono} size={F.small} weight="bold">{label}</T>
-    </Pressable>
-  );
-}
 
 // ── InfoWorkspaceNav.qml ────────────────────────────────────────────────────
 function InfoWorkspaceNav({ output, width }: { output: string; width: number }) {
@@ -129,7 +73,8 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   const showTimeblock = lay.timeblock !== 'hidden';
   const showTimeline = !!lay.show_timeline;
   const showTasks = lay.show_tasks !== false;
-  const tbH = showTimeblock ? 34 : 0;
+  const compact = lay.timeblock !== 'full' && lay.timeblock !== 'hidden'; // InfoBarLayout: unknown -> compact
+  const tbH = showTimeblock ? (compact ? S.compactBlockHeight : 34) : 0;
   const sepCount = (showTimeblock ? 1 : 0) + (showTimeline ? 1 : 0) + (showTasks && showTimeline ? 1 : 0);
   const rest = Math.max(0, mainPane - tbH - sepCount);
   const tlH = !showTimeline ? 0 : !showTasks ? rest : Math.max(0, Math.min(Math.max(120, lay.timeline_height || 180), rest - 96));
@@ -147,7 +92,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
             {/* VoiceInbox.qml: the voicemail inbox opens over the left column, from the strip. */}
             {vmOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><VoiceInbox width={leftW} height={mainPane} /></View> : null}
             {centreOpen ? <View style={{ position: 'absolute', left: 0, top: 0, zIndex: 10 }}><NotiPanel width={leftW} height={mainPane} autoClose /></View> : null}
-            {showTimeblock ? <ActiveTimeblock showTimer={!showTimeline} /> : null}
+            {showTimeblock ? (compact ? <CompactTimeblock /> : <ActiveTimeblock showTimer={!showTimeline} />) : null}
             {showTimeblock ? sep : null}
             {showTimeline ? <HourBars width={leftW} height={tlH} /> : null}
             {showTimeline && showTasks ? sep : null}
