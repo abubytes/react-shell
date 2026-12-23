@@ -291,5 +291,14 @@ export const battery = ticker(() => {
   }
 }, 30_000);
 
+// Peripheral batteries (headsets, mice) the QML gets from UPower: `upower -e` lists them;
+// everything but the laptop battery, line power and the display device counts.
+export const peripheralBatteries = pollCmd(
+  { count: 0 },
+  () => ['upower', '-e'],
+  (out) => ({ count: out.split('\n').filter((l) => l.includes('/devices/') && !/battery_BAT|line_power|DisplayDevice/.test(l)).length }),
+  60_000,
+);
+
 // ── Focus blocker status file ───────────────────────────────────────────────
 export const focusBlock = jsonFile('/run/focus-block/status.json', { text: '', open: false }, 15_000);

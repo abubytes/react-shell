@@ -5,6 +5,7 @@ import { useStore } from '@react-shell/services';
 import { hypr } from './rice/hypr.ts';
 import { workstationsFile, monitorNameForRole } from './rice/services.ts';
 import { TopBar } from './bars/TopBar.tsx';
+import { InfoBar } from './info/InfoBar.tsx';
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -18,7 +19,7 @@ function Rice() {
       {monitors.map((m) => {
         const info = isInfoScreen(m.width, m.height);
         const role = Object.keys(roles).find((r) => monitorNameForRole(roles, r) === m.name) ?? '';
-        if (info) return null;
+        if (info) return want('infobar') ? <InfoBar key={`info-${m.name}`} output={m.name} width={m.width} screenHeight={m.height} /> : null;
         return want('topbar') ? <TopBar key={`top-${m.name}`} output={m.name} role={role} /> : null;
       })}
     </>

@@ -6,7 +6,7 @@ import { T } from '../ui/common.tsx';
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { iconsPath } from '../rice/env.ts';
 import {
-  aiUsageFile, battery, deepseekPeak, disk, focusBlock, hijri, idle, keyboard, micFlags, micMute,
+  aiUsageFile, battery, peripheralBatteries, deepseekPeak, disk, focusBlock, hijri, idle, keyboard, micFlags, micMute,
   resources, weQuota, weather, weatherView, clockMinute,
 } from '../rice/services.ts';
 
@@ -58,6 +58,7 @@ export function HijriCell() {
 
 export function BatteryCell() {
   const b = useStore(battery);
+  const extra = useStore(peripheralBatteries, (s) => s.count);
   if (!b.present) return null;
   // BatteryIndicator.qml's glyph strings are empty in the source, so only the gap shows.
   return (
@@ -66,6 +67,7 @@ export function BatteryCell() {
     <View style={{ height: S.barHeight, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
       <View style={{ width: 0 }} />
       <T color={C.subtext} family={F.mono} size={F.small}>{`${b.percent}%`}</T>
+      {extra > 0 ? <T color={C.teal} family={F.mono} size={F.small}>{`+${extra}`}</T> : null}
     </View>
     </>
   );
