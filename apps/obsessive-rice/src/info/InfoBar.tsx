@@ -25,7 +25,9 @@ const infoWsFile = jsonFile(join(statePath, 'info-workspaces.json'), { workspace
 // ── ActiveTimeblock.qml (block running) ─────────────────────────────────────
 function ActiveTimeblock({ showTimer }: { showTimer: boolean }) {
   const tl = useStore(timeline);
-  useStore(clock);
+  // QML redraws this row per second only for the visible timer; with the timer
+  // hidden (timeline shown) its progress follows Timeline.nowMs, which moves per minute.
+  useStore(clock, (s) => (showTimer ? s.now.getTime() : 0));
   const b = tl.active;
   if (!b) {
     return (
@@ -38,7 +40,7 @@ function ActiveTimeblock({ showTimer }: { showTimer: boolean }) {
       </View>
     );
   }
-  const clk = blockClock(b, Date.now());
+  const clk = blockClock(b, showTimer ? Date.now() : tl.nowMs);
   const bleeding = clk.overMs > 0;
   const colour = blockColor(b.color);
   const accent = bleeding ? C.playhead : colour;
