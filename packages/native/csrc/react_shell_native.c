@@ -2128,7 +2128,9 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
   pango_layout_set_alignment(l, p->align == 1   ? PANGO_ALIGN_CENTER
                                 : p->align == 2 ? PANGO_ALIGN_RIGHT
                                                 : PANGO_ALIGN_LEFT);
-  pango_layout_set_text(l, text, -1);
+  /* A leading U+0001 marks Pango markup (Text's `markup` prop); the rest is plain text. */
+  if (text[0] == '\x01') pango_layout_set_markup(l, text + 1, -1);
+  else pango_layout_set_text(l, text, -1);
   return l;
 }
 

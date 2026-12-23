@@ -2,6 +2,7 @@
 // so logic such as workspaceSlots.js is shared with the QML shell instead of copied.
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { v4sort } from './v4sort.ts';
 
 const loaded = new Map<string, any>();
 export function loadQmlJs<T = Record<string, (...args: any[]) => any>>(path: string): T {
@@ -14,10 +15,15 @@ export function loadQmlJs<T = Record<string, (...args: any[]) => any>>(path: str
     const m = /^\s*\.import\s+"([^"]+\.js)"\s+as\s+(\w+)/.exec(l);
     if (m) deps.push([m[2]!, loadQmlJs(resolve(dirname(path), m[1]!))]);
   }
-  const src = lines.filter((l) => !/^\s*\.(pragma|import)\b/.test(l)).join('\n');
+  // `x.sort(` -> `__v4sort(x, `: QML's engine sorts with std::sort (see v4sort.ts).
+  const src = lines
+    .filter((l) => !/^\s*\.(pragma|import)\b/.test(l))
+    .join('\n')
+    .replace(/([A-Za-z_$][\w$.]*)\.sort\(\s*\)/g, '__v4sort($1)')
+    .replace(/([A-Za-z_$][\w$.]*)\.sort\(/g, '__v4sort($1, ');
   const names = [...src.matchAll(/^function\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   // eslint-disable-next-line no-new-func
-  const lib = new Function(...deps.map((d) => d[0]), `${src}\nreturn { ${names.join(', ')} };`)(...deps.map((d) => d[1])) as T;
+  const lib = new Function('__v4sort', ...deps.map((d) => d[0]), `${src}\nreturn { ${names.join(', ')} };`)(v4sort, ...deps.map((d) => d[1])) as T;
   loaded.set(path, lib);
   return lib;
 }

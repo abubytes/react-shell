@@ -282,7 +282,7 @@ export class ShellNode {
       if (props.numberOfLines !== undefined) this.computedStyle.numberOfLines = props.numberOfLines;
       if (props.ellipsize !== undefined) this.computedStyle.ellipsize = props.ellipsize;
       const { children } = props;
-      if (typeof children === 'string' || typeof children === 'number') this.textContent = String(children);
+      if (typeof children === 'string' || typeof children === 'number') this.textContent = (props.markup ? '\u0001' : '') + String(children);
       else if (this.children.length === 0 && !this.isRawText) this.textContent = '';
     }
 

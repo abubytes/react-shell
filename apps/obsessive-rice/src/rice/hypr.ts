@@ -125,6 +125,8 @@ export const hypr = createStore<HyprState>(
 
 /** `hyprctl dispatch <lua>` on the fork (obs.* helpers live in hypr/hyprland.lua). */
 export function dispatchLua(lua: string): void {
-  if (DRY_RUN) return void console.log(`[dry-run] dispatch ${lua}`);
+  // Workspace/focus dispatches only move the view of the compositor the port is on
+  // (the headless one in tests), so the dry run lets them through unless asked not to.
+  if (DRY_RUN && process.env.RICE_PORT_DRY_RUN_HYPR === '1') return void console.log(`[dry-run] dispatch ${lua}`);
   req(`dispatch ${lua}`).catch((e) => console.error('[hypr]', e));
 }

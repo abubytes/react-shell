@@ -1,6 +1,6 @@
 // Small reactive sources, all lazy: they run only while something on screen reads them.
 // They mirror the QML idioms: FileView+JsonAdapter (jsonFile), Process+Timer (pollCmd).
-import { watch, readFileSync, type FSWatcher } from 'node:fs';
+import { watch, readFileSync, writeFileSync, type FSWatcher } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { createStore, every, onWallClock, type Store } from '@react-shell/services';
 import { DRY_RUN } from './env.ts';
@@ -150,4 +150,19 @@ export function act(label: string, argv: string[]): void {
   } catch (e) {
     console.error(`[action] ${label} failed`, e);
   }
+}
+
+/**
+ * Change keys of a QML-owned view-state file (FileView.writeAdapter): the tab,
+ * folds, grouping. These only move what the panel shows, so they are written
+ * even in a dry run; the port's state dir is the sandbox copy in tests.
+ */
+export function patchJson(path: string, patch: Record<string, unknown>): void {
+  let cur: Record<string, unknown> = {};
+  try {
+    cur = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {}
+  writeFileSync(path, JSON.stringify({ ...cur, ...patch }, null, 2));
+  const hit = cache.get(path);
+  if (hit) hit.set({ data: { ...(hit.get() as FileState<any>).data, ...patch }, ok: true });
 }

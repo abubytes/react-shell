@@ -14,11 +14,10 @@ import { dispatchLua, hypr } from '../rice/hypr.ts';
 import { timeline, blockClock } from '../rice/timeline.ts';
 import { clock, slotsFile, workstationForWorkspace, workstationsFile, policyFile, workspaceAllowed, monitorNameForRole, type Workstation } from '../rice/services.ts';
 import { HourBars, Duration } from './HourBars.tsx';
+import { TaskList, lifeFile } from './TaskList.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 const layoutFile = jsonFile(join(statePath, 'infobar.json'), { timeblock: 'compact', show_timeline: false, timeline_height: 180, show_tasks: true });
-const lifeFile = jsonFile(join(statePath, 'runtime/life.json'), { tasks: [] as any[], agent_ops: [] as any[] });
-const storyOrder = jsonFile(join(statePath, 'story-order.json'), { task_tab: '' });
 const duckFile = jsonFile(join(statePath, 'prompt-duck.json'), { enabled: true, percent: null as number | null });
 const infoWsFile = jsonFile(join(statePath, 'info-workspaces.json'), { workspaces: [] as any[] });
 
@@ -76,71 +75,6 @@ function ActionPill({ label, symbol, accent, onPress }: { label: string; symbol:
       <T color={accent} family={F.mono} size={F.small} weight="bold">{symbol}</T>
       <T color={accent} family={F.mono} size={F.small} weight="bold">{label}</T>
     </Pressable>
-  );
-}
-
-// ── TaskList.qml (plate / work tab, task rows) ──────────────────────────────
-const statusColor = (s: string) =>
-  ({ 'in progress': C.blue, todo: C.yellow, done: C.green, blocked: C.red, backlog: C.mauve } as Record<string, string>)[String(s || '').trim().toLowerCase()] ?? C.subtext;
-function ToolIcon({ icon, active, muted, dot }: { icon: string; active?: boolean; muted?: boolean; dot?: boolean }) {
-  return (
-    <Pressable style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? C.overlay : 'transparent' }} className="hover:bg-[#313244]">
-      <TintIcon src={`${iconsPath}${icon}`} color={muted ? C.muted : active ? C.accent : C.subtext} size={20} />
-      {dot ? <View style={{ position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent }} /> : null}
-    </Pressable>
-  );
-}
-function GlyphBtn({ g, color, onPress }: { g: string; color: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={{ width: S.icon + S.padding, height: S.icon + S.padding, alignItems: 'center', justifyContent: 'center' }} className="hover:bg-[#313244]">
-      <T color={color} family={F.mono} size={F.small}>{g}</T>
-    </Pressable>
-  );
-}
-function TaskList({ width, height }: { width: number; height: number }) {
-  const life = useStore(lifeFile, (s) => s.data);
-  const tab = useStore(storyOrder, (s) => s.data.task_tab);
-  const active = useStore(timeline, (s) => s.active);
-  const pins: string[] = active?.task_ids?.filter(Boolean) ?? [];
-  const plate = (t: any) => (t?.project_ids ?? []).length === 0 || (t?.project_slugs ?? []).map((x: string) => String(x).toLowerCase()).includes('plate');
-  // Only the plate view (the one on screen) is ported; other tabs fall back to it.
-  const rows: any[] = pins.length ? StoryRows.buildFlatTaskRows(life.tasks.filter((t: any) => pins.includes(t.id))) : StoryRows.buildFlatTaskRows(life.tasks.filter(plate));
-  const label = pins.length ? 'BLOCK' : 'PLATE';
-  const setStatus = (id: string, status: string) =>
-    act(`task ${status}`, ['python3', join(shellPath, '..', 'scripts/life/shell_write.py'), 'task-status', id, status]);
-  const plateTab = tab === 'plate' || tab === '' || true;
-  return (
-    <View style={{ width, height, paddingHorizontal: 4, paddingTop: 4, gap: 2 }}>
-      <View style={{ height: 32, flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1, paddingLeft: 2 }}>
-          <T color={C.muted} family={F.mono} size={F.small} weight="bold" style={{ letterSpacing: 2 }}>{label}</T>
-        </View>
-        <ToolIcon icon="workstation.svg" />
-        <ToolIcon icon="apps.svg" />
-        <ToolIcon icon="plate.svg" active={plateTab} />
-        <ToolIcon icon="bot.svg" dot={(life.agent_ops || []).some((o: any) => !/done|cancel/i.test(String(o.status)))} />
-        <ToolIcon icon="arrow-clockwise.svg" />
-      </View>
-      <ScrollView style={{ width: width - 8, height: height - 38 }}>
-        {rows.map((r) => {
-          const t = r.task;
-          const meta = [t.status || 'no status', t.rank == null || t.rank === '' || !Number.isFinite(Number(t.rank)) ? 'no rank' : 'rank ' + Number(t.rank), t.planned_date || t.due_date || ''].filter(Boolean).join('  ');
-          return (
-            <View key={r.id} style={{ height: 35, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <View style={{ width: 3, height: 27, backgroundColor: statusColor(t.status) }} />
-              <View style={{ flex: 1, gap: 1 }}>
-                <T color={C.text} family={F.mono} size={F.base} lines={1}>{t.title || ''}</T>
-                <T color={C.subtext} family={F.mono} size={F.small} lines={1}>{meta}</T>
-              </View>
-              <GlyphBtn g=">" color={C.blue} onPress={() => setStatus(t.id, 'in progress')} />
-              <GlyphBtn g="-" color={C.yellow} onPress={() => setStatus(t.id, 'todo')} />
-              <GlyphBtn g="✓" color={C.green} onPress={() => setStatus(t.id, 'done')} />
-              <View style={{ width: 8 }} />
-            </View>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -300,7 +234,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
             {showTimeblock ? sep : null}
             {showTimeline ? <HourBars width={leftW} height={tlH} /> : null}
             {showTimeline && showTasks ? sep : null}
-            {showTasks ? <TaskList width={leftW} height={tasksH} /> : null}
+            {showTasks ? <TaskList width={leftW} height={tasksH} workstation={mainW} mainOutput={mainName} /> : null}
           </View>
           <View style={{ width: 1, height: mainPane, backgroundColor: C.overlay }} />
           <WorkstationsStrip height={mainPane} activeId={mainW?.id ?? ''} />

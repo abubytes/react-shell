@@ -144,6 +144,8 @@ export interface TextProps {
   /** 0 or omitted means unlimited. */
   numberOfLines?: number | undefined;
   ellipsize?: boolean | undefined;
+  /** The string child is Pango markup (<b>, <i>, <tt>, <span foreground=…>); escape the rest. */
+  markup?: boolean | undefined;
   children?: ReactNode | undefined;
 }
 

@@ -10,9 +10,19 @@ import { Surface, View, type LayoutRect } from '@react-shell/core';
 import { C } from '../theme.ts';
 
 export const BarContext = createContext<{ output: string; width: number }>({ output: '', width: 1920 });
+/**
+ * preferredSide "left" with an anchorItem (TaskList.qml): the popup's right edge
+ * meets the anchor's left edge, centred on it vertically and slid to fit (SlideY).
+ * The info strip's left edge is the main screen's right edge, so a layer surface
+ * on `output`, anchored right, stands in for the xdg_popup crossing onto it.
+ * `centerY` is in screen pixels; `topInset` is that output's top bar zone.
+ */
+export const SideAnchor = createContext<{ output: string; centerY: number; topInset: number; screenH: number }>({ output: '', centerY: 0, topInset: 0, screenH: 1440 });
 
-export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12 }: { widthHint?: number; popup: () => ReactNode; children: ReactNode; hPad?: number; vPad?: number }) {
+export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, side = 'bottom', openMs = 80, closeMs = 200 }: { widthHint?: number; popup: () => ReactNode; children: ReactNode; hPad?: number; vPad?: number; side?: 'bottom' | 'left'; openMs?: number; closeMs?: number }) {
   const { output, width: screenW } = useContext(BarContext);
+  const sideAnchor = useContext(SideAnchor);
+  const [popH, setPopH] = useState(0);
   const [rect, setRect] = useState<LayoutRect | null>(null);
   const [src, setSrc] = useState(false);
   const [pop, setPop] = useState(false);
@@ -22,7 +32,7 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12 }: 
   useEffect(() => {
     const want = src || pop;
     if (timer.current) clearTimeout(timer.current);
-    if (want !== open) timer.current = setTimeout(() => setOpen(want), want ? 80 : 200);
+    if (want !== open) timer.current = setTimeout(() => setOpen(want), want ? openMs : closeMs);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [src, pop, open]);
   const w = widthHint > 0 ? widthHint + hPad * 2 : measured;
@@ -30,7 +40,18 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12 }: 
   return (
     <View onLayout={setRect} onHoverChange={setSrc} style={{ flexDirection: 'row' }}>
       {children}
-      {open && rect ? (
+      {open && rect && side === 'left' ? (
+        <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: 0 }} exclusiveZone={0}>
+          <View
+            onHoverChange={setPop}
+            onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
+            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad, paddingVertical: vPad }}
+          >
+            <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
+          </View>
+        </Surface>
+      ) : null}
+      {open && rect && side === 'bottom' ? (
         <Surface namespace="obsessive-rice-popup" output={output} layer="overlay" anchor={['top', 'left']} margin={{ left }} exclusiveZone={0}>
           <View
             onHoverChange={setPop}
