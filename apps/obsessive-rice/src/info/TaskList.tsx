@@ -59,7 +59,7 @@ export function projectSlugsFor(w: any): string[] {
   const one = norm(links.project_slug ?? w.project_slug ?? '');
   return one ? [one] : [];
 }
-const matchesW = (t: any, w: any) => {
+export const matchesW = (t: any, w: any) => {
   const want = projectSlugsFor(w);
   return want.length > 0 && (t?.project_slugs ?? []).map(norm).some((s: string) => want.includes(s));
 };

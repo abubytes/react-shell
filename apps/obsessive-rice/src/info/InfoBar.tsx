@@ -1,7 +1,8 @@
 // InfoBar.qml: the 1fr strip's panel. Left column: active timeblock, day grid
 // (HourBars hourCols), task list; right: WorkstationsStrip; below: the prompt-duck
 // strip and the info-workspace nav. Layout heights follow InfoBar.qml exactly.
-import { BellRow, InboxRow, NotiPanel } from '../popups/NotiCenter.tsx';
+import { NotiPanel } from '../popups/NotiCenter.tsx';
+import { WorkstationsStrip } from './WorkstationsStrip.tsx';
 import { notif } from '../rice/notifications.ts';
 import { BarContext } from '../ui/HoverPopup.tsx';
 import { join } from 'node:path';
@@ -78,77 +79,6 @@ function ActionPill({ label, symbol, accent, onPress }: { label: string; symbol:
       <T color={accent} family={F.mono} size={F.small} weight="bold">{symbol}</T>
       <T color={accent} family={F.mono} size={F.small} weight="bold">{label}</T>
     </Pressable>
-  );
-}
-
-// ── WorkstationsStrip.qml ───────────────────────────────────────────────────
-function WorkstationsStrip({ height, activeId }: { height: number; activeId: string }) {
-  const tl = useStore(timeline);
-  const list = useStore(workstationsFile, (s) => s.data.workstations);
-  const slots = useStore(slotsFile, (s) => s.data);
-  const policy = useStore(policyFile, (s) => s.data.policy);
-  // Workstations.sortedList: slotted first by slot, then by activity.
-  const slotOf = (id: string) => {
-    const a = slots.assignments.find((x) => x.workstation_id === id);
-    return a ? Number(a.slot) : null;
-  };
-  const sorted = list
-    .map((w, i) => ({ w, i, slot: slotOf(w.id), act: Number(slots.activity_seconds?.[w.id] ?? 0) }))
-    .sort((l, r) => (l.slot != null) !== (r.slot != null) ? (l.slot != null ? -1 : 1) : l.slot != null ? l.slot - r.slot! || l.i - r.i : r.act - l.act || l.i - r.i)
-    .map((x) => x.w);
-  const allowed = (w: Workstation) => {
-    for (let i = 0; i < 10; i++) if (workspaceAllowed(policy, Number(w.decade) + i)) return true;
-    return false;
-  };
-  
-
-  // dayStats: waste today, its share of the waking day, last night's sleep, time awake.
-  const awakeMs = tl.asleep || tl.lastWakeMs < 0 ? -1 : tl.nowMs - tl.lastWakeMs;
-  const stats = [
-    { v: Duration.mins(tl.wasteSinceWakeMins), c: C.red },
-    { v: awakeMs > 0 ? String(Math.min(99, Math.round((tl.wasteSinceWakeMins * 60000) / awakeMs * 100))).padStart(2, '0') + '%' : '--%', c: C.red },
-    { v: tl.lastSleptMins < 0 ? '--:--' : Duration.mins(tl.lastSleptMins), c: C.blue },
-    { v: awakeMs < 0 ? '--:--' : Duration.mins(awakeMs / 60000), c: C.green },
-  ];
-  const sep = <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />;
-  const W = S.infoBarStripWidth;
-  return (
-    <View style={{ width: W, height }}>
-      <View style={{ height: 18, alignItems: 'center', justifyContent: 'center' }}>
-        <TintIcon src={`${iconsPath}lock.svg`} color={C.subtext} size={12} />
-        {sep}
-      </View>
-      <View style={{ height: 18, backgroundColor: C.blue }}>{sep}</View>
-      {stats.map((s, i) => (
-        <View key={i} style={{ height: 20, alignItems: 'center', justifyContent: 'center' }}>
-          <T color={s.c} family={F.mono} size={11} weight="bold">{s.v}</T>
-          {sep}
-        </View>
-      ))}
-      <BellRow width={W} />
-      <InboxRow width={W} />
-      <ScrollView style={{ width: W, flex: 1 }}>
-        {sorted.map((w) => {
-          const on = w.id === activeId;
-          const ok = allowed(w);
-          const theme = w.theme?.color || C.accent;
-          return (
-            <Pressable
-              key={w.id}
-              onPress={() => ok && dispatchLua(`obs.focus_workstation("${w.id}", "${(w.label || w.id).replace(/"/g, '\\"')}")`)}
-              style={{ width: W, height: W, alignItems: 'center', justifyContent: 'center', gap: 2, backgroundColor: !ok ? 'rgba(0,0,0,0.38)' : on ? (w.theme?.color ? withAlpha(theme, 0.35) : C.surface) : 'transparent', borderWidth: on || !ok ? 1 : 0, borderColor: !ok ? C.muted : theme }}
-              className={ok && !on ? "hover:bg-[#313244]" : undefined}
-            >
-              <View style={{ width: W - 4, alignItems: 'center' }}>
-                <T color={!ok ? C.muted : on ? C.text : C.subtext} family={F.mono} size={F.small} weight={on ? 'bold' : 'normal'} lines={1} style={{ opacity: ok ? 1 : 0.58 }}>{w.label || w.id}</T>
-              </View>
-              <T color={ok ? C.subtext : C.muted} family={F.mono} size={9}>—</T>
-              {sep}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 

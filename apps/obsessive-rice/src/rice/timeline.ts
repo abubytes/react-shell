@@ -17,6 +17,7 @@ const projection = jsonFile(join(statePath, 'runtime/timeline.json'), {
 
 export interface TimelineState {
   loaded: boolean;
+  lockout: boolean;
   nowMs: number;
   anchorMs: number;
   nowMins: number;
@@ -112,7 +113,7 @@ function derive(p: any, wall: number): TimelineState {
   const fromWake = lastWakeMs < 0 ? -Infinity : lastWakeMs;
   const wasteSinceWakeMins = Math.round(wasted.reduce((a: number, w: any) => a + Math.max(0, w.end - Math.max(w.start, fromWake)), 0) / 60000);
   return {
-    loaded, nowMs, anchorMs, nowMins, today, active, asleep, sleepBlock,
+    loaded, lockout: !!p.lockout, nowMs, anchorMs, nowMins, today, active, asleep, sleepBlock,
     timelineBlocks: historyViews.concat(historyWaste, liveViews, wasteBlocks),
     blocks: historyViews.concat(liveViews),
     pool,

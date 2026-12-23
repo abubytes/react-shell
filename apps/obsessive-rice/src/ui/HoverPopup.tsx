@@ -19,6 +19,7 @@ export const BarContext = createContext<{ output: string; width: number }>({ out
  */
 export const SideAnchor = createContext<{ output: string; centerY: number; topInset: number; screenH: number }>({ output: '', centerY: 0, topInset: 0, screenH: 1440 });
 
+// QML HoverPopup: the 1px border lies inside the padding (content at hPad/vPad from the outer edge).
 export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, side = 'bottom', openMs = 80, closeMs = 200, disabled = false }: { widthHint?: number; popup: () => ReactNode; children: ReactNode; hPad?: number; vPad?: number; side?: 'bottom' | 'left' | 'leftInScreen'; openMs?: number; closeMs?: number; disabled?: boolean }) {
   const { output, width: screenW } = useContext(BarContext);
   const sideAnchor = useContext(SideAnchor);
@@ -45,20 +46,22 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
           <View
             onHoverChange={setPop}
             onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
-            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad, paddingVertical: vPad }}
+            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad - 1, paddingVertical: vPad - 1 }}
           >
             <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
           </View>
         </Surface>
       ) : null}
       {/* HoverPopup preferredSide "left" for an item whose left is the same screen (the strip):
-          right edge at the item's left, centred on it vertically. Needs BarContext (output, width). */}
+          right edge at the item's left, centred on it vertically. Needs BarContext (output, width).
+          exclusiveZone -1: the InfoBar's own zone must not push it down; the item's rect is
+          measured from the output top too, because the InfoBar is anchored there. */}
       {open && rect && side === 'leftInScreen' ? (
-        <Surface namespace="obsessive-rice-popup" output={output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.round(rect.y + rect.height / 2 - popH / 2)), right: Math.round(screenW - rect.x) }} exclusiveZone={0}>
+        <Surface namespace="obsessive-rice-popup" output={output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.round(rect.y + rect.height / 2 - popH / 2)), right: Math.round(screenW - rect.x) }} exclusiveZone={-1}>
           <View
             onHoverChange={setPop}
             onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
-            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad, paddingVertical: vPad }}
+            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad - 1, paddingVertical: vPad - 1 }}
           >
             <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
           </View>
@@ -69,7 +72,7 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
           <View
             onHoverChange={setPop}
             onLayout={(r) => { if (widthHint <= 0 && Math.round(r.width) !== measured) setMeasured(Math.round(r.width)); }}
-            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad, paddingVertical: vPad }}
+            style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad - 1, paddingVertical: vPad - 1 }}
           >
             <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
           </View>
