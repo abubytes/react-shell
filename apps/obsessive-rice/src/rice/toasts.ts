@@ -4,13 +4,15 @@
 // and none is lost; a card that times out changes nothing in the centre (still unread).
 // Strategy here: the same engine. Cards are plain objects mutated in place and the
 // store's `rev` bumps on every change; the drawing is popups/Toasts.tsx.
-// Not wired yet: gentle alarm (prayer) cards come with the alarm modules.
 import { createStore } from '@react-shell/services';
 import { popups } from './popups.ts';
 import * as N from './notifications.ts';
 import { blockerAnnounce, blockerResolve, blockerSnooze, blockers, snoozeMinutes, vmIsPlaying, vmItems, vmOpenReader, vmPlay, vmRun, vmSetOpen, voicemailFile, voiceUi } from './voicemail.ts';
 import { ipcHandler } from './ipc.ts';
 import { act } from './stores.ts';
+import { iconsPath } from './env.ts';
+import { prayerKeyOf } from '../theme.ts';
+import { OAlarm, oalarmVersion, callOAlarm } from './oalarm.ts';
 
 const defaultMs = 8000, lowMs = 5000, transientMs = 4000, voiceMs = 12000, minMs = 2500, pairMs = 20000;
 
@@ -237,6 +239,40 @@ function pressBlocker(t: Toast, id: string) {
   hide(t);
 }
 
+
+// -- gentle alarms (prayers) ------------------------------------------------------------------
+// user intent (QML) -> at prayer time "a small notification on the side", not the alarm
+// takeover: his work goes on. The card follows the ring in alarms.json: up while the tone
+// plays, "stop" ends the tone (OAlarm.dismiss, dry-run in tests), and it goes by itself
+// shortly after the ring ends. Once per ring: one that was put away stays away.
+let alarmsUp: Record<string, boolean> = {};
+function scanAlarms() {
+  const up: Record<string, boolean> = {};
+  for (const a of OAlarm.gentleRinging || []) {
+    up[a.id] = true;
+    if (alarmsUp[a.id] || N.silent()) continue;
+    const key = a.source ? a.source.key : '';
+    const name = String(a.label || key || 'alarm');
+    const pk = prayerKeyOf(key || name);
+    push(make({ alarmId: a.id, app: OAlarm.isPrayer(a) ? 'prayer' : 'alarm', title: name.charAt(0).toUpperCase() + name.slice(1), image: pk ? `${iconsPath}prayer/${pk}.svg` : '', buttons: [{ id: 'stop', text: 'stop' }], at: Date.parse(a.ring_at) || Date.now() }));
+  }
+  alarmsUp = up;
+  for (const t of toasts.get().list) {
+    if (t.alarmId === '' || up[t.alarmId] || !sticky(t)) continue;
+    t.buttons = [];
+    t.total = defaultMs;
+    t.left = minMs;
+  }
+  bump();
+  recount();
+}
+let gentleSig = '';
+oalarmVersion.subscribe(() => { const sig = (OAlarm.gentleRinging || []).map((a: any) => a.id).join(','); if (sig !== gentleSig) { gentleSig = sig; scanAlarms(); } });
+function stopAlarm(t: Toast) {
+  hide(t);
+  if ((OAlarm.gentleRinging || []).some((a: any) => a.id === t.alarmId)) callOAlarm('dismiss', t.alarmId);
+}
+
 // -- what the buttons do -------------------------------------------------------------------
 export function activate(t: Toast) {
   if (isBlocker(t)) { if (t.link) openUrl(t.link); return; }
@@ -247,12 +283,14 @@ export function activate(t: Toast) {
 }
 export function press(t: Toast, id: string) {
   if (isBlocker(t)) { pressBlocker(t, id); return; }
+  if (t.alarmId && id === 'stop') { stopAlarm(t); return; }
   const n = t.notif;
   hide(t);
   if (n) N.invoke(n, id);
 }
 export function dismiss(t: Toast) {
   if (isBlocker(t)) { pressBlocker(t, 'snooze:' + snoozeMinutes[0]); return; }
+  if (t.alarmId) { stopAlarm(t); return; }
   const n = t.notif;
   hide(t);
   if (n) N.dismiss(n);
