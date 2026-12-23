@@ -9,7 +9,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Surface, View, type LayoutRect } from '@react-shell/core';
 import { C } from '../theme.ts';
 
-export const BarContext = createContext<{ output: string; width: number }>({ output: '', width: 1920 });
+export const BarContext = createContext<{ output: string; width: number; height?: number }>({ output: '', width: 1920 });
 /**
  * preferredSide "left" with an anchorItem (TaskList.qml): the popup's right edge
  * meets the anchor's left edge, centred on it vertically and slid to fit (SlideY).

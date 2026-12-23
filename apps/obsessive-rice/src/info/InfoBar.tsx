@@ -4,6 +4,7 @@
 import { NotiPanel } from '../popups/NotiCenter.tsx';
 import { WorkstationsStrip } from './WorkstationsStrip.tsx';
 import { VoiceInbox } from './VoiceInbox.tsx';
+import { RecordingStrip } from './RecordingStrip.tsx';
 import { voiceUi } from '../rice/voicemail.ts';
 import { notif } from '../rice/notifications.ts';
 import { BarContext } from '../ui/HoverPopup.tsx';
@@ -24,7 +25,6 @@ import { TaskList, lifeFile } from './TaskList.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 const layoutFile = jsonFile(join(statePath, 'infobar.json'), { timeblock: 'compact', show_timeline: false, timeline_height: 180, show_tasks: true });
-const duckFile = jsonFile(join(statePath, 'prompt-duck.json'), { enabled: true, percent: null as number | null });
 const infoWsFile = jsonFile(join(statePath, 'info-workspaces.json'), { workspaces: [] as any[] });
 
 // ── ActiveTimeblock.qml (block running) ─────────────────────────────────────
@@ -84,25 +84,6 @@ function ActionPill({ label, symbol, accent, onPress }: { label: string; symbol:
   );
 }
 
-// ── RecordingStrip.qml (idle: the prompt-duck chip) ─────────────────────────
-function RecordingStrip() {
-  const d = useStore(duckFile, (s) => s.data);
-  const on = d.enabled !== false;
-  const fallback = Number(machineGet('PROMPT_DUCK_PERCENT', '30')) || 30;
-  const pct = d.percent == null || !Number.isFinite(Number(d.percent)) ? fallback : Math.max(10, Math.min(90, Number(d.percent)));
-  return (
-    <View style={{ height: 26, flexDirection: 'row', alignItems: 'center' }}>
-      <Pressable
-        onPress={() => act('prompt duck toggle', ['true'])}
-        style={{ marginLeft: 6, height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: on ? C.accent : C.overlay, backgroundColor: on ? withAlpha(C.accent, 0.2) : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 3 }}
-      >
-        <T color={on ? C.accent : C.subtext} family="Material Symbols Rounded" size={14}>{on ? 'volume_down' : 'volume_up'}</T>
-        <T color={on ? C.accent : C.subtext} family={F.mono} size={10} weight="bold">{on ? `DUCK ${pct}%` : 'DUCK OFF'}</T>
-      </Pressable>
-    </View>
-  );
-}
-
 // ── InfoWorkspaceNav.qml ────────────────────────────────────────────────────
 function InfoWorkspaceNav({ output, width }: { output: string; width: number }) {
   const items = useStore(infoWsFile, (s) => s.data.workspaces).filter((i: any) => Number.isInteger(Number(i.workspace)) && Number(i.workspace) > 0);
@@ -157,7 +138,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   return (
     // RICE_PORT_INFO_BOTTOM=1 parks the panel at the screen bottom (no exclusive zone) so the
     // headless comparison can show it whole under the real InfoBar; normal runs anchor top.
-    <BarContext.Provider value={{ output, width }}>
+    <BarContext.Provider value={{ output, width, height: H }}>
     <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H}>
       <View style={{ width, height: H, backgroundColor: C.base }}>
         <View style={{ flexDirection: 'row', height: mainPane }}>
