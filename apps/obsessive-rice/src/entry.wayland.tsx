@@ -1,11 +1,15 @@
 #!/usr/bin/env bun
 // obsessive-rice on react-shell: the QML shell's surfaces, per screen as shell.qml makes them.
+import { Fragment } from 'react';
 import { renderShell } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
 import { hypr } from './rice/hypr.ts';
 import { workstationsFile, monitorNameForRole } from './rice/services.ts';
 import { TopBar } from './bars/TopBar.tsx';
 import { InfoBar } from './info/InfoBar.tsx';
+import { VolumeOsd } from './popups/VolumeOsd.tsx';
+import { ToastLayer } from './popups/Toasts.tsx';
+import { Launcher } from './popups/Launcher.tsx';
 
 const isInfoScreen = (w: number, h: number) => !!w && !!h && (w / h < 0.5 || w < 700);
 const ONLY = (process.env.RICE_PORT_ONLY ?? '').split(',').filter(Boolean); // e.g. topbar,infobar
@@ -14,14 +18,25 @@ function Rice() {
   const monitors = useStore(hypr, (s) => s.monitors);
   const roles = useStore(workstationsFile, (s) => s.data.monitors);
   const want = (k: string) => ONLY.length === 0 || ONLY.includes(k);
+  const laptop = monitorNameForRole(roles, 'laptop');
+  const osdOutput = monitors.some((m) => m.name === laptop) ? laptop : monitors.find((m) => !isInfoScreen(m.width, m.height))?.name;
   return (
     <>
       {monitors.map((m) => {
         const info = isInfoScreen(m.width, m.height);
         const role = Object.keys(roles).find((r) => monitorNameForRole(roles, r) === m.name) ?? '';
-        if (info) return want('infobar') ? <InfoBar key={`info-${m.name}`} output={m.name} width={m.width} screenHeight={m.height} /> : null;
+        if (info)
+          return (
+            <Fragment key={`info-${m.name}`}>
+              {want('infobar') ? <InfoBar output={m.name} width={m.width} screenHeight={m.height} /> : null}
+              {want('toasts') ? <ToastLayer output={m.name} screenWidth={m.width} /> : null}
+            </Fragment>
+          );
         return want('topbar') ? <TopBar key={`top-${m.name}`} output={m.name} role={role} /> : null;
       })}
+      {/* VolumeOsd.qml: on the laptop screen, else the first non-info screen. */}
+      {want('osd') && osdOutput ? <VolumeOsd output={osdOutput} /> : null}
+      {want('launcher') ? <Launcher /> : null}
     </>
   );
 }
