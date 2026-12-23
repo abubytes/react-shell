@@ -20,6 +20,7 @@ import { Painter, Duration } from '../rice/painter.ts';
 import { focusCan, focusFile, focusToggleView, Machine, sessionOf } from '../rice/focus.ts';
 import { classesOn, isShown, offLabel, scheduleAvailable, scheduleChip, scheduleFile, scheduleShown, toggleShown } from '../rice/schedule.ts';
 import { FocusView } from './FocusView.tsx';
+import { AnkiBlockHover } from './AnkiBlockHover.tsx';
 
 export { Painter, Duration };
 const pixel = (n: string) => `${iconsPath}pixel/${n}.png`;
@@ -437,20 +438,29 @@ function HoverCard({ tip, lab, width, height, live }: { tip: Tip; lab: any; widt
   const x = Math.max(4, Math.min(width - size.w - 4, tip.x + 14 + size.w <= width - 4 ? tip.x + 14 : tip.x - 14 - size.w));
   const y = Math.max(4, Math.min(height - size.h - 4, tip.y + 14));
   const dur = !lab ? '' : lab.startMs != null && live ? Painter.liveDur(blockClock(lab.clockView, nowMs || Date.now()).spentMs, lab.plannedMin) : lab.dur;
+  const anki = tip.kind === 'block' && !!tip.block?.achievements?.anki;
+  const running = !!(tip.block && tip.block.started_at != null && tip.block.ended_at == null && !tip.block.escaped);
+  const cardW = Math.min(360, Math.max(220, width - 24));
   return (
     <View
       pointerEvents="none"
       onLayout={(r) => { const w = Math.round(r.width), h = Math.round(r.height); if (w !== size.w || h !== size.h) setSize({ w, h }); }}
-      style={{ position: 'absolute', left: x, top: y, maxWidth: width - 8, borderRadius: 6, backgroundColor: C.base, borderWidth: 1, borderColor: accent, paddingLeft: 10, paddingRight: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+      style={anki
+        ? { position: 'absolute', left: x, top: y, width: cardW, borderRadius: 6, backgroundColor: C.base, borderWidth: 1, borderColor: accent, padding: 10 }
+        : { position: 'absolute', left: x, top: y, maxWidth: width - 8, borderRadius: 6, backgroundColor: C.base, borderWidth: 1, borderColor: accent, paddingLeft: 10, paddingRight: 10, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 }}
     >
-      {tip.kind === 'block' && lab ? <Image src={pixel(lab.icon)} width={24} height={24} /> : null}
-      <View style={{ gap: 2 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <T color={C.text} family={F.mono} size={12} weight="bold">{tip.kind === 'block' ? (lab ? lab.label : '') : tip.text}</T>
-          {tip.kind === 'block' ? <T color={accent} family={F.mono} size={12} weight={900}>{dur}</T> : null}
-        </View>
-        {tip.kind === 'block' && lab?.meta ? <T color={C.subtext} family={F.mono} size={11}>{lab.meta}</T> : null}
-      </View>
+      {anki ? <AnkiBlockHover block={tip.block} isRunning={running} width={cardW - 20} /> : (
+        <>
+          {tip.kind === 'block' && lab ? <Image src={pixel(lab.icon)} width={24} height={24} /> : null}
+          <View style={{ gap: 2 }}>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <T color={C.text} family={F.mono} size={12} weight="bold">{tip.kind === 'block' ? (lab ? lab.label : '') : tip.text}</T>
+              {tip.kind === 'block' ? <T color={accent} family={F.mono} size={12} weight={900}>{dur}</T> : null}
+            </View>
+            {tip.kind === 'block' && lab?.meta ? <T color={C.subtext} family={F.mono} size={11}>{lab.meta}</T> : null}
+          </View>
+        </>
+      )}
     </View>
   );
 }
