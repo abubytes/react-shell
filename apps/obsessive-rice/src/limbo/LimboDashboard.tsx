@@ -16,6 +16,7 @@ import { ankiFile, isAnkiBlock } from '../rice/anki.ts';
 import { fingerToday } from '../rice/fingerbite.ts';
 import { HourBars } from '../info/HourBars.tsx';
 import { WeekView } from './WeekView.tsx';
+import { HandTab } from './HandTab.tsx';
 import { HabitsTab } from './HabitsTab.tsx';
 import { AzkarTab } from './AzkarTab.tsx';
 import { HabitsList, ChoresPane, DietGymPane, AppointmentsCalendar, M, Hair, VRule, HAIR } from './panes.tsx';
@@ -242,6 +243,7 @@ export function LimboDashboard({ output, role, width, height }: { output: string
         }}
       >
         {tab === 'general' ? <General width={box.w} height={box.h} />
+          : tab === 'hand' ? <HandTab width={box.w} height={box.h} />
           : tab === 'week' ? <WeekView width={box.w} height={box.h} />
           : tab === 'habits' ? <HabitsTab width={box.w} height={box.h} />
           : tab === 'azkar' ? <AzkarTab width={box.w} height={box.h} />

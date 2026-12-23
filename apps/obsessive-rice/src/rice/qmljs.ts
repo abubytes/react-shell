@@ -21,7 +21,8 @@ export function loadQmlJs<T = Record<string, (...args: any[]) => any>>(path: str
     .join('\n')
     .replace(/([A-Za-z_$][\w$.]*)\.sort\(\s*\)/g, '__v4sort($1)')
     .replace(/([A-Za-z_$][\w$.]*)\.sort\(/g, '__v4sort($1, ');
-  const names = [...src.matchAll(/^function\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  // top-level functions and `var` constants (hand.js: CARD_W, KIND, ...)
+  const names = [...new Set([...src.matchAll(/^(?:function|var)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]))];
   // eslint-disable-next-line no-new-func
   const lib = new Function('__v4sort', ...deps.map((d) => d[0]), `${src}\nreturn { ${names.join(', ')} };`)(v4sort, ...deps.map((d) => d[1])) as T;
   loaded.set(path, lib);
