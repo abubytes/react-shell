@@ -14,6 +14,8 @@ import { Launcher } from './popups/Launcher.tsx';
 import { Background } from './desktop/Background.tsx';
 import { FingerBite } from './popups/FingerBite.tsx';
 import { AlarmOverlay } from './alarm/AlarmOverlay.tsx';
+import { Clipboard } from './popups/Clipboard.tsx';
+import { SettingsPanel } from './settings/SettingsPanel.tsx';
 import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
@@ -46,6 +48,7 @@ function Rice() {
               {want('infobar') ? <InfoBar output={m.name} width={m.width} screenHeight={m.height} /> : null}
               {want('toasts') ? <ToastLayer output={m.name} screenWidth={m.width} /> : null}
               {want('noticenter') ? <NotiCenter output={m.name} width={m.width} height={m.height} /> : null}
+              {want('settings') ? <SettingsPanel output={m.name} width={m.width} height={m.height} /> : null}
             </Fragment>
           );
         return (
@@ -61,6 +64,7 @@ function Rice() {
       {/* VolumeOsd.qml: on the laptop screen, else the first non-info screen. */}
       {want('osd') && osdOutput ? <VolumeOsd output={osdOutput} /> : null}
       {want('launcher') ? <Launcher /> : null}
+      {want('clipboard') ? <Clipboard /> : null}
       {/* FingerBiteOverlay.qml: every screen but the InfoBar strip */}
       {want('fingerbite') ? <FingerBite screens={monitors.filter((m) => !isInfoScreen(m.width, m.height))} /> : null}
     </>
