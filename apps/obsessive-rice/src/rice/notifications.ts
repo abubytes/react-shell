@@ -7,7 +7,8 @@
 // port only watches Notify calls passively and its buttons cannot reach the sender.
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { createIconService, createNotificationService, createStore } from '@react-shell/services';
+import { createNotificationService, createStore } from '@react-shell/services';
+import { qtIconPath } from './icons.ts';
 import { iconsPath, repoPath, shellPath, statePath } from './env.ts';
 import { jsonFile, patchJson } from './stores.ts';
 import { ipcHandler } from './ipc.ts';
@@ -157,13 +158,7 @@ export const centreShows = (n: Notif) => {
 };
 
 // -- pictures and icons ----------------------------------------------------------------
-const icons = createIconService();
-export const iconPath = (name: string): string => {
-  if (!name) return '';
-  if (name.startsWith('file://')) return name.slice(7);
-  if (name.startsWith('/')) return name;
-  return icons.lookup(name, 64) ?? '';
-};
+export const iconPath = (name: string): string => qtIconPath(name, 64);
 export function pictureOf(n: Notif | null | undefined): string {
   const i = n?.image || '';
   return i.startsWith('file://') ? i.slice(7) : i.startsWith('/') ? i : '';

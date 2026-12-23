@@ -7,7 +7,8 @@
 // Toggle: `scripts/ipc.ts launcher toggle` (IpcHandler target launcher), or SIGUSR1.
 import { useEffect, useMemo, useState } from 'react';
 import { Image, Input, Pressable, Surface, View } from '@react-shell/core';
-import { createStore, useApps, useIcon, useStore, type AppEntry } from '@react-shell/services';
+import { createStore, useApps, useStore, type AppEntry } from '@react-shell/services';
+import { qtIconPath } from '../rice/icons.ts';
 import { join } from 'node:path';
 import { C, F } from '../theme.ts';
 import { T } from '../ui/common.tsx';
@@ -29,8 +30,7 @@ const ROW = 36;
 const VISIBLE = 10;
 
 function Row({ app, current, onHover, onPress }: { app: AppEntry; current: boolean; onHover: () => void; onPress: () => void }) {
-  const icon = useIcon(app.icon && !app.icon.startsWith('/') ? app.icon : undefined, 22);
-  const src = app.icon?.startsWith('/') ? app.icon : icon;
+  const src = qtIconPath(app.icon ?? '', 22);
   const sub = app.genericName || app.comment;
   return (
     <Pressable onHoverIn={onHover} onPress={onPress} style={{ height: ROW, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 10, backgroundColor: current ? C.overlay : 'transparent' }}>
@@ -67,7 +67,8 @@ function Card() {
   const first = Math.max(0, Math.min(cur - VISIBLE + 1, list.length - VISIBLE));
   const top = Math.min(first, cur);
   return (
-    <View style={{ width: 520, height: 420, backgroundColor: C.base, borderWidth: 1, borderColor: C.border, padding: 12, gap: 8 }}>
+    // anchors.margins 12 from the card's outer edge (the 1px border is inside it)
+    <View style={{ width: 520, height: 420, backgroundColor: C.base, borderWidth: 1, borderColor: C.border, padding: 11, gap: 8 }}>
       <Input
         value={q}
         onChangeText={setQ}
@@ -79,7 +80,7 @@ function Card() {
           else if (e.key === 'ArrowDown') setCur((c) => Math.min(list.length - 1, c + 1));
           else if (e.key === 'ArrowUp') setCur((c) => Math.max(0, c - 1));
         }}
-        style={{ height: 34, paddingHorizontal: 8, backgroundColor: C.surface, borderWidth: 1, borderColor: C.accent, color: C.text, fontFamily: F.sans, fontSize: F.large }}
+        style={{ height: 28, paddingHorizontal: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.accent, color: C.text, fontFamily: F.sans, fontSize: F.large }}
       />
       <View style={{ flex: 1, overflow: 'hidden' }}>
         {list.slice(top, top + VISIBLE).map((a, i) => (
