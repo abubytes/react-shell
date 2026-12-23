@@ -295,13 +295,13 @@ export const micMute = pollCmd(
 );
 
 // ── Keyboard layout (hyprctl devices + activelayout events) ─────────────────
-export const keyboard = createStore({ label: 'EN' }, () => {
+export const keyboard = createStore({ label: 'EN', keymapName: '' }, () => {
   const read = async () => {
     try {
       const kbs = JSON.parse(await runCmd(['hyprctl', '-j', 'devices'])).keyboards || [];
       const kb = kbs.find((k: any) => k.main) ?? kbs[0];
       const n = String(kb?.active_keymap || '').toLowerCase();
-      keyboard.set({ label: n.includes('arabic') ? 'AR' : n.includes('german') ? 'DE' : 'EN' });
+      keyboard.set({ label: n.includes('arabic') ? 'AR' : n.includes('german') ? 'DE' : 'EN', keymapName: String(kb?.active_keymap || '') });
     } catch {}
   };
   void read();
