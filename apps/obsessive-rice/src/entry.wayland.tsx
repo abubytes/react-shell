@@ -18,6 +18,7 @@ import { Clipboard } from './popups/Clipboard.tsx';
 import { SettingsPanel } from './settings/SettingsPanel.tsx';
 import { KeyboardPanel } from './settings/KeyboardPanel.tsx';
 import { InfoChatCover } from './info/InfoChatCover.tsx';
+import { PieOverlay } from './popups/PieMenu.tsx';
 import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
@@ -69,6 +70,8 @@ function Rice() {
       {want('osd') && osdOutput ? <VolumeOsd output={osdOutput} /> : null}
       {want('launcher') ? <Launcher /> : null}
       {want('clipboard') ? <Clipboard /> : null}
+      {/* PieMenu.qml: one always-mapped, input-less overlay per screen */}
+      {want('pie') ? monitors.map((m) => <PieOverlay key={`pie-${m.name}`} output={m.name} />) : null}
       {/* FingerBiteOverlay.qml: every screen but the InfoBar strip */}
       {want('fingerbite') ? <FingerBite screens={monitors.filter((m) => !isInfoScreen(m.width, m.height))} /> : null}
     </>
