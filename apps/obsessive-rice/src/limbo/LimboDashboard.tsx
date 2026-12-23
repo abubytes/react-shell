@@ -19,6 +19,7 @@ import { WeekView } from './WeekView.tsx';
 import { HandTab } from './HandTab.tsx';
 import { HabitsTab } from './HabitsTab.tsx';
 import { AzkarTab } from './AzkarTab.tsx';
+import { AlarmTab } from '../alarm/AlarmTab.tsx';
 import { HabitsList, ChoresPane, DietGymPane, AppointmentsCalendar, M, Hair, VRule, HAIR } from './panes.tsx';
 
 const TABS = [
@@ -247,6 +248,7 @@ export function LimboDashboard({ output, role, width, height }: { output: string
           : tab === 'week' ? <WeekView width={box.w} height={box.h} />
           : tab === 'habits' ? <HabitsTab width={box.w} height={box.h} />
           : tab === 'azkar' ? <AzkarTab width={box.w} height={box.h} />
+          : tab === 'alarm' ? <AlarmTab width={box.w} height={box.h} />
           : <Placeholder tab={tab} />}
         <Chrome tab={tab} setTab={setTabState} />
       </View>
