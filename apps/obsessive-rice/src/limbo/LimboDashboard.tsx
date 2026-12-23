@@ -15,6 +15,9 @@ import { limboPeek, limboScreensFile, pauseFile, limboState, setLockout, peekCov
 import { ankiFile, isAnkiBlock } from '../rice/anki.ts';
 import { fingerToday } from '../rice/fingerbite.ts';
 import { HourBars } from '../info/HourBars.tsx';
+import { WeekView } from './WeekView.tsx';
+import { HabitsTab } from './HabitsTab.tsx';
+import { AzkarTab } from './AzkarTab.tsx';
 import { HabitsList, ChoresPane, DietGymPane, AppointmentsCalendar, M, Hair, VRule, HAIR } from './panes.tsx';
 
 const TABS = [
@@ -238,7 +241,11 @@ export function LimboDashboard({ output, role, width, height }: { output: string
           if (n) { acc.v -= n * 15; cycle(n > 0 ? 1 : -1); }
         }}
       >
-        {tab === 'general' ? <General width={box.w} height={box.h} /> : <Placeholder tab={tab} />}
+        {tab === 'general' ? <General width={box.w} height={box.h} />
+          : tab === 'week' ? <WeekView width={box.w} height={box.h} />
+          : tab === 'habits' ? <HabitsTab width={box.w} height={box.h} />
+          : tab === 'azkar' ? <AzkarTab width={box.w} height={box.h} />
+          : <Placeholder tab={tab} />}
         <Chrome tab={tab} setTab={setTabState} />
       </View>
     </Surface>

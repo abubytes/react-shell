@@ -30,8 +30,8 @@ const tilePng = (n: string) => `${iconsPath}pixel/tile/${n}.png`;
 const rgba = (hex: string, a: number) => { const c = parseColor(hex)!; return { r: c.r, g: c.g, b: c.b, a }; };
 
 /** Text.Outline: a 1px outline in `outline` around the glyphs (four offset copies). */
-function OutlineText({ children, color, outline, size, weight, lines }: { children: string; color: string; outline: string; size: number; weight?: any; lines?: number }) {
-  const t = (c: string) => <T color={c} family={F.mono} size={size} weight={weight} lines={lines}>{children}</T>;
+export function OutlineText({ children, color, outline, size, weight, lines, ls }: { children: string; color: string; outline: string; size: number; weight?: any; lines?: number; ls?: number }) {
+  const t = (c: string) => <T color={c} family={F.mono} size={size} weight={weight} lines={lines} style={ls ? { letterSpacing: ls } : undefined}>{children}</T>;
   return (
     <View>
       {[[-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, y], i) => (
