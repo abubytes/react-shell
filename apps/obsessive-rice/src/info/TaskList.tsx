@@ -19,6 +19,11 @@ import { slotsFile, workstationsFile, type Workstation } from '../rice/services.
 import { Hover, SideAnchor } from '../ui/HoverPopup.tsx';
 import type { LayoutRect } from '@react-shell/core';
 import { TaskDetailPopover } from './TaskDetailPopover.tsx';
+import { PlateAdd } from './PlateAdd.tsx';
+import { ActionCell } from './ActionCell.tsx';
+import { plateNative, setOnPlate, setTaskStatus } from '../rice/life.ts';
+import { focusFile, focusFlashes, focusRuns, focusStart, flashColor, flashText } from '../rice/focus.ts';
+import { RunStrips, runStripsHeight } from './RunStrips.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 export const lifeFile = jsonFile(join(statePath, 'runtime/life.json'), { tasks: [] as any[], agent_ops: [] as any[], stories: [] as any[], projects: [] as any[] });
@@ -117,7 +122,7 @@ function GlyphBtn({ g, color, onPress, top }: { g: string; color: string; onPres
 const Line = ({ op = 1 }: { op?: number }) => <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay, opacity: op }} />;
 
 // ── the panel ────────────────────────────────────────────────────────────────
-export function TaskList({ width, height, workstation, mainOutput }: { width: number; height: number; workstation: Workstation | null; mainOutput: string }) {
+export function TaskList({ width, height, workstation, mainOutput, output = '' }: { width: number; height: number; workstation: Workstation | null; mainOutput: string; output?: string }) {
   const [listRect, setListRect] = useState<LayoutRect | null>(null);
   useStore(lifeRefresher, () => 0);
   const busy = useStore(lifeBusy, (s) => s.busy);
@@ -128,6 +133,9 @@ export function TaskList({ width, height, workstation, mainOutput }: { width: nu
   const list = useStore(workstationsFile, (s) => s.data.workstations);
   const assigns = useStore(slotsFile, (s) => s.data.assignments);
   const [jump, setJump] = useState<{ index: number; n: number } | null>(null);
+  const [hovRow, setHovRow] = useState('');
+  const runs: any[] = focusRuns(useStore(focusFile, (s) => s.data));
+  useStore(focusFlashes, (s) => s.byTask);
 
   // Life.qml state
   const overrides: Record<string, string> = {};
@@ -215,12 +223,18 @@ export function TaskList({ width, height, workstation, mainOutput }: { width: nu
     });
   };
   // task status writes go to life.db through the batch writer: a real effect, so dry-run in tests
-  const setStatus = (id: string, status: string) =>
-    act(`task ${status}`, ['python3', join(shellPath, '..', 'scripts/life/shell_write.py'), 'task-status', id, status]);
+  const setStatus = (id: string, status: string) => setTaskStatus(id, status);
+  const pendingPlate: Record<string, boolean> = {};
+  for (const e of pending || []) if (e && e.kind === 'task-plate' && e.state !== 'failed') pendingPlate[e.page_id] = !!e.value;
+  const startTask = (t: any) => focusStart(t);
 
   const listW = width - 8;
   const idxH = slotsTab && !blockFocus ? 24 : 0;
-  const bodyH = Math.max(0, height - 4 - 32 - 2 - (idxH ? idxH + 2 : 0));
+  const addH = plateTab ? 28 + 2 : 0;
+  const runsMax = Math.max(26, (height - 36) * 0.6);
+  const runsH = runStripsHeight(runs.length, runsMax);
+  const stripsH = runsH ? runsH + 2 : 0;
+  const bodyH = Math.max(0, height - 4 - 32 - 2 - (idxH ? idxH + 2 : 0) - addH - stripsH);
   const showEmpty = opsTab ? openOps.length === 0 : !slotsTab && !blockFocus && projectTaskCount === 0 && !busy;
   const emptyText = opsTab ? 'no open Jilad ops' : plateTab ? 'nothing on your plate' : slotsTab ? 'no tasks in slots' : 'no tasks for ' + projectSlug;
 
@@ -303,20 +317,28 @@ export function TaskList({ width, height, workstation, mainOutput }: { width: nu
       const missing = !!t.missing;
       const st = overrides[t.id] ?? t.status;
       const rank = t.rank == null || t.rank === '' || !Number.isFinite(Number(t.rank)) ? 'no rank' : 'rank ' + Number(t.rank);
-      const meta = missing ? 'not in life.db' : [st || 'no status', rank, t.planned_date || t.due_date || ''].filter(Boolean).join('  ');
+      const running = runs.some((x: any) => String(x.task_id) === String(t.id));
+      const meta = missing ? 'not in life.db' : [flashText(t.id), running ? 'running' : '', st || 'no status', rank, t.planned_date || t.due_date || ''].filter(Boolean).join('  ');
+      const metaColor = running ? C.accent : flashColor(t.id);
+      const onPlate = t.id in pendingPlate ? pendingPlate[t.id] : !!t.on_plate;
+      const rh = hovRow === t.id;
+      const cellH = h - 1;
       const row = (
-        <View style={{ width: listW, height: h, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 3 }}>
+        <Pressable onHoverChange={(on: boolean) => setHovRow((cur) => (on ? t.id : cur === t.id ? '' : cur))} style={{ width: listW, height: h, flexDirection: 'row', alignItems: 'center' }}>
           {overrides[t.id] ? <View style={{ position: 'absolute', left: 10, top: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: C.subtext, opacity: 0.55 }} /> : null}
           <View style={{ width: 3, height: h - 8, backgroundColor: statusColor(st) }} />
+          <View style={{ width: 7 }} />
           <View style={{ flex: 1, gap: 1 }}>
             <T color={C.text} family={F.mono} size={F.base} lines={1}>{t.title || ''}</T>
-            <T color={C.subtext} family={F.mono} size={F.small} lines={1}>{meta}</T>
+            <T color={metaColor} family={F.mono} size={F.small} lines={1}>{meta}</T>
           </View>
-          {!missing ? <GlyphBtn top g=">" color={C.blue} onPress={() => setStatus(t.id, 'in progress')} /> : null}
-          {!missing ? <GlyphBtn top g="-" color={C.yellow} onPress={() => setStatus(t.id, 'todo')} /> : null}
-          {!missing ? <GlyphBtn top g="✓" color={C.green} onPress={() => setStatus(t.id, 'done')} /> : null}
+          {!missing && !plateNative(t) ? <ActionCell icon="plate" divider rowHovered={rh} lit={onPlate} height={cellH} tip={onPlate ? 'On your plate (click to take it off)' : 'Put it on your plate'} onPress={() => setOnPlate(t.id, !onPlate)} /> : null}
+          {!missing ? <ActionCell icon="start" hidden={running} divider rowHovered={rh} height={cellH} tip="Start this task's timer (others keep running)" onPress={() => startTask(t)} /> : null}
+          {!missing ? <ActionCell icon="progress" divider rowHovered={rh} height={cellH} tip="Mark in progress" onPress={() => setStatus(t.id, 'in progress')} /> : null}
+          {!missing ? <ActionCell icon="todo" divider rowHovered={rh} height={cellH} tip="Back to todo" onPress={() => setStatus(t.id, 'todo')} /> : null}
+          {!missing ? <ActionCell icon="done" divider rowHovered={rh} height={cellH} onPress={() => setStatus(t.id, 'done')} /> : null}
           <Line />
-        </View>
+        </Pressable>
       );
       if (missing) return row;
       // TaskList.qml: the detail popover opens to the left of the list, 360 wide
@@ -360,6 +382,8 @@ export function TaskList({ width, height, workstation, mainOutput }: { width: nu
           ))}
         </View>
       ) : null}
+      {runsH ? <RunStrips width={width - 8} maxHeight={runsMax} /> : null}
+      {plateTab ? <PlateAdd width={width - 8} output={output} /> : null}
       <View style={{ width: listW, height: bodyH }} onLayout={setListRect}>
         <SideAnchor.Provider value={{ output: mainOutput, centerY: listRect ? listRect.y + listRect.height / 2 : 0, topInset: S.barHeight, screenH: 1440 }}>
         <ListBox width={listW} height={bodyH} heights={rows.map((r) => rowHeight(r?.rowType ?? ''))} render={renderRow} scopeKey={[tab, blockFocus, plateTab, workstation?.id ?? ''].join('|')} jump={jump} />

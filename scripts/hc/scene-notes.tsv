@@ -13,8 +13,8 @@ popup-ws	TopBar popups	workspace box hover
 infobar-default	InfoBar	whole InfoBar column
 infobar-header	InfoBar	Active/CompactTimeblock header + date row
 timeline-grid	InfoBar	HourBars / DayTimeline hour grid
-plates	InfoBar	TaskList + PlateAdd + ActionCell (known: add field and icons missing, order)
-workspace-times	InfoBar	WorkstationsStrip column (both '—': no ActivityWatch headless)
+plates	InfoBar	TaskList + PlateAdd + ActionCell
+workspace-times	InfoBar	WorkstationsStrip column (times from the fixture aw-server)
 infobar-tabs	InfoBar	InfoWorkspaceNav bottom tabs
 infotab-2	InfoBar	tab 2 (Telegram ws 9002; chat cover)
 infotab-3	InfoBar	tab 3
@@ -42,8 +42,13 @@ alarm	Alarm	KLAXON overlay (oalarm toggle)
 noticenter	NotiCenter	notification centre
 voicemail	VoiceInbox	voicemail inbox
 keyboard	Keyboard	keyboard panel toggle
-toast	Toasts	notify-send on the private bus
+toast	Toasts	notify-send on the private bus (no card shows on either side headless: measures the InfoBar top)
 volume-osd	VolumeOsd	volume flash (port: no ipc)
 lock	Lock	session lock (port: not possible)
 snip	Snip	snip overlay (port: not possible)
 background	Background	wallpaper only
+task-run	InfoBar	RunStrips row over the plate (focus promote; frozen clock = 00:00)
+focus-run	InfoBar	FocusView with a running task (RunStrips under the hero)
+plate-typing	InfoBar	PlateAdd open for typing (accent border, caret)
+rec-noman	InfoBar	RecordingStrip, voice note to Jilad (/tmp/noman-recording)
+rec-dictate	InfoBar	RecordingStrip, dictation (/tmp/dictate-recording)

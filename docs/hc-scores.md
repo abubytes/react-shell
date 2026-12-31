@@ -89,3 +89,34 @@ with max channel Δ ≤ 8. See `docs/hc-harness.md`.
 - `keyboard`: `keyboard togglepress` shows no panel on either side; needs a better trigger.
 - High scores on overlays with little content (`pie`, `voicemail`, `noticenter`, `background`) mostly measure wallpaper;
   tighten their crops when climbing them.
+
+## InfoBar lane (`hc/infobar`)
+Lane `infobar`, cores 2,3. Before = baseline above (or the first shot of a new scene), after = last run.
+Reference side unchanged; the AW fixture (`scripts/hc/fixtures/aw-server.py`, `AW_API` on each
+sandbox's loopback) is shared by both sides.
+
+| scene | before | after | why not ≥ 98 |
+|---|---|---|---|
+| `plates` | 78.38 | 98.15 | |
+| `infobar-tabs` | 98.18 | 99.80 | |
+| `noticenter` | 99.10 | 99.17 | |
+| `task-run` (new) | 97.01 | 97.37 | glyph rasterisation (Qt grey AA vs Cairo/Pango hinting) |
+| `rec-noman` (new) | 91.74 | 97.30 | rasterisation + the pulsing dot's opacity is time-dependent |
+| `rec-dictate` (new) | 67.14 | 97.24 | same |
+| `plate-typing` (new) | 96.03 | 96.03 | rasterisation; caret 1-2px apart |
+| `ws-popover` | 84.54 | 95.41 | timeline-grid residue under the popover |
+| `focus-view` | 86.19 | 95.00 | text widths: port ceils every Pango width, Qt keeps fractions (1px drift after each text) |
+| `focus-run` (new) | 94.56 | 94.84 | same |
+| `infobar-default`, `infotab-2..9` | 83.36 | 94.67 | sum of the column's residues (timeline labels, strip, header) |
+| `task-popover` | 83.25 | 94.53 | the popover opens on the main screen (outside the crop): measures the column |
+| `infobar-header` | 81.80 | 92.12 | ceil'd text widths shift every chip/pill after a text by ~1px |
+| `toast` | 84.90 | 92.01 | no toast card appears on either side headless; scene measures the InfoBar top |
+| `timeline-grid` | 84.61 | 91.49 | rotated block labels sit 1-3px apart along the bar; glyph rasterisation |
+| `workspace-times` | 88.56 | 88.29* | centred 9-11px labels land 1-2px apart (ceil'd widths); *baseline had no times, now both render |
+
+Finding for the lead: measuring text with fractional widths (drop the `Math.ceil` in
+`packages/core/src/nodes.ts` measureContent and the `ceil(e->w)` in `rs_measure_text_ex`) took
+`infobar-header` 92.12 -> 94.79 but cost `rec-noman` -1.0 and `focus-view` -0.2 here; it touches every
+lane, so it is not in this branch.
+Also fixed on the way: `onWallClock` tasks never ran while `Date.now()` stood still (frozen harness
+clock; also a stalled wall clock), so every `ticker` store (e.g. the dictation flag) froze at boot.

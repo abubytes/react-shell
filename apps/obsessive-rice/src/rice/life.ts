@@ -8,6 +8,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DRY_RUN, shellPath, statePath } from './env.ts';
 import { jsonFile, patchJson, runCmd } from './stores.ts';
+import { loadQmlJs } from './qmljs.ts';
 import { lifeFile, storyOrder, refreshLife } from '../info/TaskList.tsx';
 
 const pendingPath = join(statePath, 'runtime/life-pending.json');
@@ -105,6 +106,7 @@ function reconcile() {
   const q = readQueue();
   const next = q.filter((e) => {
     if (!e || e.state !== 'in_flight') return !!e;
+    if (e.kind === 'task-add') return false;
     if (e.kind === 'task-status') return !!taskMap[e.page_id] && String(taskMap[e.page_id].status) !== String(e.value);
     if (e.kind === 'task-attempt') return !(e.value && attemptIds.has(e.value.id));
     if (e.kind === 'chore-done') { const c = (life.chore_logs || []).find((x: any) => x.id === e.page_id); return !!c && !!c.done !== !!e.value; }
@@ -116,4 +118,16 @@ function reconcile() {
 export const setChoreDone = (id: string, done: boolean) => (id ? enqueueMutation('chore-done', id, !!done) : false);
 export const setHabitDone = (id: string, done: boolean) => (id ? enqueueMutation('habit-done', id, !!done) : false);
 export const setTaskStatus = (id: string, status: string) => (id ? enqueueMutation('task-status', id, status) : false);
+// Life.qml addPlateTasks / setOnPlate / plateNative
+const StoryRowsJs = loadQmlJs<any>(join(shellPath, 'services/storyRows.js'));
+export function addPlateTasks(text: string): number {
+  const titles: string[] = StoryRowsJs.plateLines(text);
+  titles.forEach((title, i) => enqueueMutation('task-add', 't-' + Date.now().toString(36) + '-' + i + '-' + Math.floor(Math.random() * 1e9).toString(36), { title }));
+  return titles.length;
+}
+export const setOnPlate = (id: string, on: boolean) => (id ? enqueueMutation('task-plate', id, !!on) : false);
+export function plateNative(task: any): boolean {
+  if ((task?.project_ids ?? []).length === 0) return true;
+  return (task.project_slugs ?? []).map((s: unknown) => String(s ?? '').trim().toLowerCase()).includes('plate');
+}
 export const logTaskAttempt = (a: any) => (a && a.id && a.task_id ? enqueueMutation('task-attempt', a.task_id, a) : false);

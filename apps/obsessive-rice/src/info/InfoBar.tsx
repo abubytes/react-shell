@@ -27,6 +27,7 @@ import { clock, slotsFile, workstationForWorkspace, workstationsFile, policyFile
 import { HourBars } from './HourBars.tsx';
 import { Duration } from '../rice/painter.ts';
 import { TaskList, lifeFile } from './TaskList.tsx';
+import { plateTyping } from './PlateAdd.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 const layoutFile = jsonFile(join(statePath, 'infobar.json'), { timeblock: 'compact', show_timeline: false, timeline_height: 180, show_tasks: true });
@@ -83,6 +84,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
   const mainWs = useStore(hypr, (s) => s.monitors.find((m) => m.name === mainName)?.activeWorkspace ?? 0);
   const mainW = workstationForWorkspace(list, mainWs);
   const H = Math.round(screenHeight * 0.5 + S.infoWorkspaceNavHeight);
+  const plateTypingHere = useStore(plateTyping, (s) => s.output === output);
   const mainPane = H - 26 - S.infoWorkspaceNavHeight;
   const leftW = width - S.infoBarStripWidth - 1;
   // user intent -> hyper focus must read from across the room: the timeline takes the
@@ -106,7 +108,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
     // RICE_PORT_INFO_BOTTOM=1 parks the panel at the screen bottom (no exclusive zone) so the
     // headless comparison can show it whole under the real InfoBar; normal runs anchor top.
     <BarContext.Provider value={{ output, width, height: H }}>
-    <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H}>
+    <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H} keyboardInteractivity={plateTypingHere ? 'exclusive' : 'none'}>
       <View style={{ width, height: H, backgroundColor: C.base }}>
         <View style={{ flexDirection: 'row', height: mainPane }}>
           <View style={{ width: leftW, height: mainPane }}>
@@ -118,7 +120,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
             {showTimeblock ? sep : null}
             {showTimeline ? <HourBars width={leftW} height={tlH} workstation={mainW} /> : null}
             {showTimeline && showTasks ? sep : null}
-            {showTasks ? <TaskList width={leftW} height={tasksH} workstation={mainW} mainOutput={mainName} /> : null}
+            {showTasks ? <TaskList width={leftW} height={tasksH} workstation={mainW} mainOutput={mainName} output={output} /> : null}
             {showStudySlot ? sep : null}
             {showStudySlot ? <StudySlot width={leftW} /> : null}
           </View>

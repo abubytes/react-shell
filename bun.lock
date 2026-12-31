@@ -30,6 +30,17 @@
         "react-dom": "19.3.1",
       },
     },
+    "apps/obsessive-rice": {
+      "name": "@react-shell/obsessive-rice",
+      "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/core": "workspace:*",
+        "@react-shell/services": "workspace:*",
+        "@react-shell/style": "workspace:*",
+        "react": "19.3.1",
+      },
+    },
     "examples/minimal-bar": {
       "name": "@react-shell/example-minimal-bar",
       "version": "0.1.0",
@@ -121,6 +132,16 @@
     "packages/web": {
       "name": "@react-shell/web",
       "version": "0.1.0",
+      "dependencies": {
+        "@react-shell/animation": "workspace:*",
+        "@react-shell/style": "workspace:*",
+      },
+      "devDependencies": {
+        "@react-shell/core": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": "^19.3.0",
+      },
     },
   },
   "packages": {
@@ -141,6 +162,8 @@
     "@react-shell/layout": ["@react-shell/layout@workspace:packages/layout"],
 
     "@react-shell/native": ["@react-shell/native@workspace:packages/native"],
+
+    "@react-shell/obsessive-rice": ["@react-shell/obsessive-rice@workspace:apps/obsessive-rice"],
 
     "@react-shell/perf": ["@react-shell/perf@workspace:packages/perf"],
 

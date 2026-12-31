@@ -35,16 +35,19 @@ function pngB64(path: string): string | null {
   return b64.get(path)!;
 }
 /** fillMode: Image.Tile of a PNG (drawn at its natural size, pixelated). */
-export function tileSvg(path: string, w: number, h: number, tile = 40): string | null {
+export function tileSvg(path: string, w: number, h: number, tile = 40, centred = false): string | null {
   w = Math.max(1, Math.round(w));
   h = Math.max(1, Math.round(h));
-  const key = `t|${path}|${w}|${h}`;
+  // QQuickImage Tile honours its alignment (default AlignHCenter / AlignVCenter):
+  // the grid starts at ceil((size - tile) / 2), not at the top-left.
+  const ox = centred ? Math.ceil((w - tile) / 2) : 0, oy = centred ? Math.ceil((h - tile) / 2) : 0;
+  const key = `t|${path}|${w}|${h}|${ox}|${oy}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const data = pngB64(path);
   if (!data) return null;
   const v = `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}"><defs><pattern id="p" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse"><image width="${tile}" height="${tile}" style="image-rendering:pixelated" xlink:href="data:image/png;base64,${data}"/></pattern></defs><rect width="${w}" height="${h}" fill="url(#p)"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}"><defs><pattern id="p" x="${ox}" y="${oy}" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse"><image width="${tile}" height="${tile}" style="image-rendering:pixelated" xlink:href="data:image/png;base64,${data}"/></pattern></defs><rect width="${w}" height="${h}" fill="url(#p)"/></svg>`,
   )}`;
   cache.set(key, v);
   return v;
