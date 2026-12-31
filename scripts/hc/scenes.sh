@@ -26,7 +26,13 @@ scene_topbar-right()   { OUT=HDMI-A-1~1; CROP="960,0,960,$TB"; }
 _tb_hover() { OUT=HDMI-A-1~1; CROP="$2,0,$3,560"; SETTLE=1.5; HX=$1
     enter() { hover HDMI-A-1~1 "$HX" 17; }; }
 scene_popup-aiusage()  { _tb_hover 1050 760 700; }
-scene_popup-wequota()  { _tb_hover 1240 860 700; }
+# laptop bar (eDP-1) cells, x from the ref: kb 1423-1452, WE quota 1454-1483, weather
+# 1485-1541, hijri 1543-1620, finger-bite 1622-1643, prayer 1647-1756, Deir Atiyah 1760-
+_lb_hover() { OUT=eDP-1; CROP="$2,0,$3,560"; SETTLE=1.5; HX=$1
+    enter() { hover eDP-1 "$HX" 17; }; }
+scene_popup-wequota()  { _lb_hover 1468 1100 820; }
+scene_popup-fingerbite() { _lb_hover 1632 1150 770; }
+scene_popup-prayer-da() { _lb_hover 1840 1220 700; }
 scene_popup-resource() { _tb_hover 1365 960 700; }
 scene_popup-clock()    { _tb_hover 1595 1120 800; }
 scene_popup-prayer()   { _tb_hover 1878 1220 700; }

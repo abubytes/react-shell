@@ -196,8 +196,8 @@ export const weather = pollCmd(
     'curl', '-sS', '--fail', '--connect-timeout', '3', '--max-time', '7', '--compressed',
     `https://api.open-meteo.com/v1/forecast?latitude=${Config.weatherLatitude}&longitude=${Config.weatherLongitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,is_day&timezone=Africa%2FCairo&past_days=1&forecast_days=2`,
   ],
-  (out, prev) => {
-    if (!out.trim()) return { ...prev, loading: false, lastError: 'weather exit 1' };
+  (out, prev, code) => {
+    if (code !== 0) return { ...prev, loading: false, lastError: `weather exit ${code}` };
     try {
       const data = JSON.parse(out);
       const c = data.current || {};

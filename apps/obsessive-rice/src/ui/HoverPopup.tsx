@@ -37,7 +37,8 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [src, pop, open, disabled]);
   const w = widthHint > 0 ? widthHint + hPad * 2 : measured;
-  const left = rect ? Math.max(0, Math.min(screenW - w, Math.round(rect.x + rect.width / 2 - w / 2))) : 0;
+  // Hyprland slides an xdg_popup that would cross the output's right edge back to 4px short of it.
+  const left = rect ? Math.max(0, Math.min(screenW - w - 4, Math.round(rect.x + rect.width / 2 - w / 2))) : 0;
   return (
     <View onLayout={setRect} onHoverChange={setSrc} style={{ flexDirection: 'row' }}>
       {children}

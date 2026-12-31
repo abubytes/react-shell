@@ -17,7 +17,7 @@ import { Config } from '../rice/env.ts';
 const Rule = ({ color = C.border, my = 0 }: { color?: string; my?: number }) => <View style={{ height: 1, backgroundColor: color, marginVertical: my }} />;
 const Col = ({ gap, children }: { gap: number; children: ReactNode }) => <View style={{ gap }}>{children}</View>;
 const Row = ({ gap = 8, children, style }: { gap?: number; children: ReactNode; style?: any }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap, ...style }}>{children}</View>;
-const Fill = ({ children }: { children?: ReactNode }) => <View style={{ flex: 1, minWidth: 0 }}>{children}</View>;
+const Fill = ({ children, gap = 0 }: { children?: ReactNode; gap?: number }) => <View style={{ flex: 1, minWidth: 0, gap }}>{children}</View>;
 const Title = ({ children, family = F.sans, size = F.title }: { children: ReactNode; family?: string; size?: number }) => <T color={C.text} family={family} size={size} weight="bold">{children}</T>;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -74,7 +74,7 @@ export function WeatherPopup() {
     <Col gap={10}>
       <Row gap={10}>
         <TintIcon src={v.icon} color={v.color} size={28} opacity={w.available ? 1 : 0.65} />
-        <Fill>
+        <Fill gap={1}>
           <T color={C.text} family={F.sans} size={F.title} weight="bold" lines={1}>{Config.weatherCity}</T>
           <T color={w.available ? C.subtext : C.red} family={F.sans} size={F.base} lines={1}>{w.available ? weatherCondition(w.code) : w.lastError || 'Weather unavailable'}</T>
         </Fill>
@@ -309,7 +309,7 @@ function Lane({ label, value, sub = '', warn = false }: { label: string; value: 
 export function AiUsagePopup() {
   const pv = useStore(aiUsageFile, (s) => s.data.providers ?? {}) as Record<string, any>;
   const none = { ok: false };
-  const or = pv.openrouter || none, cl = pv.claude || none, ge = pv.gemini || none, ag = pv.antigravity || none, cu = pv.cursor || none, gr = pv.grok || none, el = pv.elevenlabs || none;
+  const or = pv.openrouter || none, cl = pv.claude || none, ge = pv.gemini || none, ag = pv.antigravity || none, cu = pv.cursor || none, gr = pv.grok || none, el = pv.elevenlabs || none, oc = pv.opencodego || none;
   const cLane = (n: string) => (!cu.ok ? null : cu.breakdown?.[n] ?? (n === 'total' ? cu.weekly || null : null));
   const aLane = (n: string) => (!ag.ok ? null : ag.breakdown?.[n] ?? (n === 'gemini_5h' ? ag.five_hour || null : n === 'gemini_weekly' ? ag.weekly || null : null));
   const cWarn = ahead(cLane('total'), 30) || ahead(cLane('cursor_models'), 30) || ahead(cLane('other_models'), 30) || ahead(cLane('grokbot'), 7);
@@ -339,6 +339,7 @@ export function AiUsagePopup() {
         </Col>
       ) : <SubRow icon="ai-cursor.svg" name="Cursor" ok={false} headline="errored" />}
       <SubRow icon="ai-grok.svg" name="Grok" ok={!!gr.ok} warn={ahead(gr.weekly, 7)} headline={gr.ok ? (gr.plan ? gr.plan + ' · ' : '') + pctW(gr.weekly) : 'errored'} detail={gr.ok ? `7d cycle · ${remLabel(gr.weekly)}` : ''} />
+      <SubRow icon="ai-opencode.svg" name="OpenCode Go" ok={!!oc.ok} headline={oc.ok ? `5h ${pctW(oc.five_hour)} · wk ${pctW(oc.weekly)}` : 'errored'} detail={oc.ok ? 'wk ' + remLabel(oc.weekly) + (oc.breakdown?.monthly ? ` · mo ${pctW(oc.breakdown.monthly)} ${remLabel(oc.breakdown.monthly)}` : '') : ''} />
       <SubRow icon="ai-elevenlabs.svg" name="Scribe" ok={!!el.ok} headline={el.ok ? money(el.credits ? el.credits.total_usage : NaN) : 'errored'} detail={elDetail} />
       {cl.ok ? <SubRow icon="ai-claude.svg" name="Claude" warn={high(cl.five_hour) || ahead(cl.weekly, 7)} headline={clHead} detail={cl.weekly ? `7d · ${remLabel(cl.weekly)}` : ''} /> : null}
       {clLanes.map((w, i) => <Lane key={i} label={w.title || 'scoped'} value={pctW(w) + ' wk'} warn={high(w) || ahead(w, 7)} />)}

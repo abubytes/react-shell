@@ -33,14 +33,14 @@ function textStyle(font: FontSpec, options: TextLayoutOptions) {
 }
 
 const MEASURE_CACHE = 2000;
-const measured = new Map<string, { width: number; height: number }>();
+const measured = new Map<string, { width: number; height: number; exactWidth?: number; exactShift?: number }>();
 
 export const measureNativeText: MeasureText = (text, font, options) => {
   const style = textStyle(font, options);
   const key = `${style.size}|${style.weight}|${style.lineHeight}|${style.letterSpacing}|${style.maxWidth}|${style.maxLines}|${style.family}|${text}`;
   let size = measured.get(key);
   if (!size) {
-    size = native.measureText(text, style);
+    size = native.measureTextExact(text, style);
     if (measured.size >= MEASURE_CACHE) measured.clear();
     measured.set(key, size);
   }

@@ -198,13 +198,13 @@ function NameTag({ w, extension }: { w: Workstation | null; extension: boolean }
   // the text itself on top; the same four copies here give the same soft stroke.
   const copy = (dx: number, dy: number) => (
     <View key={`${dx},${dy}`} style={{ position: 'absolute', left: dx, top: dy }}>
-      <T color={stroke} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+      <T color={stroke} size={F.title} weight="bold" style={{ letterSpacing: 1 }} exact>{text}</T>
     </View>
   );
   return (
     <View>
       {copy(-1, 0)}{copy(1, 0)}{copy(0, -1)}{copy(0, 1)}
-      <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+      <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }} exact>{text}</T>
     </View>
   );
 }
@@ -278,6 +278,8 @@ export function TopBar({ output, role }: { output: string; role: string }) {
       exclusiveZone={S.barHeight}
     >
       <View style={{ width: '100%', height: S.barHeight, flexDirection: 'row', backgroundColor: C.base }}>
+        {/* 1px bottom border, under the cells as in TopBar.qml (pills and the tint zone cover it) */}
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
         <Pills screenName={output} activeWs={activeWs} w={w} iconOnly={isLeft} />
         <View style={{ width: 6, height: S.barHeight }} />
         <View
@@ -286,12 +288,12 @@ export function TopBar({ output, role }: { output: string; role: string }) {
         >
           <WindowList activeWs={activeWs} mode={isLeft ? prefs.window_list_mode : prefs.window_list_mode_main} maxWidth={width * 0.45} accent={accent} />
           <View style={{ flex: 1 }} />
-          <View style={{ marginRight: 10 }}>
+          {/* TopBar.qml: x = rightCluster.x + aiUsageCell.x (1, after its VSep) - 2 - width - 10 on the main bar */}
+          <View style={{ marginRight: isLeft ? 10 : 11 }}>
             <NameTag w={w} extension={isLeft && ext} />
           </View>
         </View>
-        <View style={{ flexDirection: 'row', height: S.barHeight, backgroundColor: C.base }}>{right}</View>
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
+        <View style={{ flexDirection: 'row', height: S.barHeight }}>{right}</View>
       </View>
     </Surface>
     </BarContext.Provider>
