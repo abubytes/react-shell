@@ -2522,6 +2522,22 @@ RS_API void rs_draw_text_aa(rs_display_t *d, int32_t sid, const char *text, doub
     double base = (y + e->baseline) * m.yy + m.y0;
     y += (round(base) - base) / m.yy;
   }
+  /* Qt puts a line's extra height (lineHeight) after the line; Pango splits it above and below.
+   * As Qt: lift the text by Pango's half-leading (the first line's baseline past its ascent). */
+  if (!snap && p.line_height > 0) {
+    PangoLayoutIter *it = pango_layout_get_iter(e->layout);
+    double run_top = (double)pango_layout_iter_get_baseline(it) / PANGO_SCALE;
+    pango_layout_iter_free(it);
+    PangoLayoutLine *line = pango_layout_get_line_readonly(e->layout, 0);
+    if (line && line->runs) {
+      PangoGlyphItem *run = line->runs->data;
+      PangoFontMetrics *fm = pango_font_get_metrics(run->item->analysis.font, NULL);
+      double asc = (double)pango_font_metrics_get_ascent(fm) / PANGO_SCALE;
+      pango_font_metrics_unref(fm);
+      double half = run_top - asc;
+      if (half > 0 && half < p.size) y -= half;
+    }
+  }
   static int qt_aa = -1;
   if (qt_aa < 0) {
     const char *env_aa = getenv("REACT_SHELL_TEXT_AA");
