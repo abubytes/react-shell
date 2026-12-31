@@ -229,3 +229,29 @@ Core (all opt-in by env; obsessive-rice sets them in `textdefaults.ts`):
 | `popup-prayer-da` | 99.13 | 99.11 |  |
 
 Every scene of the run is at or above its baseline except `popup-prayer-da` (99.13 → 99.11, noise).
+
+## Round 3 lane R1 (`hc/r1`): HourBars, week pattern, calendar, habits
+
+| scene | before | after | why not ≥ 98 |
+|---|---|---|---|
+| `timeline-grid` | 95.63 | 98.43 |  |
+| `week-pattern` | 96.70 | 98.01 |  |
+| `limbo-calendar` | 95.57 | 96.08 | text rendering: Arabic shaping, RTL elide (Qt keeps the space before "…"), Latin glyph weight (core text) |
+| `limbo-habits` | 96.73 | 98.05 |  |
+| `limbo-laptop` | 97.45 | 98.27 |  |
+| `limbo-main` | 97.61 | 98.36 |  |
+| `infobar-default`, `infotab-2..9` | 97.52 | 98.76 |  |
+
+What moved them:
+- HourBars: Qt's buffer-day gap rules peek in at x = -1 and width - 1; rotated labels are gray (Qt draws
+  rotated text gray) and centred on Qt's fractional centre; rows keep Qt's fractional y; tile fills and
+  pixel icons (`Image { smooth: false }`) are drawn as the exact pixels Qt shows (`ui/qtimage.ts`:
+  covered pixels by centre, nearest texel at each centre).
+- Limbo chrome tabs: 28/26 px items with their separator inside (221 px wide).
+- Calendar: Grid cells at fractional x with pixel-snapped rects; day numbers and weekday labels fractional.
+- Chores pane sits at y + 0.5 in Qt ((h - 1) * 0.5 habits): its texts move, its edges don't; its
+  ColorOverlay icons are a bilinear row mix (`TintIcon fy`).
+- Pitfall: a slow synchronous step at startup (python image decode) changes which texts Qt-gray-after-change
+  marks gray (infobar-header 99.04 → 98.85); decoding is now in process.
+- Rules live in `ui/qtgeom.ts` with tear property tests (`qtgeom.test.ts`).
+- `hc.sh all` note: a run can lose the ref side (blank limbo/lock/popups) partway; re-shoot after `reset`.
