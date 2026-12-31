@@ -18,6 +18,8 @@ import { GuardStayUp } from '../alarm/AlarmOverlay.tsx';
 import { Duration } from '../rice/painter.ts';
 const fmtMins = (m: number) => Duration.mins(m);
 
+const MSG_TRIM = Number(process.env.HC_K1 ?? 0);
+const CLOCK_TRIM = Number(process.env.HC_K2 ?? -2); // Pango's 96px line box sits 2px lower than Qt's
 const pad2 = (n: number) => (n < 10 ? '0' + n : '' + n);
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -85,7 +87,7 @@ function ActionButton({ label, glyph = '', accent = C.blue, busy = false, select
   );
 }
 
-/** 16x16 L-ticks in the card corners. */
+/** 16x16 L-ticks in the card corners (placed from the outer edge; the card's 2px border offsets absolute children). */
 function Brackets({ width, height, color }: { width: number; height: number; color: string }) {
   return (
     <>
@@ -93,7 +95,7 @@ function Brackets({ width, height, color }: { width: number; height: number; col
         const right = i === 1 || i === 2;
         const bottom = i >= 2;
         return (
-          <View key={i} pointerEvents="none" style={{ position: 'absolute', left: right ? width - 16 : 0, top: bottom ? height - 16 : 0, width: 16, height: 16 }}>
+          <View key={i} pointerEvents="none" style={{ position: 'absolute', left: (right ? width - 16 : 0) - 2, top: (bottom ? height - 16 : 0) - 2, width: 16, height: 16 }}>
             <View style={{ position: 'absolute', left: 0, top: bottom ? 14 : 0, width: 16, height: 2, backgroundColor: color }} />
             <View style={{ position: 'absolute', left: right ? 14 : 0, top: 0, width: 2, height: 16, backgroundColor: color }} />
           </View>
@@ -103,7 +105,8 @@ function Brackets({ width, height, color }: { width: number; height: number; col
   );
 }
 
-const T = (size: number, color: string, extra: Record<string, any> = {}) => ({ color, fontFamily: F.mono, fontSize: size, ...extra });
+// Qt's implicitWidth counts the letter spacing after the last glyph too; Pango doesn't.
+const T = (size: number, color: string, extra: Record<string, any> = {}) => ({ color, fontFamily: F.mono, fontSize: size, ...(extra.letterSpacing ? { paddingRight: extra.letterSpacing } : {}), ...extra });
 
 export function LockSurface({ output, width, height, interactive, infoScreen }: { output: string; width: number; height: number; interactive: boolean; infoScreen: boolean }) {
   useStore(lockVersion, (s) => s.v);
@@ -396,14 +399,14 @@ export function LockSurface({ output, width, height, interactive, infoScreen }: 
       {tab === 'lock' ? (
         <View style={{ position: 'absolute', left: 0, top: 0, width, height, alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: panelW, gap: 18, alignItems: 'center' }}>
-            <Text style={T(96, C.text, { fontWeight: 'bold', letterSpacing: 4 })}>{hhmm(now)}</Text>
+            <Text style={T(96, C.text, { fontWeight: 'bold', letterSpacing: 4, marginTop: CLOCK_TRIM })}>{hhmm(now)}</Text>
             <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
               <Text style={T(F.base, C.subtext, { letterSpacing: 2 })}>{gregDate(now).toUpperCase()}</Text>
               <View style={{ paddingHorizontal: 9, paddingVertical: 4, backgroundColor: withAlpha(stateColor, 0.14), borderWidth: 2, borderColor: stateColor }}>
                 <Text style={T(F.small, stateColor, { fontWeight: 'bold', letterSpacing: 2 })}>{stateLabel}</Text>
               </View>
             </View>
-            <Text style={T(F.base, C.subtext, { width: panelW, textAlign: 'center' })}>{message}</Text>
+            <Text style={T(F.base, C.subtext, { width: panelW, textAlign: 'center', marginBottom: MSG_TRIM })}>{message}</Text>
             {countdownVisible ? <Text style={T(40, st === 'snoozed' ? C.yellow : C.text, { fontWeight: 'bold', width: panelW, textAlign: 'center' })}>{countdownLabel}</Text> : null}
             {card}
           </View>
