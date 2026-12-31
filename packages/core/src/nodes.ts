@@ -66,7 +66,7 @@ export function setTextMeasurer(measure: MeasureText | null): void {
 
 /** REACT_SHELL_TEXT_METRICS=qt: text is laid out as Qt Quick's Text (see ShellNode.qtWidth). */
 let qtMetrics: boolean | undefined;
-function qtTextMetrics(): boolean {
+export function qtTextMetrics(): boolean {
   return (qtMetrics ??= process.env.REACT_SHELL_TEXT_METRICS === 'qt');
 }
 

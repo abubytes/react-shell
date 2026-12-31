@@ -2535,7 +2535,7 @@ RS_API void rs_draw_text_aa(rs_display_t *d, int32_t sid, const char *text, doub
       double asc = (double)pango_font_metrics_get_ascent(fm) / PANGO_SCALE;
       pango_font_metrics_unref(fm);
       double half = run_top - asc;
-      if (half > 0 && half < p.size) y -= half;
+      if (fabs(half) < p.size) y -= half; /* negative when the line height is under the font's */
     }
   }
   static int qt_aa = -1;

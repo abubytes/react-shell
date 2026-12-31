@@ -8,3 +8,4 @@ build/
 /artifacts/tmp/
 *.log
 bun.lockb
+.tear-failures/

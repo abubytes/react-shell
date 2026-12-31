@@ -1,6 +1,6 @@
 import { parseColor, type ColorValue, type RGBA, type ShellStyle } from '@react-shell/style';
 import { drawIcon } from './icons.ts';
-import { measureText, type ShellNode } from './nodes.ts';
+import { measureText, qtTextMetrics, type ShellNode } from './nodes.ts';
 import { toPixels } from './damage.ts';
 import { applyTransform, boundsOf, contains, invert, overlaps, type Matrix } from './geometry.ts';
 import type { Radii, Rect, SurfacePaintContext } from './types.ts';
@@ -191,7 +191,9 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
   const unbounded = { maxLines: 1, ellipsize: false, align: 'left' as const };
   const prefix = caretIndex > 0 ? node.textContent.slice(0, caretIndex) : '';
   const caretX = prefix ? measureText(prefix, font, unbounded).width : 0;
-  const caretWidth: number = node.props.caretWidth ?? CARET_WIDTH;
+  // Qt's TextInput/TextEdit cursor (REACT_SHELL_TEXT_METRICS=qt): 1px wide, the whole line tall.
+  const qtCaret = qtTextMetrics();
+  const caretWidth: number = node.props.caretWidth ?? (qtCaret ? 1 : CARET_WIDTH);
   const scroll = caretIndex >= 0 ? Math.max(0, caretX + caretWidth - box.width) : 0;
   const lineHeight = Math.ceil(measureText(node.textContent || ' ', font, unbounded).height);
 
@@ -202,7 +204,9 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
     // The caret uses the input's own text color, not the dimmed placeholder color.
     const caretColor = toRGBA(node.props.caretColor ?? node.parent?.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
     ctx.fillRect(
-      { x: box.x + caretX - scroll, y: box.y + 1, width: caretWidth, height: lineHeight - 2 },
+      qtCaret
+        ? { x: box.x + caretX - scroll, y: box.y, width: caretWidth, height: lineHeight }
+        : { x: box.x + caretX - scroll, y: box.y + 1, width: caretWidth, height: lineHeight - 2 },
       [0, 0, 0, 0],
       caretColor,
     );
