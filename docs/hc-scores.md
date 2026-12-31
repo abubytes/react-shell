@@ -229,3 +229,32 @@ Core (all opt-in by env; obsessive-rice sets them in `textdefaults.ts`):
 | `popup-prayer-da` | 99.13 | 99.11 |  |
 
 Every scene of the run is at or above its baseline except `popup-prayer-da` (99.13 → 99.11, noise).
+## Round 3, lane `r2` (`hc/r2`)
+Lane `r2`, cores 2,3. Before = `docs/hc-scores-text.md`, after = `hc.sh all` at the head of `hc/r2` (no scene down >0.1;
+alarm-list / rec-dictate flake in `all` runs: fixture or flag missing on one side, re-shot 98.98 / 99.49).
+
+| scene | before | after | why not ≥ 98 |
+|---|---|---|---|
+| `task-popover` | 95.31 | 99.18 | |
+| `plate-typing` | 97.41 | 98.35 | |
+| `topbar-main` | 97.65 | 98.48 | |
+| `topbar-left` | 98.04 | 99.42 | |
+| `topbar-right` | 97.25 | 97.54 | clock/date glyphs 0.2-0.3 px apart (cand clock left, date right) + Arabic glyph rasterisation; AI-usage/resource cells AA |
+| `plates` | 98.81 | 99.26 | |
+| `task-run` | 98.55 | 98.94 | |
+| `infobar-default`, `infotab-2..9` | 97.52 | 97.71 | timeline-grid segments (lane R1) |
+| `ws-popover` | 98.14 | 98.32 | |
+
+Causes fixed:
+- Markdown (and any text with a line height): Pango splits the extra line height above and below, Qt puts it after the line
+  (qml6: the first line doesn't move with lineHeight, markdown or plain). Native lifts the text by Pango's half-leading under
+  `REACT_SHELL_TEXT_METRICS=qt`, also when negative (line height under the font's).
+- Side popovers: the box is the content height truncated (Quickshell's int window height); Yoga rounded it up 1 px.
+- Caret: Qt's cursor is 1 px wide and the whole line tall from the line top (was 1.5 px, y+1, h−2).
+- ActionCell with a tip: the Tip wrapper was centred in the 1 px taller row (0.5 px → 1); QML Row children sit at y 0.
+- Workspace "1" left in the ref: PillBox.qml flips its Row from `anchors.left` to `horizontalCenter` when a slot loses its name;
+  Qt binds horizontalCenter while left is still set, refuses the conflict, then drops left, so the digit stays at the padding.
+  Slots start on `list[0]` (Dock names slot 1 "notion") until the active workspace is known. The port replays that rule.
+- Clock: DigitBox text centred in its 16 px at fractional x, digits/colon/suffix at the Row's Qt position.
+
+Tests: `bun run test:qt` (tear property tests, 100 cases each, pass at 1000): native line-height placement, core caret geometry.
