@@ -103,8 +103,8 @@ scene_voicemail()   { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc voicemail toggle; }; leave() { ipc voicemail toggle; }; }
 scene_keyboard()    { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc keyboard togglepress; }; leave() { ipc keyboard togglepress; }; }
-scene_toast()       { OUT=$INFO; CROP="0,0,640,400"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
-    enter() { notify -a hc-test "Test toast" "Body text for the harness"; }
+scene_toast()       { OUT=$INFO; CROP="0,0,590,104"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
+    enter() { notify -a slack "Test toast" "Body text for the harness"; }   # quiet default: only chat apps/browsers pop a card
     leave() { ipc toasts clear; }; }
 scene_volume-osd()  { OUT=eDP-1; SETTLE=0.8; enter() { ipc volume flash; }; }
 scene_lock()        { OUT=eDP-1; SETTLE=2.5; RESTART_AFTER=1

@@ -44,7 +44,7 @@ alarm	Alarm	KLAXON overlay (oalarm toggle)
 noticenter	NotiCenter	notification centre
 voicemail	VoiceInbox	voicemail inbox
 keyboard	Keyboard	keyboard panel toggle
-toast	Toasts	notify-send on the private bus (no card shows on either side headless: measures the InfoBar top)
+toast	Toasts	notify-send -a slack on the private bus (rules pop only chat apps/browsers); port owns the bus name (RICE_PORT_NOTIFY_DAEMON)
 volume-osd	VolumeOsd	volume flash (port: no ipc)
 lock	Lock	session lock (port: not possible)
 snip	Snip	snip overlay (port: not possible)
