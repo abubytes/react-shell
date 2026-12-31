@@ -165,6 +165,7 @@ RICE_PRAYER_CLI='${RICE_PRAYER_CLI:-}'
 RICE_WORK_BROWSER=
 RICE_STARDEW_HALT=
 RICE_GEOCLUE_AGENT=
+AW_API=http://127.0.0.1:5699/api/0
 EOF
     } >"$D/rice.env"
 }
@@ -173,7 +174,9 @@ EOF
 # namespace, network namespace and D-Bus session). HC_SHELL=1 marks it.
 write_shell_sh() {
     hc_build_timeshim
-    local common="export HC_SHELL=1 LD_PRELOAD='$HC_TIMESHIM' HC_EPOCH='$HC_EPOCH' TZ='${HC_TZ}' PATH='$HC_DIR/fixtures/bin':\"\$PATH\""
+    local common="export HC_SHELL=1 LD_PRELOAD='$HC_TIMESHIM' HC_EPOCH='$HC_EPOCH' TZ='${HC_TZ}' PATH='$HC_DIR/fixtures/bin':\"\$PATH\"
+# fixture ActivityWatch (scripts/hc/fixtures/aw-server.py) on the sandbox's own loopback
+python3 '$HC_DIR/fixtures/aw-server.py' 5699 >/dev/null 2>&1 &"
     if [ "$SIDE" = ref ]; then
         cat >"$D/shell.sh" <<EOF
 $common
