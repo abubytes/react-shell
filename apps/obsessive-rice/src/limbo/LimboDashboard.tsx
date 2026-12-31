@@ -166,7 +166,7 @@ function General({ width, height }: { width: number; height: number }) {
       <View style={{ width: col2, height }}>
         <HabitsList height={habitsH} />
         <Hair />
-        <ChoresPane height={height - habitsH - 1} />
+        <ChoresPane height={height - habitsH - 1} dy={(height - 1) * 0.5 - habitsH} />
       </View>
       <VRule />
       <View style={{ width: col3, height }}>

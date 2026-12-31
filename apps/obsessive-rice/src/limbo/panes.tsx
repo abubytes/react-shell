@@ -16,19 +16,19 @@ export const HAIR = withAlpha(C.overlay, 0.55);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Mono caps label (Text with letterSpacing; strike via Pango markup like font.strikeout). */
-export function M({ t, color = C.text, size = F.base, bold, ls = 1, strike, flex, right, lines = 1 }: { t: string; color?: string; size?: number; bold?: boolean; ls?: number; strike?: boolean; flex?: boolean; right?: boolean; lines?: number }) {
+export function M({ t, color = C.text, size = F.base, bold, ls = 1, strike, flex, right, lines = 1, dy = 0 }: { t: string; color?: string; size?: number; bold?: boolean; ls?: number; strike?: boolean; flex?: boolean; right?: boolean; lines?: number; dy?: number }) {
   return (
-    <Text markup={strike} numberOfLines={lines} style={{ color, fontFamily: F.mono, fontSize: size, fontWeight: bold ? 'bold' : 'normal', letterSpacing: ls, flexGrow: flex ? 1 : 0, flexShrink: flex ? 1 : 0, textAlign: right ? 'right' : 'left' }}>
+    <Text markup={strike} numberOfLines={lines} style={{ color, fontFamily: F.mono, fontSize: size, fontWeight: bold ? 'bold' : 'normal', letterSpacing: ls, flexGrow: flex ? 1 : 0, flexShrink: flex ? 1 : 0, textAlign: right ? 'right' : 'left', transform: dy ? { translateY: dy } : undefined }}>
       {strike ? `<s>${esc(t)}</s>` : t}
     </Text>
   );
 }
 
 /** KIconBtn: tinted SVG (icon-4) in a 20px hit box, hover = overlay fill. */
-export function KIconBtn({ icon, tint = C.text, onPress, hidden }: { icon: string; tint?: string; onPress: () => void; hidden?: boolean }) {
+export function KIconBtn({ icon, tint = C.text, onPress, hidden, dy = 0 }: { icon: string; tint?: string; onPress: () => void; hidden?: boolean; dy?: number }) {
   const [hov, setHov] = useState(false);
   return (
-    <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hov && !hidden ? C.overlay : 'transparent', opacity: hidden ? 0 : 1 }}>
+    <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hov && !hidden ? C.overlay : 'transparent', opacity: hidden ? 0 : 1, transform: dy ? { translateY: dy } : undefined }}>
       <TintIcon src={iconsPath + icon} color={tint} size={12} />
     </Pressable>
   );
@@ -94,17 +94,18 @@ export function HabitsList({ height }: { height: number }) {
 
 // ---- chores compartment (LimboDashboard.qml col 2) -------------------------
 const durationHint = (c: any) => { const m = Number(c ? c.duration : 0); return Number.isFinite(m) && m > 0 ? Math.round(m) + 'm' : ''; };
-export function ChoresPane({ height }: { height: number }) {
+// dy: Qt's fractional y of the pane (habits take (h - 1) * 0.5); its texts draw there, its edges snap.
+export function ChoresPane({ height, dy = 0 }: { height: number; dy?: number }) {
   const { v, busy } = useLife();
   const chores = v.todayChores;
   const pending = chores.filter((c: any) => !c.done).length;
   return (
     <View style={{ height }}>
       <View style={{ height: 38, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 8 }}>
-        <M t="CHORES" color={C.muted} size={F.small} bold ls={2} />
+        <M t="CHORES" color={C.muted} size={F.small} bold ls={2} dy={dy} />
         <View style={{ width: 10 }} />
-        <M t={`${pending}/${chores.length}`} color={pending > 0 ? C.orange : C.green} size={F.small} bold flex />
-        <KIconBtn icon="kl-repeat.svg" tint={busy ? C.muted : C.subtext} onPress={() => void refreshLife()} />
+        <M t={`${pending}/${chores.length}`} color={pending > 0 ? C.orange : C.green} size={F.small} bold flex dy={dy} />
+        <KIconBtn icon="kl-repeat.svg" tint={busy ? C.muted : C.subtext} onPress={() => void refreshLife()} dy={dy} />
       </View>
       <Hair />
       <View style={{ flex: 1 }}>
@@ -112,12 +113,12 @@ export function ChoresPane({ height }: { height: number }) {
           {chores.map((c: any) => (
             <View key={c.id} style={{ height: 36, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6 }}>
               <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: c.done ? C.green : C.orange }} />
-              <M t={String(c.title || 'untitled chore').toUpperCase()} color={c.done ? C.subtext : C.text} strike={!!c.done} flex />
+              <M t={String(c.title || 'untitled chore').toUpperCase()} color={c.done ? C.subtext : C.text} strike={!!c.done} flex dy={dy} />
               <View style={{ width: 10 }} />
-              <M t={[c.done ? 'DONE' : 'TODO', durationHint(c)].filter(Boolean).join(' ')} color={c.done ? C.green : C.orange} size={F.small} />
+              <M t={[c.done ? 'DONE' : 'TODO', durationHint(c)].filter(Boolean).join(' ')} color={c.done ? C.green : C.orange} size={F.small} dy={dy} />
               <View style={{ width: 8 }} />
               {/* user intent -> never gate clicks on Life.busy: optimistic, batched */}
-              <KIconBtn icon={c.done ? 'kl-x.svg' : 'kl-check-circle.svg'} tint={c.done ? C.subtext : C.green} onPress={() => setChoreDone(c.id, !c.done)} />
+              <KIconBtn icon={c.done ? 'kl-x.svg' : 'kl-check-circle.svg'} tint={c.done ? C.subtext : C.green} onPress={() => setChoreDone(c.id, !c.done)} dy={dy} />
               {pendingFor('chore-done', c.id) ? <View style={{ position: 'absolute', left: 6, top: 5, width: 4, height: 4, backgroundColor: C.subtext, opacity: 0.55 }} /> : null}
               <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: HAIR }} />
             </View>
