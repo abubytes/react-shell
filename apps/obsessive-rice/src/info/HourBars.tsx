@@ -13,7 +13,8 @@ import { useStore } from '@react-shell/services';
 import { C, F, blockColor, prayerColor, withAlpha } from '../theme.ts';
 import { T } from '../ui/common.tsx';
 import { Tip } from '../ui/Tip.tsx';
-import { stripesSvg, tileSvg } from '../ui/svgfx.ts';
+import { stripesSvg } from '../ui/svgfx.ts';
+import { qtPixelImage, type QtPixels } from '../ui/qtimage.ts';
 import { iconsPath } from '../rice/env.ts';
 import { timeline, blockClock } from '../rice/timeline.ts';
 import { clock, prayer, type Workstation } from '../rice/services.ts';
@@ -58,9 +59,19 @@ function Chip({ text, tip, active, allowed = true, onPress }: { text: string; ti
   );
 }
 
+const LBL_H = 21;
 type Seg = { a: number; b: number; kind: string; colour: string; primary: boolean; label: string; block: any };
 
-const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: Seg; along: number; thick: number; vertical: boolean; hot: boolean }) {
+// A Qt smooth:false Image as whole device pixels, placed in a parent whose device origin is (ox, oy).
+function QtImg({ p, ox, oy, opacity }: { p: QtPixels | null; ox: number; oy: number; opacity?: number }) {
+  if (!p) return null;
+  const lx = p.x - ox, ly = p.y - oy;
+  const fx = lx - Math.floor(lx), fy = ly - Math.floor(ly);
+  return <Image src={p.src} width={p.w} height={p.h} fit="fill" style={{ position: 'absolute', left: Math.floor(lx), top: Math.floor(ly), width: p.w, height: p.h, opacity, transform: fx || fy ? { translateX: fx, translateY: fy } : undefined }} />;
+}
+
+// (ox, oy): the segment's device origin (Qt's fractional position).
+const Segment = memo(function Segment({ s, along, thick, vertical, hot, ox, oy }: { s: Seg; along: number; thick: number; vertical: boolean; hot: boolean; ox: number; oy: number }) {
   const k = s.kind;
   const blk = s.block;
   const isWaste = k === 'waste', isEsc = k === 'esc';
@@ -76,14 +87,16 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: S
   const boxLen = len - off - 3;
   const showLabel = s.primary && boxLen >= 24 && thick >= 10;
   const icon = Painter.iconFor(blk);
-  const tileUrl = !isWaste && !isEsc && k !== 'remain' && len >= 6 ? tileSvg(tile(icon), W, H, 40, true) : null;
+  const sx = ox + (vertical ? 0 : a0), sy = oy + (vertical ? a0 : 0);
+  const tilePx = !isWaste && !isEsc && k !== 'remain' && len >= 6 ? qtPixelImage(tile(icon), sx, sy, W, H, { tile: true, ox: Math.trunc((W - 40) / 2), oy: Math.trunc((H - 40) / 2) }) : null;
+  const iconPx = iconSz > 0 ? qtPixelImage(pixel(icon), sx + (vertical ? (W - iconSz) / 2 : 3), sy + (vertical ? 3 : (H - iconSz) / 2), iconSz, iconSz, { source: 32 }) : null;
   const fill = { position: 'absolute', left: 0, top: 0, width: W, height: H } as const;
   const labelColor = isWaste ? '#ffd9dd' : isEsc ? C.red : k === 'run' || k === 'bleed' ? C.base : s.colour;
   const fs = Math.min(11, Math.max(7, thick - 4));
   return (
     <View style={{ position: 'absolute', left: vertical ? 0 : a0, top: vertical ? a0 : 0, width: W, height: H, overflow: 'hidden' }}>
       <View style={{ ...fill, borderRadius: 2, backgroundColor: bg, opacity: bgOp }} />
-      {tileUrl ? <Image src={tileUrl} width={W} height={H} fit="fill" style={{ ...fill, opacity: k === 'run' || k === 'bleed' ? 0.26 : k === 'plan' ? 0.12 : 0.16 }} /> : null}
+      <QtImg p={tilePx} ox={sx} oy={sy} opacity={k === 'run' || k === 'bleed' ? 0.26 : k === 'plan' ? 0.12 : 0.16} />
       {isWaste || isEsc ? (
         <Image src={stripesSvg(W, H, isWaste ? (live || blk.ended_at == null ? '#d4102c' : '#b0001e') : withAlpha(C.playhead, 0.68), isWaste ? 14 : 8, isWaste ? 5 : 1, a0, vertical)} width={W} height={H} fit="fill" style={fill} />
       ) : null}
@@ -94,13 +107,13 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: S
       ) : null}
       {/* hover: the whole block lights up, in every hour it spans */}
       {hot ? <View style={{ ...fill, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1.5, borderColor: C.text }} /> : null}
-      {iconSz > 0 ? (
-        <Image src={pixel(icon)} width={iconSz} height={iconSz} style={{ position: 'absolute', left: vertical ? (W - iconSz) / 2 : 3, top: vertical ? 3 : (H - iconSz) / 2, opacity: k === 'done' || k === 'bleedDone' ? 0.75 : 1 }} />
-      ) : null}
+      <QtImg p={iconPx} ox={sx} oy={sy} opacity={k === 'done' || k === 'bleedDone' ? 0.75 : 1} />
       {showLabel ? (
         vertical ? (
-          <View style={{ position: 'absolute', width: boxLen, height: thick, left: thick / 2 - boxLen / 2, top: off + boxLen / 2 - thick / 2, justifyContent: 'center', transform: { rotateDeg: -90 } }}>
-            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel" style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
+          // Qt rotates the label box about its centre (thick / 2, off + boxLen / 2), fractional.
+          // Lay it out on whole pixels and move the centre there with a translate.
+          <View style={{ position: 'absolute', width: boxLen, height: LBL_H, left: Math.floor((thick - boxLen) / 2), top: Math.floor(off + (boxLen - LBL_H) / 2), justifyContent: 'center', transform: { translateX: thick / 2 - (Math.floor((thick - boxLen) / 2) + boxLen / 2), translateY: off + boxLen / 2 - (Math.floor(off + (boxLen - LBL_H) / 2) + LBL_H / 2), rotateDeg: -90 } }}>
+            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="gray" style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
           </View>
         ) : (
           <View style={{ position: 'absolute', width: boxLen, height: thick, left: off, top: 0, justifyContent: 'center' }}>
@@ -407,7 +420,7 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
                     <DashLine length={vertical ? tw : th} vertical={vertical} colour={p.colour} opacity={p.passed ? 0.3 : 0.7} />
                   </View>
                 ))}
-                {segs.map((s, k) => <Segment key={`${s.block.id}:${k}`} s={s} along={along} thick={thick} vertical={vertical} hot={!!hover.id && hover.id === s.block.id} />)}
+                {segs.map((s, k) => <Segment key={`${s.block.id}:${k}`} s={s} along={along} thick={thick} vertical={vertical} hot={!!hover.id && hover.id === s.block.id} ox={rx + tx} oy={headerH + (vertical ? ry : Math.round(ry)) + ty} />)}
                 {herRows[i]!.map((h, k) => {
                   const a0 = at(h.a), len = Math.max(1, at(h.b) - a0);
                   const hotHer = tip.kind === 'her' && hover.hour === i && tip.text === herTip(h.cls);
@@ -421,7 +434,11 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
             </View>
           );
         })}
-        {vertical ? null : null}
+        {/* columns: Qt renders a buffer day each side (slide.x = -bandH, bandH = width) with a
+            2px rule centred in each 8px day gap; their edges peek in at x = -1 and width - 1 */}
+        {vertical ? [-1, width - 1].map((x) => (
+          <View key={'gap' + x} style={{ position: 'absolute', left: x, top: 0, width: 2, height: bodyH - 4, backgroundColor: C.subtext, opacity: 0.6 }} />
+        )) : null}
       </View>
       {/* hover popover: same card as the canvas (icon + name + length + meta), or plain text */}
       {tip.kind && (tip.kind !== 'block' || tipLabel) ? <HoverCard tip={tip} lab={tipLabel} width={width} height={height} live={live} /> : null}
