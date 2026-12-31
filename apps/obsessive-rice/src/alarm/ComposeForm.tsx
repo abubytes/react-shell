@@ -27,18 +27,25 @@ function KInput({ value, onChange, placeholder, dimmed, onSubmit, digits }: { va
   );
 }
 
-function Half({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+// QML item opacity multiplies down to every item (no layer): `op` goes on each painted piece
+function Half({ label, on, op, onPress }: { label: string; on: boolean; op: number; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.text : 'transparent' }}>
-      <Text style={mono(11, on ? C.base : C.muted, { fontWeight: on ? 'bold' : 'normal', letterSpacing: 1.1 })}>{label}</Text>
+    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.text, opacity: op }} /> : null}
+      <Text style={mono(11, on ? C.base : C.muted, { fontWeight: on ? 'bold' : 'normal', letterSpacing: 1.1, opacity: op })}>{label}</Text>
     </Pressable>
   );
 }
 function KToggle({ left, right, leftOn, dimmed, onChosen }: { left: string; right: string; leftOn: boolean; dimmed?: boolean; onChosen: (left: boolean) => void }) {
+  const op = dimmed ? 0.3 : 1;
+  // KToggle.qml: a 2px border under a Row at margins 2 (the border does not inset it)
   return (
-    <View pointerEvents={dimmed ? 'none' : 'auto'} style={{ height: 40, borderWidth: 2, borderColor: C.border, padding: 2, flexDirection: 'row', opacity: dimmed ? 0.3 : 1 }}>
-      <Half label={left} on={leftOn} onPress={() => onChosen(true)} />
-      <Half label={right} on={!leftOn} onPress={() => onChosen(false)} />
+    <View pointerEvents={dimmed ? 'none' : 'auto'} style={{ height: 40 }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: C.border, opacity: op }} />
+      <View style={{ position: 'absolute', left: 2, top: 2, right: 2, bottom: 2, flexDirection: 'row' }}>
+        <Half label={left} on={leftOn} op={op} onPress={() => onChosen(true)} />
+        <Half label={right} on={!leftOn} op={op} onPress={() => onChosen(false)} />
+      </View>
     </View>
   );
 }
