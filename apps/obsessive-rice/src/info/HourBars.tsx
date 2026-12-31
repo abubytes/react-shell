@@ -387,7 +387,9 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
             <View key={key} style={{ position: 'absolute', left: vertical ? 0 : pos, top: vertical ? pos : 0, width: vertical ? tw : thickness, height: vertical ? thickness : th, backgroundColor: color, opacity }} />
           );
           return (
-            <View key={i} style={{ position: 'absolute', left: rx, top: ry, width: rw, height: rh }}>
+            // Qt keeps the column's fractional x (4 + i * colW): its antialiased edges and
+            // filtered tiles straddle pixels, where a rounded left would snap them.
+            <View key={i} style={{ position: 'absolute', left: Math.floor(rx), top: ry, width: rw, height: rh, transform: rx % 1 ? { translateX: rx % 1 } : undefined }}>
               {showNum ? (
                 <View style={vertical ? { position: 'absolute', left: 0, top: 0, width: colW, height: labelH, alignItems: 'center', justifyContent: 'center' } : { position: 'absolute', left: hourW - 22, top: 0, width: 22, height: rowH, alignItems: 'flex-end', justifyContent: 'center' }}>
                   <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'} aa="subpixel">{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
