@@ -5,6 +5,11 @@ export interface LayoutRect {
   height: number;
   localX: number;
   localY: number;
+  /** The unrounded box, as offsets from x/y and its size (Yoga before pixel snapping). */
+  exactDx: number;
+  exactDy: number;
+  exactWidth: number;
+  exactHeight: number;
 }
 
 export type TextMeasureFn = (

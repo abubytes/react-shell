@@ -648,6 +648,12 @@ export class ShellNode {
     const { x, y, width, height } = this.layoutNode.layout;
     return { x, y, width, height };
   }
+
+  /** The same box before snapping to whole pixels (Qt keeps item geometry fractional). */
+  get exactRect(): Rect {
+    const { x, y, exactDx, exactDy, exactWidth, exactHeight } = this.layoutNode.layout;
+    return { x: x + exactDx, y: y + exactDy, width: exactWidth, height: exactHeight };
+  }
 }
 
 /** All surfaces under `root`, in tree order. */
