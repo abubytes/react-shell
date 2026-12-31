@@ -5,7 +5,7 @@
 // Same layout and spring physics (hand/hand.js, loaded as is).
 // Not ported: the card edition shaders (foil / holo / polychrome) and the burn shader:
 // react-shell paints with Cairo and has no fragment shaders, so cards show their face
-// and the burn is an opacity fade. SoundBank is silent (no sounds from the port).
+// and the burn is an opacity fade. SoundBank plays through rice/sound.ts.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
@@ -16,6 +16,7 @@ import { act } from '../rice/stores.ts';
 import { loadQmlJs } from '../rice/qmljs.ts';
 import { Painter, Duration } from '../rice/painter.ts';
 import { timeline, blockClock, startBlock, endBlock, runCli } from '../rice/timeline.ts';
+import { soundBank } from '../rice/sound.ts';
 import { setLockout } from '../rice/limbo.ts';
 import { stripesSvg } from '../ui/svgfx.ts';
 
@@ -28,7 +29,8 @@ const groupOf = (b: any) => (b && b.extra && b.extra.group ? String(b.extra.grou
 const walletOf = (tl: any, name: string) => tl.wallets?.[name] || (name === 'break' ? tl.bank : null) || null;
 const walletBalance = (tl: any, n: string) => Number(walletOf(tl, n)?.balance || 0);
 const walletEarned = (tl: any, n: string) => Number(walletOf(tl, n)?.earned || 0);
-const sfx = { play: (_n: string, _a?: number, _b?: number) => {} }; // SoundBank: silent in the port
+// SoundBank.qml (enabled: root.live): the tab is mounted only while shown.
+const sfx = soundBank();
 
 type Slot = { x: number; y: number; r: number; s: number; jr: number; js: number; vx: number; dissolve: number; delay: number; via?: string | null; lit?: boolean; flash?: number; burn?: boolean; onBurnt?: (() => void) | null; rise?: boolean; zone?: string; lastState?: string; order?: number };
 
@@ -253,9 +255,9 @@ export function HandTab({ width, height }: { width: number; height: number }) {
         if (c.burn) { c.dissolve = Math.min(1, c.dissolve + dt / 0.7); if (c.dissolve >= 1) { c.burn = false; const f = c.onBurnt; c.onBurnt = null; f?.(); } moving = true; continue; }
         if (c.rise) { c.dissolve = Math.max(0, c.dissolve - dt / 0.5); if (c.dissolve <= 0) c.rise = false; moving = true; }
         const arrived = Math.abs(c.x - t.x) + Math.abs(c.y - t.y) < 3;
-        if (c.via === 'done' && arrived) { if (!c.lit) { c.lit = true; c.flash = 1; sfx.play('holo1'); } else if ((c.flash || 0) <= 0.05) { c.via = null; c.lit = false; } }
+        if (c.via === 'done' && arrived) { if (!c.lit) { c.lit = true; c.flash = 1; sfx.play('holo1', 1, 0.5); } else if ((c.flash || 0) <= 0.05) { c.via = null; c.lit = false; } }
         if (c.via === 'cancel' && arrived) {
-          if (!c.lit) { c.lit = true; sfx.play('negative'); }
+          if (!c.lit) { c.lit = true; sfx.play('negative', 1, 0.5); }
           c.dissolve = Math.min(1, c.dissolve + dt / 0.7);
           if (c.dissolve >= 1) { c.via = null; c.lit = false; const t2 = targetsNow().T[id]; if (t2) Hand.snap(c, t2); c.rise = true; }
           moving = true; continue;
@@ -291,25 +293,28 @@ export function HandTab({ width, height }: { width: number; height: number }) {
         st.pending[id] = { zone: 'row', at: Date.now() }; st.pickedId = '';
         const bal = walletBalance(tl, b.wallet);
         if (bal > 0 && bal <= walletBalance(tl, b.wallet) && !tl.active && !tl.asleep) runCli(['spend-break', String(bal), '--wallet', b.wallet]);
-      } else if (zone === 'row' || zone === 'cancel') { toast(zone === 'cancel' ? "earned time can't be burned" : "can't play " + b.label + ': ' + b.start_blocked_reason); if (s) Hand.juice(s); }
+        sfx.play('card1', 1, 0.6); sfx.play('cardFan2', 1, 0.45);
+      } else if (zone === 'row' || zone === 'cancel') { sfx.play('cardSlide2', 1, 0.3); toast(zone === 'cancel' ? "earned time can't be burned" : "can't play " + b.label + ': ' + b.start_blocked_reason); if (s) Hand.juice(s); }
       else if (zone === 'done') toast('play ' + b.label + ' first');
       return kick();
     }
     if (from === 'hand') {
       if (zone === 'row') {
-        if (!(b.can_start === true)) { toast("can't play " + b.label + ': ' + (b.start_blocked_reason || 'locked')); if (s) Hand.juice(s); return kick(); }
+        if (!(b.can_start === true)) { sfx.play('cardSlide2', 1, 0.3); toast("can't play " + b.label + ': ' + (b.start_blocked_reason || 'locked')); if (s) Hand.juice(s); return kick(); }
         st.pending[id] = { zone: 'row', at: Date.now() }; st.pickedId = '';
         startBlock(id);
-      } else if (zone === 'cancel') { if (s) { s.burn = true; s.onBurnt = () => runCli(['drop', id]); } }
+        sfx.play('card1', 1, 0.6); sfx.play('cardFan2', 1, 0.45);
+      } else if (zone === 'cancel') { if (s) { s.burn = true; s.onBurnt = () => runCli(['drop', id]); } sfx.play('negative', 1, 0.45); }
       else if (zone === 'done') toast('play ' + b.label + ' first');
       return kick();
     }
     if (b.state === 'running' && (zone === 'done' || zone === 'cancel' || zone === 'hand')) {
-      if (zone === 'cancel' && b.extra && b.extra.from_bank) { toast("earned time can't be burned — drop it on done or back in the hand"); if (s) Hand.juice(s); return kick(); }
-      if (b.end_rule === 'locked') { toast(b.label + ' is unescapable until ' + clockAt(blockClock(b, nowMs).planEndMs)); if (s) Hand.juice(s); return kick(); }
+      if (zone === 'cancel' && b.extra && b.extra.from_bank) { sfx.play('cardSlide2', 1, 0.3); toast("earned time can't be burned — drop it on done or back in the hand"); if (s) Hand.juice(s); return kick(); }
+      if (b.end_rule === 'locked') { sfx.play('cardSlide2', 1, 0.3); toast(b.label + ' is unescapable until ' + clockAt(blockClock(b, nowMs).planEndMs)); if (s) Hand.juice(s); return kick(); }
       const outcome = zone === 'done' ? 'done' : zone === 'cancel' ? 'cancelled' : 'partial';
       if (s && zone !== 'hand') { s.via = zone; s.lit = false; }
       endBlock(id, outcome, '', b.end_rule === 'emergency');
+      sfx.play('card1', 1, 0.6); sfx.play('cardSlide1', 1, 0.65);
     }
     kick();
   };
@@ -378,8 +383,11 @@ export function HandTab({ width, height }: { width: number; height: number }) {
       style={{ width, height, overflow: 'hidden' }}
       onPointerMove={(e) => {
         st.cursorX = e.x; st.cursorY = e.y;
-        if (st.dragId && !st.dragging && Math.hypot(e.x - st.pressX, e.y - st.pressY) > 6) { st.dragging = true; st.pickedId = ''; }
-        if (!st.dragging) st.hoverId = cardAt(e.x, e.y);
+        if (st.dragId && !st.dragging && Math.hypot(e.x - st.pressX, e.y - st.pressY) > 6) { st.dragging = true; st.pickedId = ''; sfx.play('cardSlide1', 1, 0.7);
+          // HandTab.qml decorate(): the card's edition, whose sound plays as it lifts
+          const db = byId[st.dragId];
+          if (db) sfx.edition(db.wallet ? 'holo' : db.state === 'running' || zoneOf(st.dragId) === 'row' ? 'polychrome' : Hand.editionFor(db.kind)); }
+        if (!st.dragging) { const h = cardAt(e.x, e.y); if (h && h !== st.hoverId) sfx.hover(); st.hoverId = h; }
         const zn = zoneAt(e.x, e.y);
         st.deckHover = zn === 'done' || zn === 'cancel' ? zn : '';
         bump();
@@ -403,9 +411,9 @@ export function HandTab({ width, height }: { width: number; height: number }) {
         const id = st.dragId, was = st.dragging;
         st.dragId = ''; st.dragging = false;
         if (!id) return;
-        if (!was) { if (zoneOf(id) === 'hand') st.pickedId = st.pickedId === id ? '' : id; bump(); return kick(); }
+        if (!was) { if (zoneOf(id) === 'hand') { st.pickedId = st.pickedId === id ? '' : id; sfx.play('card1', 1, 0.5); } bump(); return kick(); }
         const zn = zoneAt(e.x, e.y);
-        if (zn && zn !== zoneOf(id)) moveTo(id, zn); else kick();
+        if (zn && zn !== zoneOf(id)) moveTo(id, zn); else { sfx.play('cardSlide2', 1, 0.3); kick(); }
         bump();
       }}
     >
@@ -443,7 +451,7 @@ export function HandTab({ width, height }: { width: number; height: number }) {
       {Object.keys(st.slots).filter((id) => byId[id]).sort((a, b) => zOf(a) - zOf(b)).map((id) => <Card key={id} b={byId[id]} slot={st.slots[id]!} deco={decoOf(id)} z={zOf(id)} />)}
       {groupTabs.length > 2 ? (
         <View style={{ position: 'absolute', right: tray.x + 12, top: tray.y + 8, flexDirection: 'row', gap: 4, zIndex: 600 }}>
-          {groupTabs.map((t) => <GroupTab key={t.name} name={t.name} count={t.count} on={t.name === activeGroup} onPress={() => setGroupTab(t.name)} />)}
+          {groupTabs.map((t) => <GroupTab key={t.name} name={t.name} count={t.count} on={t.name === activeGroup} onPress={() => { setGroupTab(t.name); sfx.play('cardSlide1', 1, 0.5); }} />)}
         </View>
       ) : null}
       <View style={{ position: 'absolute', right: width - (sx + colW), top: Math.max(8, sy - 28 - 10), flexDirection: 'row', gap: 8, zIndex: 600 }}>

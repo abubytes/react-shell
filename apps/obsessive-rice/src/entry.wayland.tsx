@@ -28,6 +28,8 @@ import { SnipOverlay } from './snip/SnipOverlay.tsx';
 import { loadFont } from './rice/fonts.ts';
 import { shellPath } from './rice/env.ts';
 import { join } from 'node:path';
+import './rice/compatIpc.ts';
+import { startTimelineEffects } from './rice/timelineEffects.ts';
 
 // LimboDashboard.qml's FontLoader: Anton is bundled with the shell, not installed.
 loadFont(join(shellPath, 'assets/fonts/Anton-Regular.ttf'));
@@ -88,6 +90,8 @@ function Rice() {
 }
 
 const handle = renderShell(<Rice />);
+// Timeline.qml / Workstations.qml / WasteMusic.qml side effects (policy sync, focus, auto actions, sounds)
+startTimelineEffects();
 const stop = () => {
   handle.destroy();
   process.exit(0);

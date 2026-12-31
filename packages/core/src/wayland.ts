@@ -1,4 +1,4 @@
-import { setCaptureImpl, setSessionLockState } from './screen.ts';
+import { dispatchShortcut, setCaptureImpl, setSessionLockState, setShortcutImpl } from './screen.ts';
 // The Wayland RenderBackend, on top of @react-shell/native.
 import * as native from '@react-shell/native';
 import type { DrawContext } from '@react-shell/native';
@@ -259,6 +259,7 @@ function translate(event: native.NativeEvent): BackendEvent {
       };
     case 'outputs-changed':
     case 'lock-state':
+    case 'shortcut':
       return { type: 'outputs' };
   }
 }
@@ -267,6 +268,7 @@ function translate(event: native.NativeEvent): BackendEvent {
 export function connectWayland(displayName?: string): RenderBackend {
   const display = native.Display.connect(displayName);
   setCaptureImpl((output, options) => display.captureOutput(output, options));
+  setShortcutImpl((appId, name, description) => display.registerGlobalShortcut(appId, name, description));
   return {
     createSurface(config) {
       const { output } = config;
@@ -282,6 +284,7 @@ export function connectWayland(displayName?: string): RenderBackend {
       return display.watch(
         (event) => {
           if (event.type === 'lock-state') return setSessionLockState(event.state);
+          if (event.type === 'shortcut') return dispatchShortcut(event.index, event.pressed);
           onEvent(translate(event));
         },
         () => onEvent({ type: 'disconnected' }),

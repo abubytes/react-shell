@@ -3,8 +3,8 @@
 // pops on any level or mute change, hides 1.4 s after the last one, and never
 // pops for outputs appearing at startup. Strategy here: one long-lived
 // `pactl subscribe`; a sink event re-reads `pactl -f json list sinks` (coalesced),
-// and only a changed pct/mute restarts the hide timer. The volume keys stay with
-// the QML shell (GlobalShortcut); the port only shows levels.
+// and only a changed pct/mute restarts the hide timer. The volume keys
+// (GlobalShortcut volumeUp/volumeDown, `volume up|down|flash`) are rice/compatIpc.ts.
 import { useEffect, useState } from 'react';
 import { Surface, View } from '@react-shell/core';
 import { createStore, useStore, type Store } from '@react-shell/services';
@@ -22,6 +22,12 @@ const demoRows: OsdRow[] = [
 ];
 
 type OsdState = { rows: OsdRow[]; shown: boolean };
+let osdFlash: (() => void) | null = null;
+/** Volume.qml hideTimer.restart(): show the popup for 1.4 s (`volume flash`, every key step). */
+export const flashVolumeOsd = () => osdFlash?.();
+/** Re-read the sinks now (after a step), instead of waiting for pactl subscribe. */
+export const readVolumeNow = () => osdRead?.();
+let osdRead: (() => void) | null = null;
 export const volumeOsd: Store<OsdState> = createStore<OsdState>({ rows: DEMO ? demoRows : [], shown: DEMO }, () => {
   if (DEMO) return () => {};
   const get = () => volumeOsd.get();
@@ -44,12 +50,14 @@ export const volumeOsd: Store<OsdState> = createStore<OsdState>({ rows: DEMO ? d
     const sameSet = cur.length === want.length && cur.every((c, i) => c.name === want[i]!.name);
     const changed = sameSet && want.some((w, i) => w.pct !== cur[i]!.pct || w.muted !== cur[i]!.muted);
     if (!sameSet || changed) set({ rows: want });
-    if (changed && armed) {
-      set({ shown: true });
-      if (hide) clearTimeout(hide);
-      hide = setTimeout(() => set({ shown: false }), HOLD_MS);
-    }
+    if (changed && armed) flash();
   };
+  const flash = () => {
+    set({ shown: true });
+    if (hide) clearTimeout(hide);
+    hide = setTimeout(() => set({ shown: false }), HOLD_MS);
+  };
+  osdFlash = flash;
   const proc = Bun.spawn(['pactl', 'subscribe'], { stdout: 'pipe', stderr: 'ignore' });
   (async () => {
     const dec = new TextDecoder();
@@ -58,6 +66,7 @@ export const volumeOsd: Store<OsdState> = createStore<OsdState>({ rows: DEMO ? d
       if (!pending) pending = setTimeout(() => { pending = null; void read(); }, 30);
     }
   })().catch(() => {});
+  osdRead = () => void read();
   void read();
   const arm = setTimeout(() => { armed = true; void read(); }, 3000);
   return () => { proc.kill(); clearTimeout(arm); if (hide) clearTimeout(hide); };

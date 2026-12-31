@@ -2,14 +2,14 @@
 // user intent (QML) -> passing things show a card and are gone, people stay in the
 // centre; config/notifications.json decides once per arrival (rules.mjs, reused as is);
 // state/notifications.json is canonical for `silent` and `lastSeenAt`.
-// Strategy here: the notification server is scripts/notifd.py, and only on a private test
-// bus (RICE_PORT_NOTIFY_DAEMON=1). On his real session the QML shell owns the name, so the
-// port only watches Notify calls passively and its buttons cannot reach the sender.
+// Strategy here: the notification server is scripts/notifd.py (production, or a private test
+// bus with RICE_PORT_NOTIFY_DAEMON=1). A dry run next to the QML shell only watches Notify
+// calls passively, and its buttons cannot reach the sender.
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createNotificationService, createStore } from '@react-shell/services';
 import { qtIconPath } from './icons.ts';
-import { iconsPath, repoPath, shellPath, statePath } from './env.ts';
+import { DRY_RUN, iconsPath, repoPath, shellPath, statePath } from './env.ts';
 import { jsonFile, patchJson } from './stores.ts';
 import { ipcHandler } from './ipc.ts';
 
@@ -230,9 +230,10 @@ if (process.env.RICE_PORT_DEMO_TOASTS === '1') {
     receive(blank({ id: 9001, appName: 'Telegram', desktopEntry: 'org.telegram.desktop', summary: 'Demo sender', body: 'A short demo message body that wraps onto a second line to show the layout.', expireTimeout: 0 }));
     receive(blank({ id: 9002, appName: 'notify-send', summary: 'رسالة تجريبية', body: 'نص عربي للتجربة فقط', urgency: 2 }));
   }, 500);
-} else if (process.env.RICE_PORT_NOTIFY_DAEMON === '1') {
-  // A private test bus with no daemon: own the name, so a test sender's notifications
-  // arrive as they do with the QML daemon. Never used on his real session.
+} else if (process.env.RICE_PORT_NOTIFY_DAEMON === '1' || (!DRY_RUN && process.env.RICE_PORT_NOTIFY_DAEMON !== '0')) {
+  // Own org.freedesktop.Notifications like Quickshell's NotificationServer: on a private
+  // test bus, and in production (the port is his shell). A dry run beside the QML shell
+  // only watches (below); RICE_PORT_NOTIFY_DAEMON=0 forces that.
   const proc = Bun.spawn(['python3', join(import.meta.dir, '../../scripts/notifd.py')], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' });
   send = (line) => { try { proc.stdin.write(line + '\n'); proc.stdin.flush(); } catch {} };
   (async () => {

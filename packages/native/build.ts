@@ -32,6 +32,7 @@ const protocols: Record<string, string> = {
   "fractional-scale-v1": join(wpDir, "staging/fractional-scale/fractional-scale-v1.xml"),
   "ext-session-lock-v1": join(wpDir, "staging/ext-session-lock/ext-session-lock-v1.xml"),
   "wlr-screencopy-unstable-v1": join(root, "protocols/wlr-screencopy-unstable-v1.xml"),
+  "hyprland-global-shortcuts-v1": join(root, "protocols/hyprland-global-shortcuts-v1.xml"),
 };
 // Everything is generated under a private name, so concurrent builds cannot collide.
 const gen = join(out, `gen.${process.pid}`);

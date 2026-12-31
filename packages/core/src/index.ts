@@ -21,7 +21,9 @@ export { useOutputs } from './outputs.ts';
 export {
   captureOutput,
   getSessionLockState,
+  globalShortcut,
   useSessionLockState,
+  type GlobalShortcutHandlers,
   type ScreenCapture,
   type SessionLockState,
 } from './screen.ts';

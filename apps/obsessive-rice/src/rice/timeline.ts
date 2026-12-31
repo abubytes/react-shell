@@ -33,6 +33,7 @@ export interface TimelineState {
   currentWasteStartMs: number;
   currentWasteMins: number;
   wasteSinceWakeMins: number;
+  wasteMins: number;
   lastWakeMs: number;
   lastSleptMins: number;
   wallets: any;
@@ -129,6 +130,7 @@ function derive(p: any, wall: number): TimelineState {
     currentWasteStartMs: !dayOpen || active ? -1 : lastSeg && lastSeg.end >= nowMs ? lastSeg.start : -1,
     currentWasteMins: !dayOpen || active || !lastSeg || lastSeg.end < nowMs ? 0 : Math.round((nowMs - lastSeg.start) / 60000),
     wasteSinceWakeMins,
+    wasteMins: Math.round(wasted.reduce((a: number, w: any) => a + (w.end - w.start), 0) / 60000),
     lastWakeMs,
     lastSleptMins: (() => { const e = Core.lastSleep(effs) || Core.lastSleep(historyEffs); return e ? Math.round((e.end - e.start) / 60000) : -1; })(),
     wallets: p.wallets || {}, bank: p.bank || {}, summary: p.summary || {},

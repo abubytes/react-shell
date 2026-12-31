@@ -1,6 +1,6 @@
 // `qs ipc call <target> <function> [args]` for the port: IpcHandler targets
 // register their functions here, and a unix socket in $XDG_RUNTIME_DIR takes
-// one "target function arg..." line per connection and answers with the result.
+// one request line per connection (see the socket handler) and answers with the result.
 // Call it with scripts/ipc.ts (the Hyprland binds would call that instead of qs).
 import { unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +16,21 @@ export function ipcHandler(target: string, fns: Record<string, Fn>): void {
   start();
 }
 
+/** Runs a registered function like `qs ipc call` does and returns what it prints. */
+export async function callIpc(target: string, fn: string, ...args: string[]): Promise<string> {
+  const f = targets.get(target)?.[fn];
+  if (!f) {
+    if (!targets.has(target)) return `Target not found: ${target}\n${[...targets.keys()].sort().join(' ')}`;
+    return `Function not found: ${target} ${fn}\n${target}: ${Object.keys(targets.get(target)!).join(' ')}`;
+  }
+  try {
+    const r = await f(...args);
+    return r === undefined ? '' : typeof r === 'string' ? r : JSON.stringify(r);
+  } catch (e) {
+    return `error: ${e}`;
+  }
+}
+
 let started = false;
 function start() {
   if (started) return;
@@ -26,20 +41,15 @@ function start() {
   Bun.listen({
     unix: ipcSocketPath,
     socket: {
-      data(socket, data) {
-        const [target = '', fn = '', ...args] = data.toString().trim().split(/\s+/);
-        const f = targets.get(target)?.[fn];
-        let out: string;
-        if (!f) out = `no such function: ${target} ${fn}\n${[...targets].map(([t, fs]) => `${t}: ${Object.keys(fs).join(' ')}`).join('\n')}`;
-        else {
-          try {
-            const r = f(...args);
-            out = r === undefined ? '' : typeof r === 'string' ? r : JSON.stringify(r);
-          } catch (e) {
-            out = `error: ${e}`;
-          }
-        }
-        socket.end(out + '\n');
+      async data(socket, data) {
+        // one line: a JSON array ["target", "fn", ...args] (keeps quoted args whole),
+        // or the older "target fn arg..." split on whitespace
+        const line = data.toString().trim();
+        let parts: string[];
+        try { parts = line.startsWith('[') ? (JSON.parse(line) as unknown[]).map(String) : line.split(/\s+/); }
+        catch { parts = line.split(/\s+/); }
+        const [target = '', fn = '', ...args] = parts;
+        socket.end((await callIpc(target, fn, ...args)) + '\n');
       },
     },
   });
