@@ -89,3 +89,32 @@ with max channel Δ ≤ 8. See `docs/hc-harness.md`.
 - `keyboard`: `keyboard togglepress` shows no panel on either side; needs a better trigger.
 - High scores on overlays with little content (`pie`, `voicemail`, `noticenter`, `background`) mostly measure wallpaper;
   tighten their crops when climbing them.
+
+## Lane `topbar` (hc/topbar)
+| scene | baseline | now |
+|---|---|---|
+| `topbar-main` | 74.21 | 96.57 |
+| `topbar-left` | 80.69 | 97.64 |
+| `topbar-right` | 67.94 | 95.49 |
+| `topbar-laptop` | 89.54 | 98.92 |
+| `popup-aiusage` | 75.66 | 99.02 |
+| `popup-wequota` | 75.72 | 99.84 (scene now hovers the laptop bar's WE cell; it was hovering the AI cell) |
+| `popup-resource` | 92.18 | 98.94 |
+| `popup-clock` | 98.15 | 99.39 |
+| `popup-prayer` | 94.37 | 98.59 |
+| `popup-weather` | 94.99 | 99.67 |
+| `popup-ws` | 98.46 | 99.87 |
+| `popup-fingerbite` | new | 99.67 |
+| `popup-prayer-da` | new | 99.13 |
+
+Under 98:
+- `topbar-right`: every glyph is at the ref position; the rest is antialiasing. Qt draws the bar's text grey
+  and the popups' text subpixel, the port has one global `REACT_SHELL_TEXT_AA` (gray: bars +0.2..0.4, popups -0.1).
+- `topbar-left`, `topbar-main`: the same AA, plus the workspace pill digit: the ref draws the active "1" left-anchored
+  (x = padding 4) although PillBox.qml centres it for an unnamed slot, and a standalone qml6 run of the same
+  PillBox centres it too; not reproduced outside the live ref. The Text.Outline name tag also renders heavier in Qt.
+
+Port changes behind the climb: Text `exactWidth` (Qt's Text implicitWidth: fractional advance + trailing letter
+spacing + the last glyph's overhang, RTL drawn past it) used by the bar cells; OpenCode Go cell + popup row; bar
+bottom border under the cells; name tag offset; popup slides 4 px short of the right edge (Hyprland xdg_popup);
+weather error shows curl's real exit code.
