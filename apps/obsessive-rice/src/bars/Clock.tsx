@@ -30,10 +30,10 @@ function DigitBox({ digit }: { digit: string }) {
   return (
     <View style={{ width: 16, height: 26, overflow: 'hidden' }}>
       <View style={{ position: 'absolute', left: 0, top: 0, width: 16, height: 26, alignItems: 'center', justifyContent: 'center' }} animatedStyle={ghost}>
-        <T {...{ color: txt.color, size: txt.fontSize, family: txt.fontFamily, weight: txt.fontWeight }}>{prev.current}</T>
+        <T {...{ color: txt.color, size: txt.fontSize, family: txt.fontFamily, weight: txt.fontWeight }} style={{ width: 16, textAlign: 'center' }} qtPos>{prev.current}</T>
       </View>
       <View style={{ position: 'absolute', left: 0, top: 0, width: 16, height: 26, alignItems: 'center', justifyContent: 'center' }} animatedStyle={curr}>
-        <T {...{ color: txt.color, size: txt.fontSize, family: txt.fontFamily, weight: txt.fontWeight }}>{digit}</T>
+        <T {...{ color: txt.color, size: txt.fontSize, family: txt.fontFamily, weight: txt.fontWeight }} style={{ width: 16, textAlign: 'center' }} qtPos>{digit}</T>
       </View>
     </View>
   );
@@ -49,13 +49,13 @@ export function TimeClock() {
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {/* Row { layoutDirection: RightToLeft }: digits first => drawn right, suffix left */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <T color={C.subtext} family={F.arabic} size={F.base} exact>
+        <T color={C.subtext} family={F.arabic} size={F.base} exact qtPos>
           {now.getHours() < 12 ? 'ص' : 'م'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
           <DigitBox digit={hh[0]!} />
           <DigitBox digit={hh[1]!} />
-          <T color={C.red} family={F.mono} size={F.large} weight="medium" exact>
+          <T color={C.red} family={F.mono} size={F.large} weight="medium" exact qtPos>
             :
           </T>
           <DigitBox digit={mm[0]!} />
