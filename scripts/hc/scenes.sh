@@ -81,8 +81,8 @@ scene_noticenter()  { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc notifications centre open; }; leave() { ipc notifications centre close; }; }
 scene_voicemail()   { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc voicemail toggle; }; leave() { ipc voicemail toggle; }; }
-scene_keyboard()    { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
-    enter() { ipc keyboard togglepress; }; leave() { ipc keyboard togglepress; }; }
+# KeyboardPanel lives on info workspace 9006 (tab 6), like settings on 9010
+scene_keyboard()    { _tab_scene 6; OUT=$INFO; CROP="0,754,640,290"; }
 scene_toast()       { OUT=$INFO; CROP="0,0,640,400"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
     enter() { notify -a hc-test "Test toast" "Body text for the harness"; }
     leave() { ipc toasts clear; }; }

@@ -41,7 +41,7 @@ pie	PieMenu	pie at laptop centre
 alarm	Alarm	KLAXON overlay (oalarm toggle)
 noticenter	NotiCenter	notification centre
 voicemail	VoiceInbox	voicemail inbox
-keyboard	Keyboard	keyboard panel toggle
+keyboard	Keyboard	KeyboardPanel on info ws 9006 (tab 6), panel crop
 toast	Toasts	notify-send on the private bus
 volume-osd	VolumeOsd	volume flash (port: no ipc)
 lock	Lock	session lock (port: not possible)
