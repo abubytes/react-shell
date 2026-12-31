@@ -148,3 +148,34 @@ Port changes behind the climb: Text `exactWidth` (Qt's Text implicitWidth: fract
 spacing + the last glyph's overhang, RTL drawn past it) used by the bar cells; OpenCode Go cell + popup row; bar
 bottom border under the cells; name tag offset; popup slides 4 px short of the right edge (Hyprland xdg_popup);
 weather error shows curl's real exit code.
+## Limbo lane (`hc/limbo`): scenes below 98 and why
+Scores from `HC_LANE=limbo` at the head of `hc/limbo` (baseline → now).
+- `limbo-calendar` 40.92 → 92.99: what's left is glyph rendering in the agenda (Qt hinting/weight, and the RTL ellipsis gap Pango leaves after "…").
+- `limbo-main` 82.14 → 94.51, `limbo-laptop` 82.73 → 94.61: the HourBars column (see week-pattern) plus text rendering.
+- `limbo-habits` 88.75 → 95.20: text rendering only (Qt glyphs are heavier and sit at fractional x); the layout matches row for row.
+- `week-pattern` 82.58 → 90.27: rowH is fractional (≈13.92 px). Qt antialiases the rounded segment rects at their fractional y, while Yoga snaps them to whole pixels, so every other row edge differs by one AA pixel. The ♥ schedule chip falls back to a different font (≈3 px wider in Qt).
+- `alarm` 95.86 → 96.59, `alarm-list` 91.40, `alarm-ringing` 91.86, `alarm-snoozed` 91.50 (new scenes): the KlaxonHero/deck split comes from estimated text heights (`heroGeometry`), not real layout (the QML uses implicitHeight), so it drifts 1–2 px. The top bar is in the crop (topbar lane). The header shows "DAEMON … LIVE" on the ref but "UNREACHABLE" on the port. That's the sandbox: with no loopback, Qt's request to :8770 seems to stay pending, while Bun's fails at once.
+- `settings` 86.12 → 92.62: the SettingsPanel part now matches (≥97 per band). The loss is the InfoBar above it (plates etc.), which `hc/infobar` already fixed.
+- `keyboard` (scene fixed: tab 6 = ws 9006, panel crop) 94.07: keys sit at fractional x (slot = 600/15) and glyph weight differs.
+- `lock-alarmtab` 97.58 → 97.99: KlaxonHero drift, as for `alarm`.
+## Limbo lane round 2 (`hc/limbo2`): before → after, reasons below 98
+Lane `limbo2`, cores 4,5. Before = head of `feat/rs-hillclimb` (71042d4) in this lane.
+- Core: Yoga runs unrounded; `syncLayoutTree` snaps exactly like Yoga's `roundLayoutResultsToPixelGrid` and keeps the
+  exact box (`exactRect`). Views with a radius paint at the exact geometry, antialiased, like Qt's Rectangle
+  (`REACT_SHELL_EXACT_ROUNDED=0` disables). `hc all`: no scene down beyond noise; up: week-pattern, timeline-grid,
+  infobar-default, toast, limbo-*, infotab-*, task-popover, rec-noman, ws-popover, settings.
+- `alarm` 96.90 → 98.65, `alarm-list` 91.67 → 98.05, `alarm-ringing` 92.16 → 98.19, `alarm-snoozed` 91.80 → 98.13:
+  hero height from the measured stateword / countdown / fact grid (QML implicitHeight), countdown advancing by Qt's
+  0.85 ProportionalHeight line (0.85·h + floor(0.15·h), measured with qml6 for Anton 56..150 px).
+- `week-pattern` 90.27 → 92.66: rest is glyphs (Qt draws row text at fractional y) and a .5 tie in day 2 (row 30's
+  track top is 452.5; Qt lands on 452, Yoga on 453).
+- `limbo-main` 94.51 → 95.01, `limbo-laptop` 94.61 → 95.32, `limbo-habits` 95.20, `limbo-calendar` 92.99: text only
+  (glyph weight, Arabic/RTL ellipsis, emoji); boxes and grid line up.
+- `settings` 96.93 → 97.16: glyphs in the InfoBar timeline/plates above the panel.
+- `keyboard` 94.07: key boxes match; text sits 1 px high.
+- Finding for lane X: the native text draw already rounds the baseline to a device pixel (Qt's rule), so passing the
+  unsnapped y (`exactRect`) to `drawText` would be Qt-exact once baselines match. Tried: keyboard 94.07 → 96.24,
+  week-pattern → 94.61, limbo-main → 95.96, but workspace-times −1.9 and infobar-header −1.0, because the port's
+  baseline (Pango ascent) differs from Qt's for those fonts. Rounding text node positions to the nearest pixel in
+  layout instead (Yoga floors them) gave keyboard 98.11 but −0.5..−0.9 on infobar-header, topbar-laptop,
+  workspace-times. Not committed; revisit after the text lane lands.

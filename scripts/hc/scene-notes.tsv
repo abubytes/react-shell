@@ -43,8 +43,8 @@ pie	PieMenu	pie at laptop centre
 alarm	Alarm	KLAXON overlay (oalarm toggle)
 noticenter	NotiCenter	notification centre
 voicemail	VoiceInbox	voicemail inbox
-keyboard	Keyboard	keyboard panel toggle
 toast	Toasts	notify-send -a slack on the private bus (rules pop only chat apps/browsers); port owns the bus name (RICE_PORT_NOTIFY_DAEMON)
+keyboard	Keyboard	KeyboardPanel on info ws 9006 (tab 6), panel crop
 volume-osd	VolumeOsd	volume flash (port: no ipc)
 lock	Lock	session lock (port: not possible)
 snip	Snip	snip overlay (port: not possible)
@@ -54,3 +54,6 @@ focus-run	InfoBar	FocusView with a running task (RunStrips under the hero)
 plate-typing	InfoBar	PlateAdd open for typing (accent border, caret)
 rec-noman	InfoBar	RecordingStrip, voice note to Jilad (/tmp/noman-recording)
 rec-dictate	InfoBar	RecordingStrip, dictation (/tmp/dictate-recording)
+alarm-list	Alarm	KLAXON with 3 waiting alarms (fixtures/alarms/waiting.json)
+alarm-ringing	Alarm	ringing takeover (fixtures/alarms/ringing.json)
+alarm-snoozed	Alarm	snoozed alarm, 2 snoozes 1 good nap

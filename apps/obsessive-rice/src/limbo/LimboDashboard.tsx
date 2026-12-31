@@ -148,7 +148,8 @@ function General({ width, height }: { width: number; height: number }) {
   const col2 = Math.round((right - 4) * 0.38);
   const col3 = Math.round((right - 4) * 0.4);
   const col4 = right - col2 - col3 - 4;
-  const habitsH = (height - 1) * 0.5;
+  // Qt draws an edge at y.5 on row y (GPU pixel centres); Yoga would round it to y+1
+  const habitsH = Math.ceil((height - 1) * 0.5 - 0.5);
   return (
     <View style={{ width, height, flexDirection: 'row', overflow: 'hidden' }}>
       <View style={{ width: col1, height }}>

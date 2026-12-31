@@ -7,6 +7,7 @@ import type { Radii, Rect, SurfacePaintContext } from './types.ts';
 
 const DEFAULT_TEXT_COLOR: RGBA = { r: 0.945, g: 0.961, b: 0.976, a: 1 };
 const CARET_WIDTH = 1.5;
+const EXACT_ROUNDED = process.env.REACT_SHELL_EXACT_ROUNDED !== '0';
 
 function toRGBA(value: ColorValue | undefined): RGBA | null {
   if (value === undefined) return null;
@@ -289,7 +290,14 @@ function paintContent(ctx: SurfacePaintContext, node: ShellNode, alpha: number, 
   const style = node.style;
   const rect = node.rect;
   const radii = radiiOf(style, rect);
-  if (rect.width > 0 && rect.height > 0) paintBox(ctx, node, rect, radii, alpha);
+  if (rect.width > 0 && rect.height > 0) {
+    // Like Qt: a rounded Rectangle is antialiased at its fractional geometry, a square one
+    // fills whole pixels (what the snapped rect is).
+    if (EXACT_ROUNDED && radii.some((r) => r > 0) && node.type === 'view') {
+      const exact = node.exactRect;
+      paintBox(ctx, node, exact, radiiOf(style, exact), alpha);
+    } else paintBox(ctx, node, rect, radii, alpha);
+  }
 
   const clips = style.overflow === 'hidden' || style.overflow === 'scroll';
   if (clips) {

@@ -519,6 +519,18 @@ describe('pointer', () => {
     );
     expect(surface.region).toEqual([{ x: 50, y: 10, width: 20, height: 20 }, { x: 100, y: 0, width: 10, height: 10 }]);
   });
+
+  test('clicks go through a pointerEvents none overlay to what is below', async () => {
+    let pressed = 0;
+    const surface = await show(
+      <Surface width={100} height={100}>
+        <Pressable onPress={() => pressed++} className="w-[100px] h-[100px] bg-black" />
+        <View pointerEvents="none" className="absolute left-0 top-0 w-[100px] h-[100px] border border-white" />
+      </Surface>,
+    );
+    await backend.click(surface, 50, 50);
+    expect(pressed).toBe(1);
+  });
 });
 
 describe('keyboard', () => {

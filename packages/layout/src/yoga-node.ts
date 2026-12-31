@@ -64,6 +64,27 @@ const OVERFLOW_MAP = {
   scroll: Overflow.Scroll,
 } as const;
 
+// Yoga runs unrounded; syncLayoutTree snaps to whole pixels exactly as Yoga's own
+// roundLayoutResultsToPixelGrid (PixelGrid.cpp) would, and keeps the exact box too.
+let exactConfig: Config | null = null;
+function getExactConfig(): Config {
+  if (!exactConfig) {
+    exactConfig = Yoga.Config.create();
+    exactConfig.setPointScaleFactor(0);
+  }
+  return exactConfig;
+}
+const inexactEquals = (a: number, b: number) => Math.abs(a - b) < 0.0001;
+function roundToPixelGrid(value: number, forceCeil: boolean, forceFloor: boolean): number {
+  let fractial = value % 1;
+  if (fractial < 0) fractial += 1;
+  if (inexactEquals(fractial, 0)) return Math.fround(value - fractial);
+  if (inexactEquals(fractial, 1)) return Math.fround(value - fractial + 1);
+  if (forceCeil) return Math.fround(value - fractial + 1);
+  if (forceFloor) return Math.fround(value - fractial);
+  return Math.fround(value - fractial + (fractial > 0.5 || inexactEquals(fractial, 0.5) ? 1 : 0));
+}
+
 // Shared default Yoga node used to reset style fields without touching parent/children/measureFunc.
 let defaultYogaNode: YogaNode | null = null;
 function getDefaultYogaNode(): YogaNode {
@@ -270,6 +291,10 @@ export class LayoutNode<TData = unknown> {
     height: 0,
     localX: 0,
     localY: 0,
+    exactDx: 0,
+    exactDy: 0,
+    exactWidth: 0,
+    exactHeight: 0,
   };
   zIndex = 0;
   overflowHidden = false;
@@ -277,12 +302,14 @@ export class LayoutNode<TData = unknown> {
 
   private readonly yogaNode: YogaNode;
   private hasAppliedStyle = false;
+  /** Yoga treats a node with a measure function as text when snapping it to pixels. */
+  private measured = false;
   private disposed = false;
 
   constructor(id = '', data: TData = undefined as TData, config?: Config) {
     this.id = id;
     this.data = data;
-    this.yogaNode = config ? Yoga.Node.createWithConfig(config) : Yoga.Node.create();
+    this.yogaNode = Yoga.Node.createWithConfig(config ?? getExactConfig());
   }
 
   get isDisposed(): boolean {
@@ -373,6 +400,7 @@ export class LayoutNode<TData = unknown> {
   setMeasureFunc(fn: TextMeasureFn | null): void {
     if (this.disposed) return;
 
+    this.measured = !!fn;
     if (!fn) {
       this.yogaNode.setMeasureFunc(null);
       return;
@@ -441,19 +469,42 @@ export class LayoutNode<TData = unknown> {
 
     const baseX = this.parent ? this.parent.layout.x : 0;
     const baseY = this.parent ? this.parent.layout.y : 0;
-    this.syncLayoutTree(baseX, baseY);
+    this.syncLayoutTree(baseX, baseY, 0, 0, baseX, baseY);
   }
 
-  private syncLayoutTree(parentAbsX: number, parentAbsY: number): void {
+  /**
+   * parentAbs*: where the parent's snapped box is; exactParent*: where Yoga put it
+   * unrounded, absolute from the root of the pass (what Yoga snaps against).
+   */
+  private syncLayoutTree(
+    parentAbsX: number,
+    parentAbsY: number,
+    exactParentX: number,
+    exactParentY: number,
+    exactBaseX: number,
+    exactBaseY: number,
+  ): void {
     const yn = this.yogaNode;
-    let localX = sanitizeNumber(yn.getComputedLeft());
-    let localY = sanitizeNumber(yn.getComputedTop());
-    const width = sanitizeNumber(yn.getComputedWidth());
-    const height = sanitizeNumber(yn.getComputedHeight());
+    const left = sanitizeNumber(yn.getComputedLeft());
+    const top = sanitizeNumber(yn.getComputedTop());
+    const exactWidth = sanitizeNumber(yn.getComputedWidth());
+    const exactHeight = sanitizeNumber(yn.getComputedHeight());
+    const absLeft = exactParentX + left;
+    const absTop = exactParentY + top;
+    const text = this.measured;
+    const fracW = !inexactEquals(Math.round(exactWidth), exactWidth);
+    const fracH = !inexactEquals(Math.round(exactHeight), exactHeight);
+    let localX = roundToPixelGrid(left, false, text);
+    let localY = roundToPixelGrid(top, false, text);
+    const width =
+      roundToPixelGrid(absLeft + exactWidth, text && fracW, text && !fracW) - roundToPixelGrid(absLeft, false, text);
+    const height =
+      roundToPixelGrid(absTop + exactHeight, text && fracH, text && !fracH) - roundToPixelGrid(absTop, false, text);
     if (qtCentering() && this.parent) {
-      const [cx, cy] = qtCentredAxes(this.parent.yogaNode, yn);
-      if (cx) localX = qtCentre(this.parent.yogaNode, Edge.Left, Edge.Right, sanitizeNumber(this.parent.yogaNode.getComputedWidth()), width, localX);
-      if (cy) localY = qtCentre(this.parent.yogaNode, Edge.Top, Edge.Bottom, sanitizeNumber(this.parent.yogaNode.getComputedHeight()), height, localY);
+      const p = this.parent;
+      const [cx, cy] = qtCentredAxes(p.yogaNode, yn);
+      if (cx) localX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.width, width, localX);
+      if (cy) localY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.height, height, localY);
     }
     const x = parentAbsX + localX;
     const y = parentAbsY + localY;
@@ -464,9 +515,14 @@ export class LayoutNode<TData = unknown> {
     this.layout.height = height;
     this.layout.localX = localX;
     this.layout.localY = localY;
+    // exactBase: the root's snapped origin, so the exact box sits in the same space as x/y.
+    this.layout.exactDx = exactBaseX + absLeft - x;
+    this.layout.exactDy = exactBaseY + absTop - y;
+    this.layout.exactWidth = exactWidth;
+    this.layout.exactHeight = exactHeight;
 
     for (let i = 0; i < this.children.length; i++) {
-      this.children[i]!.syncLayoutTree(x, y);
+      this.children[i]!.syncLayoutTree(x, y, absLeft, absTop, exactBaseX, exactBaseY);
     }
   }
 

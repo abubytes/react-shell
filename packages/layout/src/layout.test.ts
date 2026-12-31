@@ -52,7 +52,7 @@ describe('@react-shell/layout', () => {
 
     bar.computeLayout(1920, 44);
 
-    expect(bar.layout).toEqual({
+    expect(bar.layout).toMatchObject({
       x: 0,
       y: 0,
       width: 1920,

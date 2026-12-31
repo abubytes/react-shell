@@ -10,7 +10,7 @@ import { iconsPath } from '../rice/env.ts';
 import { OAlarm, callOAlarm, setOAlarm } from '../rice/oalarm.ts';
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { useOAlarm } from './AlarmTab.tsx';
-import { KlaxonHero, heroGeometry } from './KlaxonHero.tsx';
+import { KlaxonHero, heroGeometry, type HeroMeasure } from './KlaxonHero.tsx';
 import { AlarmList } from './AlarmList.tsx';
 import { ComposeForm } from './ComposeForm.tsx';
 import { GuardPuzzle } from './GuardPuzzle.tsx';
@@ -44,7 +44,8 @@ function KlaxonTakeover({ width, height, now, shown }: { width: number; height: 
   const ringingLock = !!B.anyRinging || guardMode;
   const m = /:(\d+)\/?$/.exec(B.apiBase || '');
   const port = m ? ':' + m[1] : '';
-  const heroH = Math.max(0, Math.min(heroGeometry(width, B.focusAlarm, now, true).natural, height - 58 - 40 - 2 * 3 - 140));
+  const [meas, setMeas] = useState<HeroMeasure | null>(null);
+  const heroH = Math.max(0, Math.min(heroGeometry(width, B.focusAlarm, now, true, meas).natural, height - 58 - 40 - 2 * 3 - 140));
   const lowH = Math.max(0, height - 58 - heroH - 2 * 3 - 40);
   return (
     <View style={{ width, height }}>
@@ -62,7 +63,7 @@ function KlaxonTakeover({ width, height, now, shown }: { width: number; height: 
         <GuardPuzzle width={width} height={height - 58 - 40 - 4} alarm={B.guardAlarm} now={now} active={shown} />
       ) : (
         <>
-          <KlaxonHero width={width} height={heroH} alarm={B.focusAlarm} now={now} live={shown} takeover />
+          <KlaxonHero width={width} height={heroH} alarm={B.focusAlarm} now={now} live={shown} takeover onMeasure={setMeas} />
           <Rule />
           <View style={{ flexDirection: 'row', height: lowH }}>
             <AlarmList width={width * 0.6 - 1} height={lowH} now={now} />

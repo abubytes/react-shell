@@ -49,9 +49,16 @@ function derive(p: any, wall: number): TimelineState {
   const toMins = (ms: number | null | undefined) => (ms == null ? null : Math.round((ms - anchorMs) / 60000));
   const nowMins = Math.floor((nowMs - anchorMs) / 60000);
   const today = Core.dayOf(nowMs);
-  const raw: any[] = p.blocks ?? [];
   const originMs = Core.toMs(p.origin) ?? -1;
-  const windowFromMs = Core.toMs(p.from) ?? nowMs - 3 * Core.DAY_MS;
+  // Timeline.qml: show from wantFromMs (3 days back at launch), never before the file's `from`;
+  // takeBlocks() drops blocks that ended before it.
+  const fileFromMs = Core.toMs(p.from) ?? nowMs - 3 * Core.DAY_MS;
+  const wantFromMs = Core.midnightMs(Core.dayOf(wall)) - 3 * Core.DAY_MS;
+  const windowFromMs = Math.max(fileFromMs, wantFromMs);
+  const raw: any[] = (p.blocks ?? []).filter((b: any) => {
+    const end = Core.toMs(b.ended_at);
+    return end == null || end > windowFromMs;
+  });
   const windowToMs = Core.toMs(p.to) ?? nowMs + Core.DAY_MS;
   const checkpointMs = Core.midnightMs(today) - Core.DAY_MS;
   const isHistory = (b: any) => {

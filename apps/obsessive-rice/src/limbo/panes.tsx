@@ -2,6 +2,7 @@
 // (LimboDashboard.qml col 2), DietGymPane.qml and AppointmentsCalendar.qml.
 // KLAXON band language: 2px text-colour rules between bands, 1px overlay hairlines
 // inside them, outlined/square status marks, mono caps with letter spacing.
+import { v4sort } from '../rice/v4sort.ts';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
@@ -257,10 +258,10 @@ export function AppointmentsCalendar({ width, height, nowMs }: { width: number; 
     const key = keyFor(view.y, view.m, day);
     return { inMonth: true, day, key, count: (byDay[key] || []).length, isToday: key === todayKey, isPast: key < todayKey, isSelected: key === sel };
   });
-  const rows = events
+  const rows = v4sort(events
     .map((e) => ({ key: startOf(e), title: e.title || 'untitled' }))
-    .filter((r) => r.key && (sel ? r.key === sel : r.key >= todayKey))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    .filter((r) => r.key && (sel ? r.key === sel : r.key >= todayKey)),
+    (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const shift = (d: number) => { let m = view.m + d, y = view.y; while (m < 0) { m += 12; y--; } while (m > 11) { m -= 12; y++; } setView({ y, m }); };
   const monthBandH = 14 + 24 + 8 + 14 + 8 + (6 * cellH + 2) + 14;
   return (
