@@ -221,19 +221,34 @@ function NavBtn({ glyph, onPress }: { glyph: string; onPress: () => void }) {
     </Pressable>
   );
 }
-function DayCell({ c, w, h, onPress }: { c: any; w: number; h: number; onPress: () => void }) {
+// Qt Grid cell at fractional x (cells are (gridW - 8) / 7 wide). Its unrounded rectangles (radius 0,
+// no antialiasing) cover the pixels whose centres fall inside: [ceil(x - 0.5), ceil(x + w - 0.5)).
+const snap = (v: number) => Math.ceil(v - 0.5);
+const TEXT_FRAC = true;
+// Qt Row of Texts, each gridW / 7 wide and centred: the label sits at its fractional cell centre.
+function WeekdayLabel({ d, i, w }: { d: string; i: number; w: number }) {
+  const W = Math.round(w), x = i * w + (w - W) / 2;
+  return (
+    <View style={{ position: 'absolute', left: Math.floor(x), top: 0, width: W, alignItems: 'center', transform: x % 1 ? { translateX: x % 1 } : undefined }}>
+      <M t={d} color={C.muted} size={10} />
+    </View>
+  );
+}
+function DayCell({ c, x, y, w, h, onPress }: { c: any; x: number; y: number; w: number; h: number; onPress: () => void }) {
   const [hov, setHov] = useState(false);
-  if (!c.inMonth) return <View style={{ width: w, height: h }} />;
+  if (!c.inMonth) return null;
+  const L = snap(x), R = snap(x + w);
   const bg = c.isSelected ? C.text : hov ? withAlpha(C.overlay, 0.5) : C.base;
   const fg = c.isSelected ? C.base : c.isToday ? C.green : c.isPast ? C.muted : C.text;
+  const tx = x + 5 - L;
+  const n = Math.min(c.count || 0, 3);
+  const dotsX = x + w - 4 - (n * 4 + (n - 1) * 2);
   return (
-    <Pressable onPress={onPress} onHoverChange={setHov} style={{ width: w, height: h, backgroundColor: bg, borderWidth: c.isToday ? 1 : 0, borderColor: c.isSelected ? C.base : C.green }}>
-      <View style={{ position: 'absolute', left: 5, top: 3 }}>
+    <Pressable onPress={onPress} onHoverChange={setHov} style={{ position: 'absolute', left: L, top: y, width: R - L, height: h, backgroundColor: bg, borderWidth: c.isToday ? 1 : 0, borderColor: c.isSelected ? C.base : C.green }}>
+      <View style={{ position: 'absolute', left: TEXT_FRAC ? Math.floor(tx) : Math.round(tx), top: 3, transform: TEXT_FRAC && tx % 1 ? { translateX: tx % 1 } : undefined }}>
         <Text style={{ color: fg, fontFamily: F.mono, fontSize: 10, fontWeight: c.isToday || c.isSelected ? 'bold' : 'normal' }}>{String(c.day)}</Text>
       </View>
-      <View style={{ position: 'absolute', right: 4, bottom: 4, flexDirection: 'row', gap: 2 }}>
-        {Array.from({ length: Math.min(c.count || 0, 3) }, (_, i) => <View key={i} style={{ width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
-      </View>
+      {Array.from({ length: n }, (_, i) => <View key={i} style={{ position: 'absolute', left: snap(dotsX + i * 6) - L, top: h - 8, width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
     </Pressable>
   );
 }
@@ -278,12 +293,12 @@ export function AppointmentsCalendar({ width, height, nowMs }: { width: number; 
           </View>
         </View>
         <View style={{ height: 14, flexDirection: 'row' }}>
-          {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
-            <View key={d} style={{ width: gridW / 7, alignItems: 'center' }}><M t={d} color={C.muted} size={10} /></View>
+          {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d, i) => (
+            <WeekdayLabel key={d} d={d} i={i} w={gridW / 7} />
           ))}
         </View>
-        <View style={{ width: gridW, height: 6 * cellH + 2, backgroundColor: C.overlay, padding: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 1 }}>
-          {cells.map((c: any, i) => <DayCell key={i} c={c} w={cellW} h={cellH} onPress={() => setSel(sel === c.key ? '' : c.key)} />)}
+        <View style={{ width: gridW, height: 6 * cellH + 2, backgroundColor: C.overlay }}>
+          {cells.map((c: any, i) => <DayCell key={i} c={c} x={1 + (i % 7) * (cellW + 1)} y={1 + Math.floor(i / 7) * (cellH + 1)} w={cellW} h={cellH} onPress={() => setSel(sel === c.key ? '' : c.key)} />)}
         </View>
       </View>
       <Hair c={C.text} h={2} />
