@@ -124,6 +124,10 @@ systemd-run --user --collect --unit=rs-rig --slice=rstest.slice \
 | load > 6 for 10 s, or available RAM < 26 GB, or free VRAM < 400 MB | finish the step, void the trial, pause |
 | load > 8, or available RAM < 24 GB | stop the unit |
 
+**His session alone can pass 6.** Two minutes after the measurement pair was gone, load was 12 (captions,
+browser, audio) with only about 27 % of the CPU busy. The rig then simply waits, so some hours will give few
+trials. Report time spent waiting; do not raise the limit without asking him.
+
 Affinity limits CPU use but **not load average**: spinning threads queued on two CPUs still
 count. That is why G1 comes first. Audio cannot be checked without touching his PipeWire, so load and
 `/proc/pressure/cpu` are only proxies; ask him to report any crackle.
