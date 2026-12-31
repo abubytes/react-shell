@@ -2336,6 +2336,8 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
       PangoRectangle rect;
       pango_layout_get_extents(e->layout, NULL, &rect);
       e->w = (double)rect.width / PANGO_SCALE;
+      /* Qt's Text adds the letter spacing after every glyph, the last one too; Pango trims it. */
+      if (p.letter_spacing > 0 && rect.width > 0) e->w += p.letter_spacing;
       e->h = (double)rect.height / PANGO_SCALE;
       e->baseline = (double)pango_layout_get_baseline(e->layout) / PANGO_SCALE;
     } else {
