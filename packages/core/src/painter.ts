@@ -90,7 +90,10 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
 
   if (caretIndex === undefined) {
     if (!node.textContent || box.width <= 0) return;
-    ctx.drawText(node.textContent, box.x, box.y, box.height, font, rgba, node.textOptions(box.width, align));
+    const options = node.textOptions(box.width, align);
+    // exactWidth (Qt's Text): right-to-left text starts past the overhang Qt adds to its width.
+    const shift = node.props.exactWidth ? (measureText(node.textContent, font, options).exactShift ?? 0) : 0;
+    ctx.drawText(node.textContent, box.x + shift, box.y, box.height, font, rgba, options);
     return;
   }
 

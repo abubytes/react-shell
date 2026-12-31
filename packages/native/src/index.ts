@@ -117,13 +117,17 @@ export function measureText(text: string, style: TextStyle = {}): { width: numbe
   return { width, height };
 }
 
-/** measureText plus `exactWidth`, the fractional advance width (what Qt's Text reports). */
-export function measureTextExact(text: string, style: TextStyle = {}): { width: number; height: number; exactWidth: number } {
+/** measureText plus `exactWidth`: one line's width as Qt's Text implicitWidth reports it
+ * (fractional advance plus the last glyph's overhang), and `exactShift`: how far into
+ * that box Qt starts drawing it. */
+export function measureTextExact(text: string, style: TextStyle = {}): { width: number; height: number; exactWidth: number; exactShift: number } {
   symbols.rs_measure_text_ex(
     cstr(text), cstr(style.family ?? ''), style.size ?? 14, style.weight ?? 400, style.maxWidth ?? 0,
     style.lineHeight ?? 0, style.maxLines ?? 0, style.letterSpacing ?? 0, measured, measuredHeight,
   );
-  return { width: Math.ceil(measured[0]!), height: measured[1]!, exactWidth: measured[0]! };
+  const width = Math.ceil(measured[0]!), height = measured[1]!;
+  symbols.rs_measure_text_qt(cstr(text), cstr(style.family ?? ''), style.size ?? 14, style.weight ?? 400, style.letterSpacing ?? 0, measured, measuredHeight);
+  return { width, height, exactWidth: measured[0]!, exactShift: measured[1]! };
 }
 
 /** Frees cached text layouts and shadows. They are bounded; this is only for tests. */

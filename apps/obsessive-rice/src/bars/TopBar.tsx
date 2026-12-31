@@ -198,13 +198,13 @@ function NameTag({ w, extension }: { w: Workstation | null; extension: boolean }
   // the text itself on top; the same four copies here give the same soft stroke.
   const copy = (dx: number, dy: number) => (
     <View key={`${dx},${dy}`} style={{ position: 'absolute', left: dx, top: dy }}>
-      <T color={stroke} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+      <T color={stroke} size={F.title} weight="bold" style={{ letterSpacing: 1 }} exact>{text}</T>
     </View>
   );
   return (
     <View>
       {copy(-1, 0)}{copy(1, 0)}{copy(0, -1)}{copy(0, 1)}
-      <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }}>{text}</T>
+      <T color={ink} size={F.title} weight="bold" style={{ letterSpacing: 1 }} exact>{text}</T>
     </View>
   );
 }

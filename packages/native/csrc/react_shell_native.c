@@ -2270,6 +2270,48 @@ RS_API void rs_measure_text_ex(const char *text, const char *font_family, double
   if (out_h) *out_h = e ? ceil(e->h) : 0;
 }
 
+/* How far the logically last glyph's ink passes its advance: Qt adds this negative
+ * right bearing to a Text's implicitWidth. */
+static double end_overhang(PangoLayout *l) {
+  PangoLayoutIter *it = pango_layout_get_iter(l);
+  int best_cluster = -1;
+  PangoRectangle best_ink = {0};
+  int best_adv = 0;
+  do {
+    PangoLayoutRun *run = pango_layout_iter_get_run_readonly(it);
+    if (!run) continue;
+    PangoGlyphString *gs = run->glyphs;
+    for (int i = 0; i < gs->num_glyphs; i++) {
+      int cluster = run->item->offset + gs->log_clusters[i];
+      if (cluster < best_cluster) continue;
+      PangoGlyph g = gs->glyphs[i].glyph;
+      if (g & PANGO_GLYPH_UNKNOWN_FLAG) continue;
+      best_cluster = cluster;
+      pango_font_get_glyph_extents(run->item->analysis.font, g, &best_ink, NULL);
+      best_adv = gs->glyphs[i].geometry.width;
+    }
+  } while (pango_layout_iter_next_run(it));
+  pango_layout_iter_free(it);
+  if (best_cluster < 0 || best_ink.width <= 0) return 0;
+  /* Qt's FreeType engine: bounding box on whole pixels (floor left, ceil right),
+   * advance rounded. */
+  double over = ceil((double)(best_ink.x + best_ink.width) / PANGO_SCALE) - round((double)best_adv / PANGO_SCALE);
+  return over > 0 ? over : 0;
+}
+
+/* One line's width as Qt's Text implicitWidth reports it: the fractional advance plus
+ * the last glyph's overhang. out_shift: where Qt starts drawing it in that box (the
+ * overhang for right-to-left text, which Qt aligns to the right). */
+RS_API void rs_measure_text_qt(const char *text, const char *font_family, double font_size,
+                               int font_weight, double letter_spacing, double *out_w,
+                               double *out_shift) {
+  text_params p = {.size = font_size, .letter_spacing = letter_spacing, .weight = font_weight};
+  const text_entry *e = text_layout(text, font_family, p);
+  double over = e ? end_overhang(e->layout) : 0;
+  if (out_w) *out_w = e ? e->w + over : 0;
+  if (out_shift) *out_shift = e && pango_find_base_dir(text, -1) == PANGO_DIRECTION_RTL ? over : 0;
+}
+
 RS_API void rs_measure_text(const char *text, const char *font_family, double font_size,
                             int font_weight, double max_w, double *out_w, double *out_h) {
   rs_measure_text_ex(text, font_family, font_size, font_weight, max_w, 0, 0, 0, out_w, out_h);

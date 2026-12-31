@@ -135,6 +135,11 @@ const library = dlopen(libraryPath, {
     args: ['ptr', 'ptr', f, 'i32', f, f, 'i32', f, 'ptr', 'ptr'],
     returns: 'void',
   },
+  rs_measure_text_qt: {
+    // text family size weight letter_spacing out_w out_shift
+    args: ['ptr', 'ptr', f, 'i32', f, 'ptr', 'ptr'],
+    returns: 'void',
+  },
   rs_clear_caches: { args: [], returns: 'void' },
 });
 

@@ -91,10 +91,10 @@ export function PrayerCell({ next, place = '' }: { next: { key: string; name_ar:
   // Row { layoutDirection: RightToLeft } [place, icon, name, remaining] -> drawn reversed.
   return (
     <View style={{ height: S.barHeight, paddingHorizontal: 7, flexDirection: 'row', alignItems: 'center', gap: S.gap + 5 }}>
-      <T color={C.subtext} family={F.mono} size={F.base}>{arabicDigits(hhmm(next.remaining_sec))}</T>
-      <T color={key ? prayerColor(key) : C.text} family={F.arabic} size={F.base + 1}>{next.name_ar}</T>
+      <T color={C.subtext} family={F.mono} size={F.base} exact>{arabicDigits(hhmm(next.remaining_sec))}</T>
+      <T color={key ? prayerColor(key) : C.text} family={F.arabic} size={F.base + 1} exact>{next.name_ar}</T>
       {key ? <Image src={`${iconsPath}prayer/${key}.svg`} width={18} height={18} /> : null}
-      {place ? <T color={C.subtext} family={F.arabic} size={F.base - 1}>{place}</T> : null}
+      {place ? <T color={C.subtext} family={F.arabic} size={F.base - 1} exact>{place}</T> : null}
     </View>
   );
 }

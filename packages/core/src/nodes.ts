@@ -64,7 +64,7 @@ export function setTextMeasurer(measure: MeasureText | null): void {
   textMeasurer = measure ?? fallbackMeasure;
 }
 
-export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number; exactWidth?: number } {
+export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number; exactWidth?: number; exactShift?: number } {
   return textMeasurer(text, font, options);
 }
 
@@ -606,7 +606,8 @@ export class ShellNode {
     const maxWidth = widthMode === 'undefined' || isInput ? undefined : width;
     const size = measureText(text, font, this.textOptions(maxWidth, align));
     this.inkHeight = Math.ceil(size.height);
-    let measured = this.props.exactWidth ? (size.exactWidth ?? size.width) : Math.ceil(size.width);
+    // exactWidth: Qt's Text implicitWidth, fractional and counting the spacing after the last letter.
+    let measured = this.props.exactWidth ? (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0) : Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
     return { width: measured, height: Math.ceil(size.height) };
