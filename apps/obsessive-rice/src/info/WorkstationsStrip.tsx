@@ -153,8 +153,8 @@ function WSBlock({ w, on, ok, size }: { w: Workstation & Record<string, any>; on
         style={{ width: size, height: size, backgroundColor: bg, borderWidth: bw, borderColor: bc, alignItems: 'center', justifyContent: 'center' }}
       >
         <View style={{ width: size - 4, alignItems: 'center', gap: 2 }}>
-          <T color={!ok ? C.muted : on ? C.text : C.subtext} family={F.mono} size={F.small} weight={on ? 'bold' : 'normal'} lines={1} style={{ opacity: ok ? 1 : 0.58 }}>{w.label || w.id}</T>
-          <T color={ok ? C.subtext : C.muted} family={F.mono} size={9} lines={1} style={{ opacity: ok ? 1 : 0.48 }}>{time}</T>
+          <T color={!ok ? C.muted : on ? C.text : C.subtext} family={F.mono} size={F.small} weight={on ? 'bold' : 'normal'} lines={1} style={{ opacity: ok ? 1 : 0.58, width: size - 4, textAlign: 'center' }}>{w.label || w.id}</T>
+          <T color={ok ? C.subtext : C.muted} family={F.mono} size={9} lines={1} style={{ opacity: ok ? 1 : 0.48, width: size - 4, textAlign: 'center' }}>{time}</T>
         </View>
         {inCycle && !previewed ? (
           <View style={{ position: 'absolute', top: 2 - bw, right: 2 - bw, height: 13, minWidth: 13, paddingHorizontal: 4, borderRadius: 6.5, backgroundColor: C.surface, borderWidth: 1, borderColor: steps < 0 ? C.blue : C.subtext, alignItems: 'center', justifyContent: 'center' }}>
