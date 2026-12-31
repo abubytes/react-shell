@@ -156,6 +156,9 @@ export interface TextProps {
   ellipsize?: boolean | undefined;
   /** The string child is Pango markup (<b>, <i>, <tt>, <span foreground=…>); escape the rest. */
   markup?: boolean | undefined;
+  /** One line laid out at its fractional advance width, as Qt's Text implicitWidth,
+   * instead of rounded up to a whole pixel; never wraps. */
+  exactWidth?: boolean | undefined;
   children?: ReactNode | undefined;
 }
 
@@ -259,7 +262,7 @@ export type MeasureText = (
   text: string,
   font: FontSpec,
   options: TextLayoutOptions,
-) => { width: number; height: number };
+) => { width: number; height: number; exactWidth?: number };
 
 /** A picture's natural size, or null if there is none. */
 export type MeasureImage = (src: string) => { width: number; height: number } | null;

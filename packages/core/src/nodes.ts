@@ -64,7 +64,7 @@ export function setTextMeasurer(measure: MeasureText | null): void {
   textMeasurer = measure ?? fallbackMeasure;
 }
 
-export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number } {
+export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number; exactWidth?: number } {
   return textMeasurer(text, font, options);
 }
 
@@ -566,6 +566,7 @@ export class ShellNode {
   textOptions(maxWidth: number | undefined, align: 'left' | 'center' | 'right'): TextLayoutOptions {
     const s = this.style;
     const maxLines = s.numberOfLines ?? 0;
+    if (this.props.exactWidth) maxWidth = undefined;
     return { maxWidth, maxLines, ellipsize: s.ellipsize ?? maxLines > 0, align };
   }
 
@@ -605,7 +606,7 @@ export class ShellNode {
     const maxWidth = widthMode === 'undefined' || isInput ? undefined : width;
     const size = measureText(text, font, this.textOptions(maxWidth, align));
     this.inkHeight = Math.ceil(size.height);
-    let measured = Math.ceil(size.width);
+    let measured = this.props.exactWidth ? (size.exactWidth ?? size.width) : Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
     return { width: measured, height: Math.ceil(size.height) };

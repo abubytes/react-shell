@@ -2266,7 +2266,7 @@ RS_API void rs_measure_text_ex(const char *text, const char *font_family, double
                    .letter_spacing = letter_spacing, .weight = font_weight, .ellipsize = max_lines > 0,
                    .max_lines = max_lines > 0 ? max_lines : 0};
   const text_entry *e = text_layout(text, font_family, p);
-  if (out_w) *out_w = e ? ceil(e->w) : 0;
+  if (out_w) *out_w = e ? e->w : 0; /* fractional; callers round up (Text exactWidth keeps it) */
   if (out_h) *out_h = e ? ceil(e->h) : 0;
 }
 

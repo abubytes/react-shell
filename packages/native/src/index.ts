@@ -113,11 +113,17 @@ const measuredHeight = new Float64Array(measured.buffer, 8, 1);
 
 /** Size of the text block in whole logical pixels, rounded up. Needs no display. */
 export function measureText(text: string, style: TextStyle = {}): { width: number; height: number } {
+  const { width, height } = measureTextExact(text, style);
+  return { width, height };
+}
+
+/** measureText plus `exactWidth`, the fractional advance width (what Qt's Text reports). */
+export function measureTextExact(text: string, style: TextStyle = {}): { width: number; height: number; exactWidth: number } {
   symbols.rs_measure_text_ex(
     cstr(text), cstr(style.family ?? ''), style.size ?? 14, style.weight ?? 400, style.maxWidth ?? 0,
     style.lineHeight ?? 0, style.maxLines ?? 0, style.letterSpacing ?? 0, measured, measuredHeight,
   );
-  return { width: measured[0]!, height: measured[1]! };
+  return { width: Math.ceil(measured[0]!), height: measured[1]!, exactWidth: measured[0]! };
 }
 
 /** Frees cached text layouts and shadows. They are bounded; this is only for tests. */

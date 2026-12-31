@@ -49,13 +49,13 @@ export function TimeClock() {
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {/* Row { layoutDirection: RightToLeft }: digits first => drawn right, suffix left */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <T color={C.subtext} family={F.arabic} size={F.base}>
+        <T color={C.subtext} family={F.arabic} size={F.base} exact>
           {now.getHours() < 12 ? 'ص' : 'م'}
         </T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
           <DigitBox digit={hh[0]!} />
           <DigitBox digit={hh[1]!} />
-          <T color={C.red} family={F.mono} size={F.large} weight="medium">
+          <T color={C.red} family={F.mono} size={F.large} weight="medium" exact>
             :
           </T>
           <DigitBox digit={mm[0]!} />
@@ -63,7 +63,7 @@ export function TimeClock() {
         </View>
       </View>
       <View style={{ width: 18 }} />
-      <T color={C.subtext} family={F.arabic} size={F.base + 1}>
+      <T color={C.subtext} family={F.arabic} size={F.base + 1} exact>
         {gregArabic(now)}
       </T>
     </View>
