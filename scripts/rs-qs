@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# rs-qs: a drop-in for `qs -p <obsessive-rice>/quickshell ...` that runs the react-shell
+# port instead (apps/obsessive-rice). scripts/switch-to-react-shell.sh points
+# obsessive-rice's hypr/lib/paths.lua `M.qs` here, so the autostart, every
+# `Paths.qs .. " ipc call ..."` bind and the CTRL+SUPER+R restart bind reach the port.
+#
+#   rs-qs [-p DIR] [-c NAME] [--no-duplicate] [qs flags]   start the port (foreground)
+#   rs-qs [-p DIR] ipc [--pid N|--newest|...] call TARGET FN [ARGS...]
+#   rs-qs [-p DIR] ipc show                                  list targets
+#   rs-qs kill | list
+#
+# Start: production (NODE_ENV=production, no dry run), RICE_ROOT = the parent of -p DIR,
+# one instance per XDG_RUNTIME_DIR ($XDG_RUNTIME_DIR/rs-shell.pid). Like qs,
+# --no-duplicate exits when one is already running; without it the running one is
+# replaced (what the restart bind wants after its `killall qs`).
+# ipc: exits 1 when no instance runs or the target/function does not exist (qs does
+# too), so binds like `qs ipc call zoom zoomOut || zoom.sh` still fall back.
+set -uo pipefail
+
+RS=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+RUN=${XDG_RUNTIME_DIR:-/tmp}
+PIDF=$RUN/rs-shell.pid
+SOCK=$RUN/obsessive-rice-port.sock
+BUN=${RS_BUN:-$(command -v bun || echo "$HOME/.bun/bin/bun")}
+
+cfg='' nodup=0 mode=start
+args=()
+while [ $# -gt 0 ]; do
+    case $1 in
+        -p|--path) cfg=$2; shift 2 ;;
+        -p=*|--path=*) cfg=${1#*=}; shift ;;
+        -c|--config) shift 2 ;;            # named configs (`qs -c ii`) are not this shell
+        -d|--daemonize) shift ;;
+        -n|--no-duplicate) nodup=1; shift ;;
+        --no-color|--log-times|-v|-vv|--verbose) shift ;;
+        ipc|kill|list) mode=$1; shift; args=("$@"); break ;;
+        *) shift ;;
+    esac
+done
+
+running_pid() {
+    local p
+    p=$(cat "$PIDF" 2>/dev/null) || return 1
+    [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] || return 1
+    tr '\0' ' ' <"/proc/$p/cmdline" | grep -q 'obsessive-rice/src/entry.wayland.tsx' || return 1
+    echo "$p"
+}
+
+stop_running() {
+    local p
+    p=$(running_pid) || return 0
+    kill -TERM "$p" 2>/dev/null
+    for _ in $(seq 50); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$p" 2>/dev/null || true
+    rm -f "$PIDF"
+}
+
+case $mode in
+ipc)
+    # drop qs ipc selectors (--pid N, --newest, --any-display) up to the verb
+    while [ ${#args[@]} -gt 0 ]; do
+        case ${args[0]} in
+            --pid|-i|--id) args=("${args[@]:2}") ;;
+            --newest|-n|--any-display|--all) args=("${args[@]:1}") ;;
+            *) break ;;
+        esac
+    done
+    verb=${args[0]:-}; args=("${args[@]:1}")
+    [ -S "$SOCK" ] || { echo "No running instances." >&2; exit 1; }
+    case $verb in
+        call) ;;
+        show) args=(__ __) ;;
+        *) echo "rs-qs ipc: unsupported '$verb' (call, show)" >&2; exit 2 ;;
+    esac
+    out=$("$BUN" "$RS/apps/obsessive-rice/scripts/ipc.ts" "${args[@]}") || { echo "No running instances." >&2; exit 1; }
+    case $out in
+        "Target not found"*|"Function not found"*) [ "$verb" = show ] && { echo "${out#*$'\n'}"; exit 0; }; echo "$out" >&2; exit 1 ;;
+    esac
+    [ -n "$out" ] && printf '%s\n' "$out"
+    exit 0
+    ;;
+kill) stop_running; exit 0 ;;
+list) p=$(running_pid) && echo "react-shell port pid $p" || echo "No running instances."; exit 0 ;;
+esac
+
+# ---- start --------------------------------------------------------------------
+if p=$(running_pid); then
+    if [ $nodup = 1 ]; then echo "rs-qs: react-shell port already running (pid $p)" >&2; exit 0; fi
+    stop_running
+fi
+[ -n "$cfg" ] || cfg=$HOME/code/obsessive-rice/quickshell
+cfg=$(readlink -f "${cfg/#\~/$HOME}")
+[ "$(basename "$cfg")" = quickshell ] && export RICE_ROOT=${RICE_ROOT:-$(dirname "$cfg")}
+# the native lib builds itself when stale; a production start must not race a lane build
+if [ ! -f "$RS/packages/native/build/libreact_shell_native.so" ]; then
+    flock "$HOME/.cache/rs-hc/build.lock" "$BUN" run --cwd "$RS/packages/native" build >&2 || exit 1
+fi
+cd "$RS" || exit 1
+echo $$ >"$PIDF"
+unset RICE_PORT_DRY_RUN RICE_PORT_ONLY
+export NODE_ENV=production
+exec "$BUN" run apps/obsessive-rice/src/entry.wayland.tsx

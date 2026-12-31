@@ -18,12 +18,16 @@ import { pauseFile } from './limbo.ts';
 import { timeline, runAction, Core } from './timeline.ts';
 import { playFile } from './sound.ts';
 import { ipcHandler } from './ipc.ts';
+import { isAnkiBlock } from './anki.ts';
 
 const log = (s: string) => console.log('[effects] ' + s);
 // Anki.beginBlock + Timeline.mergeAnkiSnapshot (block start snapshots) are not ported
 // (docs/hc-behaviour.md); only logged so the tests see when the QML would ask.
 let ankiStartRunKey = '';
 function requestAnkiStart(b: any) {
+  const a = b?.achievements?.anki;
+  const hasStart = !!a && (a.start_captured_at || a.connected_at_start !== undefined || (a.decks || []).some((d: any) => d.start));
+  if (!isAnkiBlock(b) || hasStart) return;
   const key = b ? b.id + ':' + String(b.started_at) : '';
   if (!key || key === ankiStartRunKey) return;
   ankiStartRunKey = key;

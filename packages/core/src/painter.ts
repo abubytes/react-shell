@@ -101,17 +101,18 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
   const unbounded = { maxLines: 1, ellipsize: false, align: 'left' as const };
   const prefix = caretIndex > 0 ? node.textContent.slice(0, caretIndex) : '';
   const caretX = prefix ? measureText(prefix, font, unbounded).width : 0;
-  const scroll = caretIndex >= 0 ? Math.max(0, caretX + CARET_WIDTH - box.width) : 0;
+  const caretWidth: number = node.props.caretWidth ?? CARET_WIDTH;
+  const scroll = caretIndex >= 0 ? Math.max(0, caretX + caretWidth - box.width) : 0;
   const lineHeight = Math.ceil(measureText(node.textContent || ' ', font, unbounded).height);
 
   ctx.save();
   ctx.clipRect({ x: box.x, y: box.y, width: box.width, height: Math.max(box.height, lineHeight) }, [0, 0, 0, 0]);
   if (node.textContent) ctx.drawText(node.textContent, box.x - scroll, box.y, 0, font, rgba, unbounded);
-  if (caretIndex >= 0) {
+  if (caretIndex >= 0 && !node.props.caretHidden) {
     // The caret uses the input's own text color, not the dimmed placeholder color.
-    const caretColor = toRGBA(node.parent?.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
+    const caretColor = toRGBA(node.props.caretColor ?? node.parent?.resolveTextStyle().color) ?? DEFAULT_TEXT_COLOR;
     ctx.fillRect(
-      { x: box.x + caretX - scroll, y: box.y + 1, width: CARET_WIDTH, height: lineHeight - 2 },
+      { x: box.x + caretX - scroll, y: box.y + 1, width: caretWidth, height: lineHeight - 2 },
       [0, 0, 0, 0],
       caretColor,
     );

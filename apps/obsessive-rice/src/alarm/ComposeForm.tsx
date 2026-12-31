@@ -20,6 +20,7 @@ function KInput({ value, onChange, placeholder, dimmed, onSubmit, digits }: { va
           value={value}
           onChangeText={(t) => onChange(digits ? t.replace(/\D/g, '').slice(0, 3) : t.toUpperCase())}
           onSubmit={onSubmit}
+          caretColor={C.red} caretWidth={2} // cursorDelegate: Rectangle { width: 2; color: red }
           style={{ height: 38, paddingHorizontal: 10, backgroundColor: 'transparent', color: C.text, fontFamily: F.mono, fontSize: 12, letterSpacing: 1 }}
         />
       )}
