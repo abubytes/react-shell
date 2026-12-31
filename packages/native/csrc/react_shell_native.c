@@ -1347,7 +1347,8 @@ RS_API void rs_surface_set_input_rects(rs_display_t *d, int32_t sid, const int32
     wl_surface_set_input_region(s->wl, region);
     wl_region_destroy(region);
   }
-  if (!s->hidden) wl_surface_commit(s->wl);
+  /* A lock surface must never be committed without a buffer; the first frame carries it. */
+  if (!s->hidden && (s->layer || s->mapped)) wl_surface_commit(s->wl);
   rs_display_flush(d);
 }
 
