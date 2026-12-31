@@ -96,44 +96,50 @@ export const headset = createStore({ devices: [] as any[] }, () => {
   return () => {};
 });
 const headsetCmd = (args: string[]) => act('headset ' + args.join(' '), [headsetScript, ...args]);
-function ModeCell({ label, active, enabled, w, onPress }: { label: string; active: boolean; enabled: boolean; w?: number; onPress: () => void }) {
+function ModeCell({ label, active, enabled, w, onPress }: { label: string; active: boolean; enabled: boolean; w: number; onPress: () => void }) {
   const [hov, setHov] = useState(false);
   return (
-    <Pressable disabled={!enabled} onPress={onPress} onHoverChange={setHov} style={{ width: w, flex: w ? undefined : 1, height: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? C.text : hov && enabled ? C.overlay : 'transparent' }}>
+    <Pressable disabled={!enabled} onPress={onPress} onHoverChange={setHov} style={{ width: w, height: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? C.text : hov && enabled ? C.overlay : 'transparent' }}>
       {M(label, active ? C.base : C.subtext, { fontWeight: active ? 'bold' : 'medium' })}
     </Pressable>
   );
 }
-function HeadsetCard({ d }: { d: any }) {
+/** A QML Rectangle's border: drawn over the children, which it does not inset. */
+const Frame = ({ color }: { color: string }) => <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: color }} />;
+function HeadsetCard({ d, width }: { d: any; width: number }) {
   const on = !!d.connected, audioMode = !!d.hq, micMode = !!d.hfp, muted = !!d.muted, volume = Number(d.volume) || 0;
+  const inner = width - 16, volW = inner - 81, railW = Math.max(0, volW - 52);
   return (
-    <View style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, padding: 8, gap: 8 }}>
+    <View style={{ width, backgroundColor: C.surface, padding: 8, gap: 8 }}>
+      <Frame color={C.border} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: on ? (micMode ? C.yellow : C.green) : C.muted }} />
         <Text numberOfLines={1} style={{ flex: 1, color: C.text, fontFamily: F.mono, fontSize: F.small, fontWeight: 'bold' }}>{String(d.label || d.id).toUpperCase()}</Text>
         {M(on ? 'on' : 'off', on ? C.green : C.muted)}
       </View>
       {M(d.mac + (d.batteryAvailable ? '  ·  ' + Math.round((d.battery || 0) * 100) + '%' : ''))}
-      <View style={{ height: 28, borderWidth: 1, borderColor: C.overlay, flexDirection: 'row', opacity: on ? 1 : 0.4 }}>
-        <ModeCell label="audio" active={on && audioMode} enabled={on} onPress={() => headsetCmd(['a2dp', d.id])} />
-        <View style={{ width: 1, backgroundColor: C.overlay }} />
-        <ModeCell label="mic" active={on && micMode} enabled={on} onPress={() => headsetCmd(['hfp', d.id])} />
+      <View style={{ height: 28, flexDirection: 'row', opacity: on ? 1 : 0.4 }}>
+        <ModeCell label="audio" w={inner / 2} active={on && audioMode} enabled={on} onPress={() => headsetCmd(['a2dp', d.id])} />
+        <View style={{ width: 1, height: 28, backgroundColor: C.overlay }} />
+        <ModeCell label="mic" w={inner / 2 - 1} active={on && micMode} enabled={on} onPress={() => headsetCmd(['hfp', d.id])} />
+        <Frame color={C.overlay} />
       </View>
-      <View style={{ height: 28, borderWidth: 1, borderColor: C.overlay, flexDirection: 'row', alignItems: 'center', opacity: on && d.hasSink ? 1 : 0.4 }}>
+      <View style={{ height: 28, flexDirection: 'row', opacity: on && d.hasSink ? 1 : 0.4 }}>
         <ModeCell label={muted ? 'muted' : 'mute'} w={80} active={muted} enabled={on && !!d.hasSink} onPress={() => act('headset mute', ['true'])} />
-        <View style={{ width: 1, height: 26, backgroundColor: C.overlay }} />
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 8, gap: 8 }}>
-          <View style={{ flex: 1, height: 6, backgroundColor: C.overlay }}>
-            <View style={{ width: `${Math.min(1, volume) * 100}%` as any, height: 6, backgroundColor: muted ? C.muted : C.subtext }} />
+        <View style={{ width: 1, height: 28, backgroundColor: C.overlay }} />
+        <View style={{ width: volW, height: 28, justifyContent: 'center' }}>
+          <View style={{ marginLeft: 8, width: railW, height: 6, backgroundColor: C.overlay }}>
+            <View style={{ width: railW * Math.min(1, volume), height: 6, backgroundColor: muted ? C.muted : C.subtext }} />
           </View>
-          {M(Math.round(Math.min(1, volume) * 100) + '%')}
+          <View style={{ position: 'absolute', right: 8, top: 0, bottom: 0, justifyContent: 'center' }}>{M(Math.round(Math.min(1, volume) * 100) + '%')}</View>
         </View>
+        <Frame color={C.overlay} />
       </View>
       <Text style={{ color: C.muted, fontFamily: F.mono, fontSize: F.small }}>{on ? (micMode ? 'hfp mic' : 'a2dp audio') + ' · alc257 ' + (d.linked ? 'linked' : 'unlinked') + (d.hasMic ? ' · bt source up' : '') : 'not connected'}</Text>
     </View>
   );
 }
-function HeadsetPanel() {
+function HeadsetPanel({ width }: { width: number }) {
   const devs = useStore(headset, (s) => s.devices);
   // roster: the catalog, each merged with the script's report (BT/PipeWire nodes are
   // not visible to the port; volume/mute read 0 like the QML without a sink)
@@ -143,7 +149,7 @@ function HeadsetPanel() {
       <Note t="per headset. audio = a2dp (no bt mic). mic = hfp. mute/volume bind the pipewire sink." />
       <Hair />
       <ScrollView style={{ flex: 1 }}>
-        <View style={{ padding: 8, gap: 8 }}>{roster.map((d) => <HeadsetCard key={d.id} d={d} />)}</View>
+        <View style={{ padding: 8, gap: 8 }}>{roster.map((d) => <HeadsetCard key={d.id} d={d} width={width - 16} />)}</View>
       </ScrollView>
     </View>
   );
@@ -271,7 +277,7 @@ export function SettingsPanel({ output, width, height }: { output: string; width
         </View>
         <Hair />
         <View style={{ flex: 1 }} onLayout={(r) => { if (Math.abs(r.width - pane.w) > 0.5 || Math.abs(r.height - pane.h) > 0.5) setPane({ w: r.width, h: r.height }); }}>
-          {opt === 'audio' ? <View style={{ flex: 1 }}><PromptDuckPane /><HeadsetPanel /></View> : null}
+          {opt === 'audio' ? <View style={{ flex: 1 }}><PromptDuckPane /><HeadsetPanel width={pane.w} /></View> : null}
           {opt === 'brightness' ? <BrightnessPane watching /> : null}
           {opt === 'workstations' ? <WorkstationNumpad width={pane.w} height={pane.h} entries={entries} activeId={activeId} /> : null}
         </View>
