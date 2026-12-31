@@ -278,6 +278,8 @@ export function TopBar({ output, role }: { output: string; role: string }) {
       exclusiveZone={S.barHeight}
     >
       <View style={{ width: '100%', height: S.barHeight, flexDirection: 'row', backgroundColor: C.base }}>
+        {/* 1px bottom border, under the cells as in TopBar.qml (pills and the tint zone cover it) */}
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
         <Pills screenName={output} activeWs={activeWs} w={w} iconOnly={isLeft} />
         <View style={{ width: 6, height: S.barHeight }} />
         <View
@@ -290,8 +292,7 @@ export function TopBar({ output, role }: { output: string; role: string }) {
             <NameTag w={w} extension={isLeft && ext} />
           </View>
         </View>
-        <View style={{ flexDirection: 'row', height: S.barHeight, backgroundColor: C.base }}>{right}</View>
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
+        <View style={{ flexDirection: 'row', height: S.barHeight }}>{right}</View>
       </View>
     </Surface>
     </BarContext.Provider>
