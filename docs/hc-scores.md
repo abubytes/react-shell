@@ -179,3 +179,53 @@ Lane `limbo2`, cores 4,5. Before = head of `feat/rs-hillclimb` (71042d4) in this
   baseline (Pango ascent) differs from Qt's for those fonts. Rounding text node positions to the nearest pixel in
   layout instead (Yoga floors them) gave keyboard 98.11 but −0.5..−0.9 on infobar-header, topbar-laptop,
   workspace-times. Not committed; revisit after the text lane lands.
+## Text lane (`hc/text`)
+Lane `text`, cores 2,3. Before = the baseline above, after = `hc.sh all` at the head of `hc/text` (scenes after
+`lock` re-shot after restarting the ref, which crashes on that restart). Full table: `docs/hc-scores-text.md`.
+
+Core (all opt-in by env; obsessive-rice sets them in `textdefaults.ts`):
+- `REACT_SHELL_TEXT_METRICS=qt`: Qt Text widths (fractional advance, overhang, trailing letter spacing once), no wrap within 1 px,
+  unsnapped baseline; Qt's elide (longest start + … that fits, laid out as short text).
+- `REACT_SHELL_TEXT_AA=qt`: distance-field edge curve in device space (gray ^0.76, subpixel ^0.85 per channel); a Text is subpixel
+  until its glyphs change, then gray (Qt's recycled DF nodes); `fontsChanged()` re-lays out text as Qt does when a FontLoader lands;
+  `antialias` Text prop.
+- `REACT_SHELL_LAYOUT_CENTER=qt`: a centred child lands at qRound(hcenter(parent) − hcenter(child)) (alignWhenCentered);
+  layout also tracks Qt's own position per box (`qtDx/qtDy`), used by the `qtPosition` Text prop (Row/Column positioner children).
+- `REACT_SHELL_TEXT_ROUND=xy`: text boxes snap to the nearest pixel (Qt layouts), not down (Yoga).
+- Native: markup keeps its line height/letter spacing (Pango's markup used to replace them); a markup Text with a px line height is
+  whole lines tall (fractional); `onLayout` reports the exact size; `rs_draw_text_aa`.
+- Tried, not kept: Qt position for all text (21-scene A/B: snapped 2049.96, y-only 2044.75, x+y 2047.48: wins header/limbo,
+  loses top bar/focus); unrounded native heights (broke toast heights).
+
+| scene | before | after | why not ≥ 98 |
+|---|---|---|---|
+| `infobar-header` | 92.12 | 99.10 |  |
+| `infobar-default` | 94.67 | 97.52 | timeline-grid + plates + workspace-times combined (infotab-2..9 are this same view) |
+| `workspace-times` | 88.29 | 98.85 |  |
+| `timeline-grid` | 91.57 | 95.92 | segment edges: Qt keeps 22.25 px widths, antialiased; Yoga rounds widths (columns are now at Qt fractional x) |
+| `focus-view` | 94.99 | 98.81 |  |
+| `focus-run` | 94.84 | 98.73 |  |
+| `ws-popover` | 95.44 | 98.14 |  |
+| `task-popover` | 94.56 | 95.31 | body lines sit ~0.5 px low: Pango centres the extra line height, Qt puts it after the line (crop is now the popover itself, so the 94.56 baseline was the task column) |
+| `plates` | 98.15 | 98.81 |  |
+| `plate-typing` | 96.03 | 97.41 | input text/caret rendering |
+| `task-run` | 97.37 | 98.55 |  |
+| `rec-noman` | 97.32 | 99.49 |  |
+| `rec-dictate` | 97.29 | 99.58 |  |
+| `toast` | 92.06 | 99.83 |  |
+| `topbar-main` | 96.57 | 97.65 | Row-positioned cells: text favours whole-pixel x here, fractional elsewhere (Qt rule not pinned down); glyph weight |
+| `topbar-left` | 97.64 | 98.04 |  |
+| `topbar-right` | 95.49 | 97.25 | as topbar-main (AiUsage/Resource cells) |
+| `topbar-laptop` | 98.92 | 99.15 |  |
+| `week-pattern` | 90.27 | 96.70 | rows at fractional y (rowH 13.92) and glyph weight; see limbo2 |
+| `limbo-main` | 85.33 | 97.61 | HourBars segment widths + glyphs |
+| `limbo-laptop` | 85.03 | 97.45 | HourBars + glyphs, as limbo-main |
+| `limbo-habits` | 88.75 | 96.73 | glyph weight (Qt DF vs Cairo) |
+| `limbo-calendar` | 40.92 | 95.57 | glyphs (Arabic/RTL ellipsis, emoji) |
+| `keyboard` | 97.20 | 98.53 |  |
+| `settings` | 92.07 | 98.54 |  |
+| `lock` | 99.64 | 99.68 |  |
+| `popup-prayer` | 98.59 | 98.74 |  |
+| `popup-prayer-da` | 99.13 | 99.11 |  |
+
+Every scene of the run is at or above its baseline except `popup-prayer-da` (99.13 → 99.11, noise).
