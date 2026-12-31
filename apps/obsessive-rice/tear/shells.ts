@@ -23,3 +23,21 @@ export const both = (target: string, fn: string, ...args: string[]) =>
 
 /** JSON text, parsed when it parses (the two shells indent differently). */
 export const norm = (s: string): unknown => { try { return JSON.parse(s); } catch { return s; } };
+
+/** The port's IPC socket in the lane's cand run dir, without the wrapper process:
+ *  calls sent this way really overlap (the wrapper spreads them ~50 ms apart). */
+export function candSocket(target: string, fn: string, ...args: string[]): Promise<string> {
+  const path = `${process.env.HOME}/.cache/rs-hc/lanes/${LANE}/cand/run/obsessive-rice-port.sock`;
+  let out = '';
+  return new Promise<string>((resolve, reject) => {
+    Bun.connect({
+      unix: path,
+      socket: {
+        open(s) { s.write(JSON.stringify([target, fn, ...args]) + '\n'); },
+        data(_s, d) { out += d.toString(); },
+        close() { resolve(out.trim()); },
+        error(_s, e) { reject(e); },
+      },
+    }).catch(reject);
+  });
+}

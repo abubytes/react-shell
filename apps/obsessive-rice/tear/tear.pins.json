@@ -4,6 +4,24 @@
   "outDir": "tests/tear-regressions",
   "pins": [
     {
+      "id": "ipc-race-vs-quickshell-assert-focusmode-status-matches-quickshell-vfbcva",
+      "kind": "bug",
+      "file": "ipc-race.tear.ts",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMDAAAEAAAAAQADAAABBAAAAAIBAwAABAAAAAQAAAACAQMAAAQA9f9EqQ"
+    },
+    {
+      "id": "life-queue-pass-vfbcva",
+      "kind": "property",
+      "file": "life-queue.tear.ts",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMBAAABAAcAAgAAAQAAAgAAAgABAwAAAwAAAgAHAAAHAQEGAgEFAwIEAwMBAwQBAwUBAA3IJzk"
+    },
+    {
+      "id": "life-queue-pass-vfbcva-2",
+      "kind": "property",
+      "file": "life-queue.tear.ts",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMBAAABAAwBAgAAAQAAAgAAAgAAAwAAAwABAgAAAgAAAgAAAwACAwAAAgAMAAAMAQELAgEFAwIEAwMBAwQBAwUBAgYFAwcEAwgBAwkBAwoBAIULWao"
+    },
+    {
       "id": "limbo-ipc-vs-quickshell-pass-vfbcva",
       "kind": "property",
       "file": "limbo-ipc.tear.ts",

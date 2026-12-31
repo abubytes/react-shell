@@ -5,6 +5,7 @@
 // pie, snip, lock, oalarm, fingerbite, focus, keyboard, notifications, toasts,
 // voicemail, workstationLauncher, popups) are only completed here where a function
 // was missing. Effects go through act()/patchJson like the components do.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { globalShortcut } from '@react-shell/core';
 import { DRY_RUN, repoPath, statePath } from './env.ts';
@@ -76,12 +77,14 @@ ipcHandler('brightness', {
 
 // ── promptduck (services/PromptDuck.qml) ────────────────────────────────────────
 const duckPath = join(statePath, 'prompt-duck.json');
-const duckState = async () => { try { return JSON.parse(await Bun.file(duckPath).text()); } catch { return {}; } };
+// read synchronously: an await between reading and writing lets two `toggle` calls
+// read the same value and lose one (the QML toggle has no await either)
+const duckState = () => { try { return JSON.parse(readFileSync(duckPath, 'utf8')); } catch { return {}; } };
 const clampPct = (v: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; };
 ipcHandler('promptduck', {
-  status: async () => { const d = await duckState(); const fb = Number(process.env.PROMPT_DUCK_PERCENT ?? 30); return `enabled=${d.enabled !== false} percent=${d.percent == null ? clampPct(Number.isFinite(fb) ? fb : 30) : clampPct(d.percent)}`; },
+  status: () => { const d = duckState(); const fb = Number(process.env.PROMPT_DUCK_PERCENT ?? 30); return `enabled=${d.enabled !== false} percent=${d.percent == null ? clampPct(Number.isFinite(fb) ? fb : 30) : clampPct(d.percent)}`; },
   setEnabled: (on) => { patchJson(duckPath, { schema_version: 1, enabled: bool(on) }); return ''; },
-  toggle: async () => { const on = !((await duckState()).enabled !== false); patchJson(duckPath, { schema_version: 1, enabled: on }); return on ? 'on' : 'off'; },
+  toggle: () => { const on = !(duckState().enabled !== false); patchJson(duckPath, { schema_version: 1, enabled: on }); return on ? 'on' : 'off'; },
   setPercent: (v) => { patchJson(duckPath, { schema_version: 1, percent: clampPct(Number(v)) }); return ''; },
 });
 

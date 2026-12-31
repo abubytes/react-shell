@@ -69,9 +69,23 @@ export function enqueueMutation(kind: string, pageId: string, value: unknown) {
   }
   if (!collapsed) queue.push({ id: newId(), kind, page_id: pageId, value, state: 'pending', created_at: new Date().toISOString(), attempts: 0, last_error: null });
   writeQueue(queue);
-  if (flushTimer) clearTimeout(flushTimer);
-  flushTimer = setTimeout(() => void tryFlush(), 600);
+  watchLife();
+  scheduleFlush();
   return true;
+}
+function scheduleFlush() {
+  if (flushTimer) clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { flushTimer = null; void tryFlush(); }, 600);
+}
+const hasPending = () => readQueue().some((e) => e && e.state === 'pending');
+// Life.qml reconciles on every reload of life.json (cacheFile.onLoaded), not only
+// after its own batch: shell_write.py rewrites the file, and the 30 ms watcher reload
+// lands after the batch has exited.
+let lifeWatched = false;
+function watchLife() {
+  if (lifeWatched) return;
+  lifeWatched = true;
+  lifeFile.subscribe(() => reconcile());
 }
 async function tryFlush() {
   if (flushing) return;
@@ -97,9 +111,13 @@ async function tryFlush() {
   }
   await refreshLife();
   reconcile();
+  // Life.qml batchProcess.onExited: clicks made while the batch ran are flushed next
+  if (hasPending()) scheduleFlush();
 }
 function reconcile() {
-  const life = lifeFile.get().data as any;
+  // the file as it is now: the store's reload is debounced behind the watcher
+  let life: any;
+  try { life = JSON.parse(readFileSync(join(statePath, 'runtime/life.json'), 'utf8')); } catch { life = lifeFile.get().data as any; }
   const taskMap: Record<string, any> = {};
   for (const t of life.tasks || []) taskMap[t.id] = t;
   const attemptIds = new Set((life.task_attempts || []).map((a: any) => a?.id));
@@ -108,12 +126,14 @@ function reconcile() {
     if (!e || e.state !== 'in_flight') return !!e;
     if (e.kind === 'task-add') return false;
     if (e.kind === 'task-status') return !!taskMap[e.page_id] && String(taskMap[e.page_id].status) !== String(e.value);
+    if (e.kind === 'task-plate') return !!taskMap[e.page_id] && !!taskMap[e.page_id].on_plate !== !!e.value;
     if (e.kind === 'task-attempt') return !(e.value && attemptIds.has(e.value.id));
     if (e.kind === 'chore-done') { const c = (life.chore_logs || []).find((x: any) => x.id === e.page_id); return !!c && !!c.done !== !!e.value; }
     if (e.kind === 'habit-done') { const h = (life.habit_logs || []).find((x: any) => x.id === e.page_id); return !!h && !!h.done !== !!e.value; }
     return true;
   });
   if (next.length !== q.length) writeQueue(next);
+  if (!flushing && !flushTimer && hasPending()) scheduleFlush();
 }
 export const setChoreDone = (id: string, done: boolean) => (id ? enqueueMutation('chore-done', id, !!done) : false);
 export const setHabitDone = (id: string, done: boolean) => (id ? enqueueMutation('habit-done', id, !!done) : false);
