@@ -9,6 +9,7 @@ import { useStore } from '@react-shell/services';
 import { C, F, withAlpha } from '../theme.ts';
 import { iconsPath } from '../rice/env.ts';
 import { TintIcon } from '../ui/TintIcon.tsx';
+import { centred, pinned, qtSnap, qtSpan } from '../ui/qtgeom.ts';
 import { lifeFile, lifeBusy, refreshLife } from '../info/TaskList.tsx';
 import { pendingFile, lifeView, setChoreDone, setHabitDone } from '../rice/life.ts';
 
@@ -16,20 +17,21 @@ export const HAIR = withAlpha(C.overlay, 0.55);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Mono caps label (Text with letterSpacing; strike via Pango markup like font.strikeout). */
-export function M({ t, color = C.text, size = F.base, bold, ls = 1, strike, flex, right, lines = 1 }: { t: string; color?: string; size?: number; bold?: boolean; ls?: number; strike?: boolean; flex?: boolean; right?: boolean; lines?: number }) {
+export function M({ t, color = C.text, size = F.base, bold, ls = 1, strike, flex, right, lines = 1, dy = 0 }: { t: string; color?: string; size?: number; bold?: boolean; ls?: number; strike?: boolean; flex?: boolean; right?: boolean; lines?: number; dy?: number }) {
   return (
-    <Text markup={strike} numberOfLines={lines} style={{ color, fontFamily: F.mono, fontSize: size, fontWeight: bold ? 'bold' : 'normal', letterSpacing: ls, flexGrow: flex ? 1 : 0, flexShrink: flex ? 1 : 0, textAlign: right ? 'right' : 'left' }}>
+    <Text markup={strike} numberOfLines={lines} style={{ color, fontFamily: F.mono, fontSize: size, fontWeight: bold ? 'bold' : 'normal', letterSpacing: ls, flexGrow: flex ? 1 : 0, flexShrink: flex ? 1 : 0, textAlign: right ? 'right' : 'left', transform: dy ? { translateY: dy } : undefined }}>
       {strike ? `<s>${esc(t)}</s>` : t}
     </Text>
   );
 }
 
 /** KIconBtn: tinted SVG (icon-4) in a 20px hit box, hover = overlay fill. */
-export function KIconBtn({ icon, tint = C.text, onPress, hidden }: { icon: string; tint?: string; onPress: () => void; hidden?: boolean }) {
+export function KIconBtn({ icon, tint = C.text, onPress, hidden, dy = 0 }: { icon: string; tint?: string; onPress: () => void; hidden?: boolean; dy?: number }) {
   const [hov, setHov] = useState(false);
   return (
     <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hov && !hidden ? C.overlay : 'transparent', opacity: hidden ? 0 : 1 }}>
-      <TintIcon src={iconsPath + icon} color={tint} size={12} />
+      {/* dy: Qt's fractional y; the hover box snaps, the ColorOverlay texture samples between rows */}
+      <TintIcon src={iconsPath + icon} color={tint} size={12} fy={dy} />
     </Pressable>
   );
 }
@@ -94,17 +96,18 @@ export function HabitsList({ height }: { height: number }) {
 
 // ---- chores compartment (LimboDashboard.qml col 2) -------------------------
 const durationHint = (c: any) => { const m = Number(c ? c.duration : 0); return Number.isFinite(m) && m > 0 ? Math.round(m) + 'm' : ''; };
-export function ChoresPane({ height }: { height: number }) {
+// dy: Qt's fractional y of the pane (habits take (h - 1) * 0.5); its texts draw there, its edges snap.
+export function ChoresPane({ height, dy = 0 }: { height: number; dy?: number }) {
   const { v, busy } = useLife();
   const chores = v.todayChores;
   const pending = chores.filter((c: any) => !c.done).length;
   return (
     <View style={{ height }}>
       <View style={{ height: 38, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 8 }}>
-        <M t="CHORES" color={C.muted} size={F.small} bold ls={2} />
+        <M t="CHORES" color={C.muted} size={F.small} bold ls={2} dy={dy} />
         <View style={{ width: 10 }} />
-        <M t={`${pending}/${chores.length}`} color={pending > 0 ? C.orange : C.green} size={F.small} bold flex />
-        <KIconBtn icon="kl-repeat.svg" tint={busy ? C.muted : C.subtext} onPress={() => void refreshLife()} />
+        <M t={`${pending}/${chores.length}`} color={pending > 0 ? C.orange : C.green} size={F.small} bold flex dy={dy} />
+        <KIconBtn icon="kl-repeat.svg" tint={busy ? C.muted : C.subtext} onPress={() => void refreshLife()} dy={dy} />
       </View>
       <Hair />
       <View style={{ flex: 1 }}>
@@ -112,12 +115,12 @@ export function ChoresPane({ height }: { height: number }) {
           {chores.map((c: any) => (
             <View key={c.id} style={{ height: 36, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6 }}>
               <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, backgroundColor: c.done ? C.green : C.orange }} />
-              <M t={String(c.title || 'untitled chore').toUpperCase()} color={c.done ? C.subtext : C.text} strike={!!c.done} flex />
+              <M t={String(c.title || 'untitled chore').toUpperCase()} color={c.done ? C.subtext : C.text} strike={!!c.done} flex dy={dy} />
               <View style={{ width: 10 }} />
-              <M t={[c.done ? 'DONE' : 'TODO', durationHint(c)].filter(Boolean).join(' ')} color={c.done ? C.green : C.orange} size={F.small} />
+              <M t={[c.done ? 'DONE' : 'TODO', durationHint(c)].filter(Boolean).join(' ')} color={c.done ? C.green : C.orange} size={F.small} dy={dy} />
               <View style={{ width: 8 }} />
               {/* user intent -> never gate clicks on Life.busy: optimistic, batched */}
-              <KIconBtn icon={c.done ? 'kl-x.svg' : 'kl-check-circle.svg'} tint={c.done ? C.subtext : C.green} onPress={() => setChoreDone(c.id, !c.done)} />
+              <KIconBtn icon={c.done ? 'kl-x.svg' : 'kl-check-circle.svg'} tint={c.done ? C.subtext : C.green} onPress={() => setChoreDone(c.id, !c.done)} dy={dy} />
               {pendingFor('chore-done', c.id) ? <View style={{ position: 'absolute', left: 6, top: 5, width: 4, height: 4, backgroundColor: C.subtext, opacity: 0.55 }} /> : null}
               <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: HAIR }} />
             </View>
@@ -220,19 +223,33 @@ function NavBtn({ glyph, onPress }: { glyph: string; onPress: () => void }) {
     </Pressable>
   );
 }
-function DayCell({ c, w, h, onPress }: { c: any; w: number; h: number; onPress: () => void }) {
+// Qt Grid cell at fractional x (cells are (gridW - 8) / 7 wide). Its unrounded rectangles (radius 0,
+// no antialiasing) cover the pixels whose centres fall inside: [ceil(x - 0.5), ceil(x + w - 0.5)).
+
+// Qt Row of Texts, each gridW / 7 wide and centred: the label sits at its fractional cell centre.
+function WeekdayLabel({ d, i, w }: { d: string; i: number; w: number }) {
+  const W = Math.round(w), x = centred(i * w + w / 2, W);
+  return (
+    <View style={{ position: 'absolute', left: x.at, top: 0, width: W, alignItems: 'center', transform: x.shift ? { translateX: x.shift } : undefined }}>
+      <M t={d} color={C.muted} size={10} />
+    </View>
+  );
+}
+function DayCell({ c, x, y, w, h, onPress }: { c: any; x: number; y: number; w: number; h: number; onPress: () => void }) {
   const [hov, setHov] = useState(false);
-  if (!c.inMonth) return <View style={{ width: w, height: h }} />;
+  if (!c.inMonth) return null;
+  const [L, R] = qtSpan(x, w);
   const bg = c.isSelected ? C.text : hov ? withAlpha(C.overlay, 0.5) : C.base;
   const fg = c.isSelected ? C.base : c.isToday ? C.green : c.isPast ? C.muted : C.text;
+  const tx = pinned(x + 5 - L);
+  const n = Math.min(c.count || 0, 3);
+  const dotsX = x + w - 4 - (n * 4 + (n - 1) * 2);
   return (
-    <Pressable onPress={onPress} onHoverChange={setHov} style={{ width: w, height: h, backgroundColor: bg, borderWidth: c.isToday ? 1 : 0, borderColor: c.isSelected ? C.base : C.green }}>
-      <View style={{ position: 'absolute', left: 5, top: 3 }}>
+    <Pressable onPress={onPress} onHoverChange={setHov} style={{ position: 'absolute', left: L, top: y, width: R - L, height: h, backgroundColor: bg, borderWidth: c.isToday ? 1 : 0, borderColor: c.isSelected ? C.base : C.green }}>
+      <View style={{ position: 'absolute', left: tx.at, top: 3, transform: tx.shift ? { translateX: tx.shift } : undefined }}>
         <Text style={{ color: fg, fontFamily: F.mono, fontSize: 10, fontWeight: c.isToday || c.isSelected ? 'bold' : 'normal' }}>{String(c.day)}</Text>
       </View>
-      <View style={{ position: 'absolute', right: 4, bottom: 4, flexDirection: 'row', gap: 2 }}>
-        {Array.from({ length: Math.min(c.count || 0, 3) }, (_, i) => <View key={i} style={{ width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
-      </View>
+      {Array.from({ length: n }, (_, i) => <View key={i} style={{ position: 'absolute', left: qtSnap(dotsX + i * 6) - L, top: h - 8, width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
     </Pressable>
   );
 }
@@ -277,12 +294,12 @@ export function AppointmentsCalendar({ width, height, nowMs }: { width: number; 
           </View>
         </View>
         <View style={{ height: 14, flexDirection: 'row' }}>
-          {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d) => (
-            <View key={d} style={{ width: gridW / 7, alignItems: 'center' }}><M t={d} color={C.muted} size={10} /></View>
+          {['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'].map((d, i) => (
+            <WeekdayLabel key={d} d={d} i={i} w={gridW / 7} />
           ))}
         </View>
-        <View style={{ width: gridW, height: 6 * cellH + 2, backgroundColor: C.overlay, padding: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 1 }}>
-          {cells.map((c: any, i) => <DayCell key={i} c={c} w={cellW} h={cellH} onPress={() => setSel(sel === c.key ? '' : c.key)} />)}
+        <View style={{ width: gridW, height: 6 * cellH + 2, backgroundColor: C.overlay }}>
+          {cells.map((c: any, i) => <DayCell key={i} c={c} x={1 + (i % 7) * (cellW + 1)} y={1 + Math.floor(i / 7) * (cellH + 1)} w={cellW} h={cellH} onPress={() => setSel(sel === c.key ? '' : c.key)} />)}
         </View>
       </View>
       <Hair c={C.text} h={2} />

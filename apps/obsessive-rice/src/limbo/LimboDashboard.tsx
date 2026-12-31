@@ -46,20 +46,26 @@ function Seg({ label, active, activeColor, width, onPress, display }: { label: s
 /** Tabs + screen arrows in col 4's top-right corner (no full-width header). */
 function Chrome({ tab, setTab }: { tab: string; setTab: (t: string) => void }) {
   useStore(limboScreensFile, (s) => s.data.screens);
+  // Qt: a 6 * 28 tab strip, a 1px rule, two 26px screen buttons; each item i > 0 draws its
+  // 1px separator INSIDE its own width (text centred over all 28 / 26), and the chrome's
+  // left border overlays the first tab.
+  const sep = <View style={{ position: 'absolute', left: 0, top: 0, width: 1, height: 26, backgroundColor: C.overlay }} />;
   const segs = TABS.map((t, i) => (
-    <View key={t.tab} style={{ flexDirection: 'row' }}>
-      {i > 0 ? <View style={{ width: 1, height: 26, backgroundColor: C.overlay }} /> : null}
-      <Seg label={t.num} display active={tab === t.tab} activeColor={C.red} width={i > 0 ? 27 : 28} onPress={() => setTab(t.tab)} />
+    <View key={t.tab} style={{ width: 28, height: 26 }}>
+      {i > 0 ? sep : null}
+      <Seg label={t.num} display active={tab === t.tab} activeColor={C.red} width={28} onPress={() => setTab(t.tab)} />
     </View>
   ));
   return (
     <View style={{ position: 'absolute', top: 0, right: 0, height: 26, flexDirection: 'row', backgroundColor: C.base }}>
-      <View style={{ width: 1, height: 26, backgroundColor: C.overlay }} />
+      {sep}
       {segs}
       <View style={{ width: 1, height: 26, backgroundColor: C.overlay }} />
       <Seg label="←" active={peekCoversRole('laptop')} activeColor={C.text} width={26} onPress={() => toggleScreenRole('laptop')} />
-      <View style={{ width: 1, height: 26, backgroundColor: C.overlay }} />
-      <Seg label="→" active={peekCoversRole('main')} activeColor={C.text} width={25} onPress={() => toggleScreenRole('main')} />
+      <View style={{ width: 26, height: 26 }}>
+        {sep}
+        <Seg label="→" active={peekCoversRole('main')} activeColor={C.text} width={26} onPress={() => toggleScreenRole('main')} />
+      </View>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
     </View>
   );
@@ -160,7 +166,7 @@ function General({ width, height }: { width: number; height: number }) {
       <View style={{ width: col2, height }}>
         <HabitsList height={habitsH} />
         <Hair />
-        <ChoresPane height={height - habitsH - 1} />
+        <ChoresPane height={height - habitsH - 1} dy={(height - 1) * 0.5 - habitsH} />
       </View>
       <VRule />
       <View style={{ width: col3, height }}>
