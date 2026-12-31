@@ -9,7 +9,8 @@ import { fontsChanged } from '@react-shell/core';
 const libc = dlopen('libc.so.6', { setenv: { args: [FFIType.cstring, FFIType.cstring, FFIType.i32], returns: FFIType.i32 } });
 const cstr = (s: string) => Buffer.from(s + '\0');
 // REACT_SHELL_TEXT_METRICS=qt: Qt Quick's text metrics (fractional widths, unsnapped baselines).
-for (const [k, v] of [['REACT_SHELL_TEXT_AA', 'qt'], ['REACT_SHELL_TEXT_HINT', 'none'], ['REACT_SHELL_TEXT_METRICS', 'qt']] as const) {
+// REACT_SHELL_LAYOUT_CENTER=qt: centred children land where Qt's anchors.centerIn puts them.
+for (const [k, v] of [['REACT_SHELL_TEXT_AA', 'qt'], ['REACT_SHELL_TEXT_HINT', 'none'], ['REACT_SHELL_TEXT_METRICS', 'qt'], ['REACT_SHELL_LAYOUT_CENTER', 'qt']] as const) {
   libc.symbols.setenv(cstr(k), cstr(v), 0);
   process.env[k] ??= v;
 }

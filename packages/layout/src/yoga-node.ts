@@ -221,6 +221,43 @@ export function defaultTextMeasure(
   };
 }
 
+/**
+ * REACT_SHELL_LAYOUT_CENTER=qt: a centred child sits where Qt's anchors.centerIn puts it,
+ * qRound(hcenter(parent) - hcenter(child)), an odd size keeping its centre on a pixel
+ * (alignWhenCentered). Yoga rounds the half pixel the other way (up, or down for text).
+ */
+let qtCenteringOn: boolean | undefined;
+const qtCentering = () => (qtCenteringOn ??= process.env.REACT_SHELL_LAYOUT_CENTER === 'qt');
+const qtHalf = (v: number) => (Math.trunc(v) % 2 ? (v + 1) / 2 : v / 2);
+const qRound = (v: number) => (v >= 0 ? Math.trunc(v + 0.5) : Math.trunc(v - 0.5));
+
+function qtCentredAxes(parent: YogaNode, child: YogaNode): [x: boolean, y: boolean] {
+  if (child.getPositionType() === PositionType.Absolute) return [false, false];
+  const dir = parent.getFlexDirection();
+  const row = dir === FlexDirection.Row || dir === FlexDirection.RowReverse;
+  const self = child.getAlignSelf();
+  const cross = (self === Align.Auto ? parent.getAlignItems() : self) === Align.Center;
+  let main = false;
+  if (parent.getJustifyContent() === Justify.Center) {
+    let inFlow = 0;
+    for (let i = 0; i < parent.getChildCount(); i++) {
+      const c = parent.getChild(i);
+      if (c.getPositionType() !== PositionType.Absolute && c.getDisplay() !== Display.None) inFlow++;
+    }
+    main = inFlow === 1;
+  }
+  const [x, y] = row ? [main, cross] : [cross, main];
+  const free = (a: Edge, b: Edge) => child.getComputedMargin(a) === 0 && child.getComputedMargin(b) === 0;
+  return [x && free(Edge.Left, Edge.Right), y && free(Edge.Top, Edge.Bottom)];
+}
+
+function qtCentre(parent: YogaNode, start: Edge, end: Edge, parentSize: number, size: number, yoga: number): number {
+  const lead = parent.getComputedPadding(start) + parent.getComputedBorder(start);
+  const inner = parentSize - lead - parent.getComputedPadding(end) - parent.getComputedBorder(end);
+  const qt = lead + qRound(qtHalf(inner) - qtHalf(size));
+  return Math.abs(qt - yoga) <= 1 ? qt : yoga;
+}
+
 export class LayoutNode<TData = unknown> {
   readonly id: string;
   data: TData;
@@ -409,10 +446,15 @@ export class LayoutNode<TData = unknown> {
 
   private syncLayoutTree(parentAbsX: number, parentAbsY: number): void {
     const yn = this.yogaNode;
-    const localX = sanitizeNumber(yn.getComputedLeft());
-    const localY = sanitizeNumber(yn.getComputedTop());
+    let localX = sanitizeNumber(yn.getComputedLeft());
+    let localY = sanitizeNumber(yn.getComputedTop());
     const width = sanitizeNumber(yn.getComputedWidth());
     const height = sanitizeNumber(yn.getComputedHeight());
+    if (qtCentering() && this.parent) {
+      const [cx, cy] = qtCentredAxes(this.parent.yogaNode, yn);
+      if (cx) localX = qtCentre(this.parent.yogaNode, Edge.Left, Edge.Right, sanitizeNumber(this.parent.yogaNode.getComputedWidth()), width, localX);
+      if (cy) localY = qtCentre(this.parent.yogaNode, Edge.Top, Edge.Bottom, sanitizeNumber(this.parent.yogaNode.getComputedHeight()), height, localY);
+    }
     const x = parentAbsX + localX;
     const y = parentAbsY + localY;
 
