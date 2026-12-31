@@ -593,11 +593,12 @@ export class ShellNode {
   }
 
   /** Qt's Text implicitWidth for unwrapped text: the fractional advance, the last glyph's
-   * overhang and the spacing after the last letter (Qt keeps fractions; it rounds only heights). */
+   * overhang and the spacing after the last letter (the native width counts it; Qt keeps
+   * fractions, it rounds only heights). */
   qtWidth(options: TextLayoutOptions, text = this.textContent): number {
     const { font } = this.resolveTextStyle();
     const size = measureText(text, font, options);
-    return (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0);
+    return size.exactWidth ?? size.width;
   }
 
   private measure(width: number, widthMode: WidthMode) {
@@ -639,7 +640,7 @@ export class ShellNode {
     this.inkHeight = Math.ceil(size.height);
     // Qt's Text implicitWidth (see qtWidth) while the text is on unwrapped lines.
     let measured = this.qtText() && options.maxWidth === undefined
-      ? (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0)
+      ? (size.exactWidth ?? size.width)
       : Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);

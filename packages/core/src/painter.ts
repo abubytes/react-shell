@@ -114,7 +114,7 @@ function qtElide(text: string, font: ReturnType<ShellNode['resolveTextStyle']>['
   const unbounded = { maxLines: 1, ellipsize: false, align: 'left' as const };
   const advance = (t: string) => {
     const m = measureText(t, font, unbounded);
-    return (m.exactWidth ?? m.width) + Math.max(0, font.letterSpacing || 0);
+    return m.exactWidth ?? m.width;
   };
   if (text.includes('\n') || advance(text) <= maxWidth) return undefined;
   const chars = Array.from(text);
