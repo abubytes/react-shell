@@ -105,7 +105,7 @@ function ModeCell({ label, active, enabled, w, onPress }: { label: string; activ
   );
 }
 /** A QML Rectangle's border: drawn over the children, which it does not inset. */
-const Frame = ({ color }: { color: string }) => <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: color }} />;
+const Frame = ({ color }: { color: string }) => <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: color }} />;
 function HeadsetCard({ d, width }: { d: any; width: number }) {
   const on = !!d.connected, audioMode = !!d.hq, micMode = !!d.hfp, muted = !!d.muted, volume = Number(d.volume) || 0;
   const inner = width - 16, volW = inner - 81, railW = Math.max(0, volW - 52);

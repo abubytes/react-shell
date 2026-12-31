@@ -51,6 +51,8 @@ function bubble(path: ShellNode[], handler: string, event: ShellEvent): void {
 function hitNode(node: ShellNode, x: number, y: number, path: ShellNode[]): boolean {
   const style = node.style;
   if (style.display === 'none' || (style.opacity ?? 1) < 0.004) return false;
+  // as in inputRegion: "none" is never hit, "box-none" only through its children
+  if (node.props.pointerEvents === 'none') return false;
   const rect = node.rect;
 
   const t = style.transform;
@@ -78,8 +80,8 @@ function hitNode(node: ShellNode, x: number, y: number, path: ShellNode[]): bool
       }
     }
   }
-  if (inside) path.push(node);
-  return inside;
+  if (inside && node.props.pointerEvents !== 'box-none') path.push(node);
+  return inside && node.props.pointerEvents !== 'box-none';
 }
 
 /** Nodes under a point, deepest first. */

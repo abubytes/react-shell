@@ -268,7 +268,7 @@ function Card({ sw, sh, s }: { sw: number; sh: number; s: LState }) {
 
   return (
     <View
-      style={{ position: 'absolute', left: x, top: y, width: CARD_W, height: CARD_H, backgroundColor: C.base, borderWidth: 1, borderColor: C.border }}
+      style={{ position: 'absolute', left: x, top: y, width: CARD_W, height: CARD_H, backgroundColor: C.base }}
       onPointerMove={(e) => { if (drag.current) patch({ x: Math.max(0, Math.min(maxX, e.x - drag.current.dx)), y: Math.max(0, Math.min(maxY, e.y - drag.current.dy)) }); }}
       onPointerUp={() => { drag.current = null; }}
     >
@@ -424,6 +424,8 @@ function Card({ sw, sh, s }: { sw: number; sh: number; s: LState }) {
           <Text style={{ position: 'absolute', right: 0, bottom: 0, ...mono(F.small, C.muted) }}>type an app to find its window   ↑↓ pick   ⏎ go   Super+W/esc hide</Text>
         </View>
       </View>
+      {/* QML Rectangle border: over the content, which it does not inset */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: C.border }} />
     </View>
   );
 }
