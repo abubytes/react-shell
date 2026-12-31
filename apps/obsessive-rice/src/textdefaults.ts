@@ -10,7 +10,8 @@ const libc = dlopen('libc.so.6', { setenv: { args: [FFIType.cstring, FFIType.cst
 const cstr = (s: string) => Buffer.from(s + '\0');
 // REACT_SHELL_TEXT_METRICS=qt: Qt Quick's text metrics (fractional widths, unsnapped baselines).
 // REACT_SHELL_LAYOUT_CENTER=qt: centred children land where Qt's anchors.centerIn puts them.
-for (const [k, v] of [['REACT_SHELL_TEXT_AA', 'qt'], ['REACT_SHELL_TEXT_HINT', 'none'], ['REACT_SHELL_TEXT_METRICS', 'qt'], ['REACT_SHELL_LAYOUT_CENTER', 'qt']] as const) {
+// REACT_SHELL_TEXT_ROUND=xy: text boxes snap to the nearest pixel (Qt layouts), not down (Yoga).
+for (const [k, v] of [['REACT_SHELL_TEXT_AA', 'qt'], ['REACT_SHELL_TEXT_HINT', 'none'], ['REACT_SHELL_TEXT_METRICS', 'qt'], ['REACT_SHELL_LAYOUT_CENTER', 'qt'], ['REACT_SHELL_TEXT_ROUND', 'xy']] as const) {
   libc.symbols.setenv(cstr(k), cstr(v), 0);
   process.env[k] ??= v;
 }

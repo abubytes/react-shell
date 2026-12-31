@@ -247,6 +247,8 @@ export function defaultTextMeasure(
  * qRound(hcenter(parent) - hcenter(child)), an odd size keeping its centre on a pixel
  * (alignWhenCentered). Yoga rounds the half pixel the other way (up, or down for text).
  */
+let textRoundAxes: string | undefined;
+const textRound = () => (textRoundAxes ??= process.env.REACT_SHELL_TEXT_ROUND ?? '');
 let qtCenteringOn: boolean | undefined;
 const qtCentering = () => (qtCenteringOn ??= process.env.REACT_SHELL_LAYOUT_CENTER === 'qt');
 const qtHalf = (v: number) => (Math.trunc(v) % 2 ? (v + 1) / 2 : v / 2);
@@ -499,8 +501,10 @@ export class LayoutNode<TData = unknown> {
     const text = this.measured;
     const fracW = !inexactEquals(Math.round(exactWidth), exactWidth);
     const fracH = !inexactEquals(Math.round(exactHeight), exactHeight);
-    let localX = roundToPixelGrid(left, false, text);
-    let localY = roundToPixelGrid(top, false, text);
+    // Yoga floors a measured box; REACT_SHELL_TEXT_ROUND rounds it (x, y or xy), as Qt's
+    // layouts snap their items to the nearest pixel.
+    let localX = roundToPixelGrid(left, false, text && !textRound().includes('x'));
+    let localY = roundToPixelGrid(top, false, text && !textRound().includes('y'));
     const width =
       roundToPixelGrid(absLeft + exactWidth, text && fracW, text && !fracW) - roundToPixelGrid(absLeft, false, text);
     const height =
