@@ -81,6 +81,11 @@ export function jsonFile<T>(path: string, defaults: T, pollMs = 0): Store<FileSt
 
 /** Run a command, resolve stdout (never rejects; '' on failure). */
 export async function runCmd(argv: string[], opts: { env?: Record<string, string>; timeoutMs?: number } = {}): Promise<string> {
+  return (await runCmdCode(argv, opts)).out;
+}
+
+/** runCmd plus the exit code (-1 when it could not run). */
+export async function runCmdCode(argv: string[], opts: { env?: Record<string, string>; timeoutMs?: number } = {}): Promise<{ out: string; code: number }> {
   try {
     const p = Bun.spawn(argv, {
       stdout: 'pipe',
@@ -94,10 +99,10 @@ export async function runCmd(argv: string[], opts: { env?: Record<string, string
     clearTimeout(kill);
     // Like the QML Process onExited handlers, a failure only logs (to stderr).
     if (code !== 0 && process.env.RICE_PORT_DEBUG === '1') console.error(`[cmd] ${argv[0]} exit ${code}`);
-    return out;
+    return { out, code };
   } catch (e) {
     if (process.env.RICE_PORT_DEBUG === '1') console.error(`[cmd] ${argv[0]} failed: ${e}`);
-    return '';
+    return { out: '', code: -1 };
   }
 }
 
@@ -105,7 +110,7 @@ export async function runCmd(argv: string[], opts: { env?: Record<string, string
 export function pollCmd<T extends object>(
   initial: T,
   argv: () => string[] | null,
-  parse: (stdout: string, prev: T) => T,
+  parse: (stdout: string, prev: T, exitCode: number) => T,
   ms: number,
   opts: { env?: Record<string, string>; wallClock?: boolean } = {},
 ): Store<T> {
@@ -115,10 +120,10 @@ export function pollCmd<T extends object>(
       const cmd = argv();
       if (!cmd || running) return;
       running = true;
-      const out = await runCmd(cmd, { env: opts.env });
+      const { out, code } = await runCmdCode(cmd, { env: opts.env });
       running = false;
       try {
-        store.set(parse(out, store.get()));
+        store.set(parse(out, store.get(), code));
       } catch {}
     };
     void tick();

@@ -17,7 +17,7 @@ import { Config } from '../rice/env.ts';
 const Rule = ({ color = C.border, my = 0 }: { color?: string; my?: number }) => <View style={{ height: 1, backgroundColor: color, marginVertical: my }} />;
 const Col = ({ gap, children }: { gap: number; children: ReactNode }) => <View style={{ gap }}>{children}</View>;
 const Row = ({ gap = 8, children, style }: { gap?: number; children: ReactNode; style?: any }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap, ...style }}>{children}</View>;
-const Fill = ({ children }: { children?: ReactNode }) => <View style={{ flex: 1, minWidth: 0 }}>{children}</View>;
+const Fill = ({ children, gap = 0 }: { children?: ReactNode; gap?: number }) => <View style={{ flex: 1, minWidth: 0, gap }}>{children}</View>;
 const Title = ({ children, family = F.sans, size = F.title }: { children: ReactNode; family?: string; size?: number }) => <T color={C.text} family={family} size={size} weight="bold">{children}</T>;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -74,7 +74,7 @@ export function WeatherPopup() {
     <Col gap={10}>
       <Row gap={10}>
         <TintIcon src={v.icon} color={v.color} size={28} opacity={w.available ? 1 : 0.65} />
-        <Fill>
+        <Fill gap={1}>
           <T color={C.text} family={F.sans} size={F.title} weight="bold" lines={1}>{Config.weatherCity}</T>
           <T color={w.available ? C.subtext : C.red} family={F.sans} size={F.base} lines={1}>{w.available ? weatherCondition(w.code) : w.lastError || 'Weather unavailable'}</T>
         </Fill>
