@@ -1,6 +1,6 @@
 // TopBar.qml: one per non-info screen. Left bar (laptop/Drift) and right bar (main)
 // share the pills, window list and tint zone, and differ in the right cluster.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Surface, Text, View } from '@react-shell/core';
 import { useApps, useIcon, useStore } from '@react-shell/services';
 import { C, F, S, luma, zoneColor } from '../theme.ts';
@@ -39,7 +39,7 @@ const exists = (p: string) => {
   }
 };
 
-function Pill({ num, w, slot, iconOnly, active, occupied }: { num: number; w: Workstation | null; slot: number; iconOnly: boolean; active: boolean; occupied: boolean }) {
+function Pill({ num, w, slot, iconOnly, active, occupied, stuckLeft }: { num: number; w: Workstation | null; slot: number; iconOnly: boolean; active: boolean; occupied: boolean; stuckLeft: boolean }) {
   const meta = slotPresentation(w, slot);
   const named = meta.label !== '';
   const src = exists(meta.iconPrimary) ? meta.iconPrimary : exists(meta.iconFallback) ? meta.iconFallback : '';
@@ -54,11 +54,11 @@ function Pill({ num, w, slot, iconOnly, active, occupied }: { num: number; w: Wo
       style={{
         height: S.barHeight,
         minWidth: S.barHeight,
-        paddingHorizontal: soloIcon || !named ? 0 : S.padding,
+        paddingHorizontal: soloIcon || (!named && !stuckLeft) ? 0 : S.padding,
         backgroundColor: active ? C.text : 'transparent',
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: soloIcon || !named ? 'center' : 'flex-start',
+        justifyContent: soloIcon || (!named && !stuckLeft) ? 'center' : 'flex-start',
       }}
     >
       {soloIcon ? icon(20) : (
@@ -80,8 +80,19 @@ function Pill({ num, w, slot, iconOnly, active, occupied }: { num: number; w: Wo
   );
 }
 
-function Pills({ screenName, activeWs, w, iconOnly }: { screenName: string; activeWs: number; w: Workstation | null; iconOnly: boolean }) {
+function Pills({ screenName, activeWs, w, first, iconOnly }: { screenName: string; activeWs: number; w: Workstation | null; first: Workstation | null; iconOnly: boolean }) {
   const clients = useStore(hypr, (s) => s.clients);
+  // PillBox.qml flips its Row from anchors.left (named) to horizontalCenter (digit). Qt binds the
+  // new horizontalCenter while left is still set, refuses it (left + horizontalCenter conflict),
+  // then drops left: the digit stays at the left padding. Every slot starts on the first
+  // workstation (Workstations.workstationForWorkspace falls back to list[0] until the active
+  // workspace is known), so a slot named there, or named at any time since, keeps its digit left.
+  const wasLeft = useRef<boolean[] | null>(null);
+  const leftNow = (ws: Workstation | null, i: number) => {
+    const m = slotPresentation(ws, i + 1);
+    return m.label !== '' && !(iconOnly && (m.iconPrimary || m.iconFallback));
+  };
+  if (!wasLeft.current && first) wasLeft.current = Array.from({ length: 10 }, (_, i) => leftNow(first, i));
   const occupied = useMemo(() => {
     const set: Record<number, true> = {};
     for (const c of clients) if (c.monitorName === screenName && c.workspace > 0) set[baseWorkspace(c.workspace)] = true;
@@ -97,7 +108,10 @@ function Pills({ screenName, activeWs, w, iconOnly }: { screenName: string; acti
     const occ = occupied[num] === true;
     // Timeline.allowedWorkspaceIds is not ported: every workspace counts as allowed.
     if (!active && !occ && label === '') continue;
-    out.push(<Pill key={num} num={num} w={w} slot={i + 1} iconOnly={iconOnly} active={active} occupied={occ} />);
+    const left = leftNow(w, i);
+    if (left && wasLeft.current) wasLeft.current[i] = true;
+    const stuckLeft = !left && !!wasLeft.current?.[i];
+    out.push(<Pill key={num} num={num} w={w} slot={i + 1} iconOnly={iconOnly} active={active} occupied={occ} stuckLeft={stuckLeft} />);
   }
   return <View style={{ flexDirection: 'row', height: S.barHeight }}>{out}</View>;
 }
@@ -280,7 +294,7 @@ export function TopBar({ output, role }: { output: string; role: string }) {
       <View style={{ width: '100%', height: S.barHeight, flexDirection: 'row', backgroundColor: C.base }}>
         {/* 1px bottom border, under the cells as in TopBar.qml (pills and the tint zone cover it) */}
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay }} />
-        <Pills screenName={output} activeWs={activeWs} w={w} iconOnly={isLeft} />
+        <Pills screenName={output} activeWs={activeWs} w={w} first={list[0] ?? null} iconOnly={isLeft} />
         <View style={{ width: 6, height: S.barHeight }} />
         <View
           style={{ flex: 1, height: S.barHeight, backgroundColor: zone, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }}
