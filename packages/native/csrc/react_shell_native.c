@@ -2204,8 +2204,9 @@ RS_API void rs_draw_shadow(rs_display_t *d, int32_t sid, double x, double y, dou
 typedef struct {
   double size, max_w, max_h, line_height, letter_spacing;
   int32_t weight, align, ellipsize, max_lines;
+  int32_t aa, unused; /* aa: 0 REACT_SHELL_TEXT_AA, 1 gray, 2 subpixel */
 } text_params; /* hashed as bytes: no padding */
-_Static_assert(sizeof(text_params) == 5 * 8 + 4 * 4, "text_params has padding");
+_Static_assert(sizeof(text_params) == 5 * 8 + 6 * 4, "text_params has padding");
 
 typedef struct {
   char *key; /* params, font\0, text\0 */
@@ -2215,19 +2216,22 @@ typedef struct {
   double w, h, baseline;
 } text_entry;
 
-static __thread PangoContext *t_pango;
+static __thread PangoContext *t_pango[3]; /* by text_params.aa */
 static __thread text_entry *t_text; /* TEXT_SETS * TEXT_WAYS */
 static __thread uint64_t t_text_tick;
 
-static PangoContext *pango_ctx(void) {
-  if (t_pango) return t_pango;
-  t_pango = pango_font_map_create_context(pango_cairo_font_map_get_default());
+static PangoContext *pango_ctx(int aa_mode) {
+  if (aa_mode < 0 || aa_mode > 2) aa_mode = 0;
+  if (t_pango[aa_mode]) return t_pango[aa_mode];
+  PangoContext *ctx = t_pango[aa_mode] = pango_font_map_create_context(pango_cairo_font_map_get_default());
   cairo_font_options_t *fo = cairo_font_options_create();
   /* Gray by default: text may sit on a transparent background, where subpixel
    * coverage would leave colour fringes in the alpha. REACT_SHELL_TEXT_AA=subpixel
-   * opts in for apps whose text sits on opaque fills (as Qt draws it there). */
+   * opts in for apps whose text sits on opaque fills (as Qt draws it there); =qt is
+   * subpixel too, with the painter asking for gray per text where Qt draws it gray. */
   const char *aa = getenv("REACT_SHELL_TEXT_AA");
-  if (aa && strcmp(aa, "subpixel") == 0) {
+  int subpixel = aa_mode ? aa_mode == 2 : aa && (strcmp(aa, "subpixel") == 0 || strcmp(aa, "qt") == 0);
+  if (subpixel) {
     cairo_font_options_set_antialias(fo, CAIRO_ANTIALIAS_SUBPIXEL);
     cairo_font_options_set_subpixel_order(fo, CAIRO_SUBPIXEL_ORDER_RGB);
   } else {
@@ -2240,10 +2244,10 @@ static PangoContext *pango_ctx(void) {
   cairo_font_options_set_hint_style(fo, hint && strcmp(hint, "none") == 0 ? CAIRO_HINT_STYLE_NONE : CAIRO_HINT_STYLE_SLIGHT);
   /* Unhinted advances: layout is identical at any scale, and measure == draw. */
   cairo_font_options_set_hint_metrics(fo, CAIRO_HINT_METRICS_OFF);
-  pango_cairo_context_set_font_options(t_pango, fo);
+  pango_cairo_context_set_font_options(ctx, fo);
   cairo_font_options_destroy(fo);
-  pango_context_set_round_glyph_positions(t_pango, FALSE);
-  return t_pango;
+  pango_context_set_round_glyph_positions(ctx, FALSE);
+  return ctx;
 }
 
 static void text_entry_clear(text_entry *e) {
@@ -2253,25 +2257,13 @@ static void text_entry_clear(text_entry *e) {
 }
 
 static PangoLayout *layout_create(const char *text, const char *font, const text_params *p) {
-  PangoLayout *l = pango_layout_new(pango_ctx());
+  PangoLayout *l = pango_layout_new(pango_ctx(p->aa));
   PangoFontDescription *fd = pango_font_description_new();
   pango_font_description_set_family(fd, font);
   pango_font_description_set_absolute_size(fd, p->size * PANGO_SCALE);
   pango_font_description_set_weight(fd, (PangoWeight)p->weight);
   pango_layout_set_font_description(l, fd);
   pango_font_description_free(fd);
-  if (p->line_height > 0 || p->letter_spacing != 0) {
-    PangoAttrList *attrs = pango_attr_list_new();
-    if (p->line_height > 0) {
-      double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
-      pango_attr_list_insert(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
-    }
-    if (p->letter_spacing != 0)
-      pango_attr_list_insert(attrs,
-                             pango_attr_letter_spacing_new((int)(p->letter_spacing * PANGO_SCALE)));
-    pango_layout_set_attributes(l, attrs);
-    pango_attr_list_unref(attrs);
-  }
   if (p->max_w > 0) {
     /* Breaking lines, Pango counts the spacing after the last letter, which extents leave out.
      * Without room for it, text wouldn't fit its own measured width. */
@@ -2293,6 +2285,21 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
   /* A leading U+0001 marks Pango markup (Text's `markup` prop); the rest is plain text. */
   if (text[0] == '\x01') pango_layout_set_markup(l, text + 1, -1);
   else pango_layout_set_text(l, text, -1);
+  /* After the text: markup replaces the layout's attributes, so the line height and
+   * spacing go into whatever list it left. */
+  if (p->line_height > 0 || p->letter_spacing != 0) {
+    PangoAttrList *had = pango_layout_get_attributes(l);
+    PangoAttrList *attrs = had ? pango_attr_list_copy(had) : pango_attr_list_new();
+    if (p->line_height > 0) {
+      double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
+      pango_attr_list_insert_before(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
+    }
+    if (p->letter_spacing != 0)
+      pango_attr_list_insert_before(attrs,
+                                    pango_attr_letter_spacing_new((int)(p->letter_spacing * PANGO_SCALE)));
+    pango_layout_set_attributes(l, attrs);
+    pango_attr_list_unref(attrs);
+  }
   return l;
 }
 
@@ -2359,11 +2366,137 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
   return e;
 }
 
-RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, double x, double y,
+/* REACT_SHELL_TEXT_AA=qt: Qt Quick draws text from distance fields (smoothstep over the field,
+ * thickened at small sizes), so its edges are fuller than box-filtered coverage. Measured
+ * against Qt 6.12 at 10-14 px: alpha ~ coverage^0.76 gray, ^0.85 per subpixel channel. */
+static unsigned char qt_df_curve[2][256]; /* [subpixel] */
+
+/* Draws the layout at user (x, y) through the Qt curve, in device space (any transform).
+ * Returns false to leave it to Pango. */
+static bool show_layout_qt(cairo_t *cr, PangoLayout *l, double x, double y, bool subpixel,
+                           double r, double g, double b, double a) {
+  cairo_matrix_t m;
+  cairo_get_matrix(cr, &m);
+  if (!qt_df_curve[0][255])
+    for (int i = 0; i < 256; i++) {
+      qt_df_curve[0][i] = (unsigned char)lround(255 * pow(i / 255.0, 0.76));
+      qt_df_curve[1][i] = (unsigned char)lround(255 * pow(i / 255.0, 0.85));
+    }
+  cairo_surface_t *target = cairo_get_group_target(cr);
+  if (subpixel && (cairo_surface_get_type(target) != CAIRO_SURFACE_TYPE_IMAGE ||
+                   cairo_image_surface_get_format(target) != CAIRO_FORMAT_ARGB32))
+    return false;
+  PangoRectangle ink;
+  pango_layout_get_pixel_extents(l, &ink, NULL);
+  double bx0 = INFINITY, by0 = INFINITY, bx1 = -INFINITY, by1 = -INFINITY;
+  for (int k = 0; k < 4; k++) { /* the ink box's corners, device space */
+    double px = x + ink.x + (k & 1 ? ink.width : 0), py = y + ink.y + (k & 2 ? ink.height : 0);
+    cairo_user_to_device(cr, &px, &py);
+    bx0 = fmin(bx0, px), by0 = fmin(by0, py), bx1 = fmax(bx1, px), by1 = fmax(by1, py);
+  }
+  cairo_save(cr);
+  cairo_identity_matrix(cr); /* user space = device space from here */
+  double cx0, cy0, cx1, cy1;
+  cairo_clip_extents(cr, &cx0, &cy0, &cx1, &cy1);
+  int x0 = (int)floor(fmax(bx0 - 2, cx0)), y0 = (int)floor(fmax(by0 - 2, cy0));
+  int x1 = (int)ceil(fmin(bx1 + 2, cx1)), y1 = (int)ceil(fmin(by1 + 2, cy1));
+  if (x1 <= x0 || y1 <= y0 || !isfinite(bx0)) {
+    cairo_restore(cr);
+    return true;
+  }
+  int w = x1 - x0, h = y1 - y0;
+  cairo_rectangle_list_t *rects = NULL;
+  if (subpixel) { /* blended by hand inside the clip's rectangles; other clips go to Pango */
+    rects = cairo_copy_clip_rectangle_list(cr);
+    if (rects->status != CAIRO_STATUS_SUCCESS) {
+      cairo_rectangle_list_destroy(rects);
+      cairo_restore(cr);
+      return false;
+    }
+  }
+  cairo_surface_t *mask = cairo_image_surface_create(subpixel ? CAIRO_FORMAT_ARGB32 : CAIRO_FORMAT_A8, w, h);
+  cairo_t *mc = cairo_create(mask);
+  cairo_matrix_t mm = m;
+  mm.x0 -= x0, mm.y0 -= y0;
+  cairo_set_matrix(mc, &mm);
+  cairo_set_source_rgba(mc, 1, 1, 1, 1);
+  cairo_move_to(mc, x, y);
+  pango_cairo_show_layout(mc, l);
+  cairo_destroy(mc);
+  cairo_surface_flush(mask);
+  unsigned char *md = cairo_image_surface_get_data(mask);
+  int ms = cairo_image_surface_get_stride(mask);
+  if (!md) {
+    if (rects) cairo_rectangle_list_destroy(rects);
+    cairo_surface_destroy(mask);
+    cairo_restore(cr);
+    return false;
+  }
+  if (!subpixel) {
+    for (int j = 0; j < h; j++)
+      for (int i = 0; i < w; i++) md[j * ms + i] = qt_df_curve[0][md[j * ms + i]];
+    cairo_surface_mark_dirty(mask);
+    cairo_set_source_rgba(cr, r, g, b, a);
+    cairo_mask_surface(cr, mask, x0, y0);
+    cairo_surface_destroy(mask);
+    cairo_restore(cr);
+    return true;
+  }
+  /* Subpixel: Cairo has no component-alpha mask, so each channel is blended by hand. */
+  double tox, toy;
+  cairo_surface_get_device_offset(target, &tox, &toy);
+  cairo_surface_flush(target);
+  unsigned char *td = cairo_image_surface_get_data(target);
+  int ts = cairo_image_surface_get_stride(target);
+  int tw = cairo_image_surface_get_width(target), th = cairo_image_surface_get_height(target);
+  int ox = (int)lround(tox), oy = (int)lround(toy); /* device -> target pixels */
+  const unsigned char *curve = qt_df_curve[1];
+  double col[3] = {r, g, b};
+  for (int k = 0; k < rects->num_rectangles; k++) {
+    cairo_rectangle_t *rc = &rects->rectangles[k];
+    int rx0 = (int)lround(rc->x), ry0 = (int)lround(rc->y);
+    int rx1 = (int)lround(rc->x + rc->width), ry1 = (int)lround(rc->y + rc->height);
+    rx0 = rx0 > x0 ? rx0 : x0, ry0 = ry0 > y0 ? ry0 : y0;
+    rx1 = rx1 < x1 ? rx1 : x1, ry1 = ry1 < y1 ? ry1 : y1;
+    for (int py = ry0; py < ry1; py++) {
+      int ty = py + oy;
+      if (ty < 0 || ty >= th) continue;
+      uint32_t *trow = (uint32_t *)(td + ty * ts);
+      uint32_t *mrow = (uint32_t *)(md + (py - y0) * ms);
+      for (int px = rx0; px < rx1; px++) {
+        int tx = px + ox;
+        if (tx < 0 || tx >= tw) continue;
+        uint32_t mv = mrow[px - x0];
+        if (!(mv & 0xffffff)) continue;
+        double cov[3] = {curve[(mv >> 16) & 255] / 255.0 * a, curve[(mv >> 8) & 255] / 255.0 * a,
+                         curve[mv & 255] / 255.0 * a};
+        uint32_t t = trow[tx], out = 0;
+        int sh[3] = {16, 8, 0};
+        double amax = 0;
+        for (int c = 0; c < 3; c++) {
+          double v = col[c] * cov[c] + ((t >> sh[c]) & 255) / 255.0 * (1 - cov[c]); /* premultiplied */
+          out |= (uint32_t)lround(fmin(1, fmax(0, v)) * 255) << sh[c];
+          amax = fmax(amax, cov[c]);
+        }
+        double da = ((t >> 24) & 255) / 255.0;
+        out |= (uint32_t)lround(fmin(1, amax + da * (1 - amax)) * 255) << 24;
+        trow[tx] = out;
+      }
+    }
+  }
+  cairo_surface_mark_dirty_rectangle(target, x0 + ox, y0 + oy, w, h);
+  cairo_rectangle_list_destroy(rects);
+  cairo_surface_destroy(mask);
+  cairo_restore(cr);
+  return true;
+}
+
+/* rs_draw_text_ex plus antialias: 0 as REACT_SHELL_TEXT_AA says, 1 gray, 2 subpixel. */
+RS_API void rs_draw_text_aa(rs_display_t *d, int32_t sid, const char *text, double x, double y,
                             double max_w, double max_h, const char *font_family, double font_size,
                             int font_weight, double r, double g, double b, double a, int align,
                             int ellipsize, double line_height, int max_lines,
-                            double letter_spacing) {
+                            double letter_spacing, int antialias) {
   cairo_t *cr = cr_of(d, sid);
   if (!cr || !text || !*text || !isfinite(x) || !isfinite(y) || !(a > 0)) return;
   cairo_matrix_t m;
@@ -2372,20 +2505,45 @@ RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, doub
   text_params p = {.size = font_size, .max_w = max_w, .max_h = max_h, .line_height = line_height,
                    .letter_spacing = letter_spacing, .weight = font_weight, .align = align,
                    .ellipsize = ellipsize || max_lines > 0,
-                   .max_lines = max_lines > 0 ? max_lines : 0};
+                   .max_lines = max_lines > 0 ? max_lines : 0,
+                   .aa = antialias == 1 || antialias == 2 ? antialias : 0};
   const text_entry *e = text_layout(text, font_family, p);
   if (!e) return;
   if (!(sane_extent(max_w) > 0)) x -= align == 1 ? e->w / 2 : align == 2 ? e->w : 0;
   cairo_save(cr);
-  if (m.xy == 0 && m.yx == 0 && m.yy > 0) { /* sit the baseline on a device pixel */
+  /* Sit the baseline on a device pixel, except as Qt (REACT_SHELL_TEXT_METRICS=qt): Qt Quick
+   * puts it at the fractional ascent below the item's top. */
+  static int snap = -1;
+  if (snap < 0) {
+    const char *metrics = getenv("REACT_SHELL_TEXT_METRICS");
+    snap = !(metrics && strcmp(metrics, "qt") == 0);
+  }
+  if (snap && m.xy == 0 && m.yx == 0 && m.yy > 0) {
     double base = (y + e->baseline) * m.yy + m.y0;
     y += (round(base) - base) / m.yy;
   }
-  cairo_set_source_rgba(cr, r, g, b, a);
-  cairo_move_to(cr, x, y);
-  pango_cairo_show_layout(cr, e->layout);
+  static int qt_aa = -1;
+  if (qt_aa < 0) {
+    const char *env_aa = getenv("REACT_SHELL_TEXT_AA");
+    qt_aa = env_aa && strcmp(env_aa, "qt") == 0;
+  }
+  /* markup carries its own colours: Pango draws it */
+  if (!(qt_aa && text[0] != '\x01' && show_layout_qt(cr, e->layout, x, y, p.aa != 1, r, g, b, a))) {
+    cairo_set_source_rgba(cr, r, g, b, a);
+    cairo_move_to(cr, x, y);
+    pango_cairo_show_layout(cr, e->layout);
+  }
   cairo_restore(cr);
   cairo_new_path(cr);
+}
+
+RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, double x, double y,
+                            double max_w, double max_h, const char *font_family, double font_size,
+                            int font_weight, double r, double g, double b, double a, int align,
+                            int ellipsize, double line_height, int max_lines,
+                            double letter_spacing) {
+  rs_draw_text_aa(d, sid, text, x, y, max_w, max_h, font_family, font_size, font_weight, r, g, b, a,
+                  align, ellipsize, line_height, max_lines, letter_spacing, 0);
 }
 
 RS_API void rs_draw_text(rs_display_t *d, int32_t sid, const char *text, double x, double y,
@@ -2458,8 +2616,10 @@ RS_API void rs_clear_caches(void) {
   for (int i = 0; t_text && i < TEXT_SETS * TEXT_WAYS; i++) text_entry_clear(&t_text[i]);
   free(t_text);
   t_text = NULL;
-  if (t_pango) g_object_unref(t_pango);
-  t_pango = NULL;
+  for (int i = 0; i < 3; i++) {
+    if (t_pango[i]) g_object_unref(t_pango[i]);
+    t_pango[i] = NULL;
+  }
   for (int i = 0; i < SHADOW_SLOTS; i++) shadow_evict(&g_shadows[i]);
   images_clear();
 }

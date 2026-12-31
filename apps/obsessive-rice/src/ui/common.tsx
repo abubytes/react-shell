@@ -15,11 +15,15 @@ type TProps = {
   lines?: number;
   /** Lay out at the fractional advance width, as Qt's Text implicitWidth (one line). */
   exact?: boolean;
+  /** Antialiasing override (core Text `antialias`). */
+  aa?: 'gray' | 'subpixel';
+  /** Draw at Qt's fractional position (a child of a QML Row/Column positioner). */
+  qtPos?: boolean;
 };
 /** Text with the rice's defaults (Qt font.pixelSize -> fontSize). */
-export function T({ children, color = C.text, size = F.base, family = F.sans, weight, style, lines, exact }: TProps) {
+export function T({ children, color = C.text, size = F.base, family = F.sans, weight, style, lines, exact, aa, qtPos }: TProps) {
   return (
-    <Text numberOfLines={lines} exactWidth={exact} style={[{ color, fontSize: size, fontFamily: family, fontWeight: weight }, ...(Array.isArray(style) ? style : [style])] as any}>
+    <Text numberOfLines={lines} exactWidth={exact} antialias={aa} qtPosition={qtPos} style={[{ color, fontSize: size, fontFamily: family, fontWeight: weight }, ...(Array.isArray(style) ? style : [style])] as any}>
       {children}
     </Text>
   );

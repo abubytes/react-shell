@@ -17,10 +17,11 @@ function reportLayouts(surface: ShellNode): void {
     const handler = node.props.onLayout as ((rect: LayoutRect) => void) | undefined;
     if (typeof handler !== 'function') return;
     const { x, y, width, height } = node.rect; // already surface-absolute
-    const key = `${x},${y},${width},${height}`;
+    const { width: exactWidth, height: exactHeight } = node.exactRect;
+    const key = `${x},${y},${width},${height},${exactWidth},${exactHeight}`;
     if (lastLayout.get(node) === key) return;
     lastLayout.set(node, key);
-    calls.push(() => handler({ x, y, width, height }));
+    calls.push(() => handler({ x, y, width, height, exactWidth, exactHeight }));
   });
   if (calls.length > 0) queueMicrotask(() => { for (const call of calls) call(); });
 }
@@ -356,6 +357,20 @@ export class ShellRuntime {
   }
 
   // ------------------------------------------------------------ frames
+
+  /** See `fontsChanged`. */
+  fontsChanged(): void {
+    if (this.stopped) return;
+    for (const view of this.views.values()) {
+      walkNodes(view.node, (node) => {
+        if (!node.textContent) return;
+        node.remeasureText();
+        if (node.qtTextDrawn !== undefined) node.qtTextGray = true;
+        node.markDirty(false);
+      });
+    }
+    this.queueFlush();
+  }
 
   /** Moves the keyboard focus to a node of this shell, or nowhere. */
   focus(node: ShellNode | null): void {
@@ -709,6 +724,15 @@ function removeSignalHandlers(): void {
  * process: a second call (as when `bun --hot` reloads) replaces the tree but
  * keeps the surfaces both have, so nothing flickers.
  */
+/**
+ * The set of fonts changed (e.g. an app font registered after start): text is measured
+ * again. As in Qt Quick, whose Text items lay out again then, text already drawn is
+ * drawn gray from now on under REACT_SHELL_TEXT_AA=qt (see the painter).
+ */
+export function fontsChanged(): void {
+  globals.runtime?.fontsChanged();
+}
+
 export function renderShell(element: ReactNode, options: RenderShellOptions = {}): ShellHandle {
   const previous = globals.runtime;
   let keep: KeptSurface[] | undefined;

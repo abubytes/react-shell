@@ -207,6 +207,12 @@ RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, doub
                             int font_weight, double r, double g, double b, double a, int align,
                             int ellipsize, double line_height, int max_lines,
                             double letter_spacing);
+/* rs_draw_text_ex; antialias 0: as REACT_SHELL_TEXT_AA (gray, subpixel or qt), 1 gray, 2 subpixel. */
+RS_API void rs_draw_text_aa(rs_display_t *d, int32_t sid, const char *text, double x, double y,
+                            double max_w, double max_h, const char *font_family, double font_size,
+                            int font_weight, double r, double g, double b, double a, int align,
+                            int ellipsize, double line_height, int max_lines,
+                            double letter_spacing, int antialias);
 /* ops: 0 move(x y), 1 line(x y), 2 curve(x1 y1 x2 y2 x y), 3 arc(cx cy r start end; clockwise),
  * 4 close; len counts doubles. line_w > 0 strokes with round caps and joins, else fills. */
 RS_API void rs_draw_path(rs_display_t *d, int32_t sid, const double *ops, int len, double line_w,

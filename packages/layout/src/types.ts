@@ -10,6 +10,13 @@ export interface LayoutRect {
   exactDy: number;
   exactWidth: number;
   exactHeight: number;
+  /**
+   * Where Qt would put the box, as offsets from x/y (REACT_SHELL_LAYOUT_CENTER=qt): a centred
+   * child at qRound(hcenter(parent) - hcenter(child)) from its parent, any other at its
+   * fractional offset. Text is drawn there.
+   */
+  qtDx: number;
+  qtDy: number;
 }
 
 export type TextMeasureFn = (

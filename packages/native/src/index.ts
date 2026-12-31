@@ -107,6 +107,8 @@ export interface DrawTextStyle extends TextStyle {
   /** Ellipsize to `maxHeight`, or to one line without it. `maxLines` implies this. */
   ellipsize?: boolean;
   maxHeight?: number;
+  /** Override REACT_SHELL_TEXT_AA for this text. */
+  antialias?: 'gray' | 'subpixel';
 }
 
 const measured = new Float64Array(2);
@@ -292,11 +294,11 @@ export class DrawContext {
   }
   /** (x, y) is the top left of the text block. */
   text(text: string, x: number, y: number, color: Rgba, style: DrawTextStyle = {}): void {
-    symbols.rs_draw_text_ex(
+    symbols.rs_draw_text_aa(
       this.display, this.id, cstr(text), x, y, style.maxWidth ?? 0, style.maxHeight ?? 0,
       cstr(style.family ?? ''), style.size ?? 14, style.weight ?? 400, color.r, color.g, color.b, color.a,
       ALIGN[style.align ?? 'left'], style.ellipsize ? 1 : 0, style.lineHeight ?? 0, style.maxLines ?? 0,
-      style.letterSpacing ?? 0,
+      style.letterSpacing ?? 0, style.antialias === 'gray' ? 1 : style.antialias === 'subpixel' ? 2 : 0,
     );
   }
 }

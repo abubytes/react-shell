@@ -125,6 +125,11 @@ const library = dlopen(libraryPath, {
     args: [d, s, 'ptr', ...box, 'ptr', f, 'i32', ...rgba, 'i32', 'i32', f, 'i32', f],
     returns: 'void',
   },
+  rs_draw_text_aa: {
+    // ... max_lines letter_spacing antialias
+    args: [d, s, 'ptr', ...box, 'ptr', f, 'i32', ...rgba, 'i32', 'i32', f, 'i32', f, 'i32'],
+    returns: 'void',
+  },
   rs_draw_path: { args: [d, s, 'ptr', 'i32', f, ...rgba], returns: 'void' },
   rs_draw_circle: { args: [d, s, f, f, f, ...rgba], returns: 'void' },
   rs_draw_arc: { args: [d, s, f, f, f, f, f, f, ...rgba], returns: 'void' },

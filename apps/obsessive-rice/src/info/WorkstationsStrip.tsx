@@ -154,7 +154,7 @@ function WSBlock({ w, on, ok, size }: { w: Workstation & Record<string, any>; on
       >
         <View style={{ width: size - 4, alignItems: 'center', gap: 2 }}>
           <T color={!ok ? C.muted : on ? C.text : C.subtext} family={F.mono} size={F.small} weight={on ? 'bold' : 'normal'} lines={1} style={{ opacity: ok ? 1 : 0.58, width: size - 4, textAlign: 'center' }}>{w.label || w.id}</T>
-          <T color={ok ? C.subtext : C.muted} family={F.mono} size={9} lines={1} style={{ opacity: ok ? 1 : 0.48, width: size - 4, textAlign: 'center' }}>{time}</T>
+          <T color={ok ? C.subtext : C.muted} family={F.mono} size={9} lines={1} aa="subpixel" style={{ opacity: ok ? 1 : 0.48, width: size - 4, textAlign: 'center' }}>{time}</T>
         </View>
         {inCycle && !previewed ? (
           <View style={{ position: 'absolute', top: 2 - bw, right: 2 - bw, height: 13, minWidth: 13, paddingHorizontal: 4, borderRadius: 6.5, backgroundColor: C.surface, borderWidth: 1, borderColor: steps < 0 ? C.blue : C.subtext, alignItems: 'center', justifyContent: 'center' }}>
@@ -245,7 +245,7 @@ export function WorkstationsStrip({ height, activeId }: { height: number; active
         bg={() => (ld.muted ? '#5a2329' : ld.active ? '#3e4a63' : C.blue)} />
       {stats.map((s, i) => (
         <View key={i} style={{ height: 20, alignItems: 'center', justifyContent: 'center' }}>
-          <T color={s.c} family={F.mono} size={11} weight="bold">{s.v}</T>
+          <T color={s.c} family={F.mono} size={11} weight="bold" aa="subpixel">{s.v}</T>
           {sep}
         </View>
       ))}

@@ -100,11 +100,11 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: S
       {showLabel ? (
         vertical ? (
           <View style={{ position: 'absolute', width: boxLen, height: thick, left: thick / 2 - boxLen / 2, top: off + boxLen / 2 - thick / 2, justifyContent: 'center', transform: { rotateDeg: -90 } }}>
-            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
+            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel" style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
           </View>
         ) : (
           <View style={{ position: 'absolute', width: boxLen, height: thick, left: off, top: 0, justifyContent: 'center' }}>
-            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1}>{s.label}</T>
+            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel">{s.label}</T>
           </View>
         )
       ) : null}
@@ -313,18 +313,19 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
       }}
       style={{ width, height, backgroundColor: C.surface, overflow: 'hidden' }}
     >
-      {/* header: ‹ day › · today · NOW · running chip ... schedule · focus */}
+      {/* header: ‹ day › · today · NOW · running chip ... schedule · focus. A QML Row: its
+          texts sit at fractional x after the fractional date width (qtPos). */}
       <View style={{ position: 'absolute', left: 6, right: 6, top: 0, height: headerH, flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <Chip text="‹" tip={days > 1 ? 'Previous week' : 'Previous day'} onPress={() => stepDay(-1, days)} />
           <Tip text="Shown day. Click to jump back to today">
             <Pressable onPress={goToday}>
-              <T color={days === 1 && dayMins === todayMins ? C.green : C.text} family={F.mono} size={11} weight="bold">{dayLabel}</T>
+              <T color={days === 1 && dayMins === todayMins ? C.green : C.text} family={F.mono} size={11} weight="bold" qtPos>{dayLabel}</T>
             </Pressable>
           </Tip>
           <Chip text="›" tip={days > 1 ? 'Next week' : 'Next day'} allowed={windowLastDayMins < lastDayMins} onPress={() => stepDay(1, days)} />
           {(days > 1 ? windowLastDayMins !== todayMins : dayMins !== todayMins) ? <Chip text="today" tip="Jump back to today" onPress={goToday} /> : null}
-          {showsToday ? <T color={C.playhead} family={F.mono} size={10} weight="bold">{`NOW ${Painter.fmt(nowMins)}${tl.nowTag ? ' · ' + tl.nowTag : ''}`}</T> : null}
+          {showsToday ? <T color={C.playhead} family={F.mono} size={10} weight="bold" qtPos>{`NOW ${Painter.fmt(nowMins)}${tl.nowTag ? ' · ' + tl.nowTag : ''}`}</T> : null}
         </View>
         {running && lab && !hyperFocus ? (
           <View style={{ marginLeft: 10, flexShrink: 1, overflow: 'hidden', marginRight: 8 }}>
@@ -387,10 +388,12 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
             <View key={key} style={{ position: 'absolute', left: vertical ? 0 : pos, top: vertical ? pos : 0, width: vertical ? tw : thickness, height: vertical ? thickness : th, backgroundColor: color, opacity }} />
           );
           return (
-            <View key={i} style={{ position: 'absolute', left: rx, top: ry, width: rw, height: rh }}>
+            // Qt keeps the column's fractional x (4 + i * colW): its antialiased edges and
+            // filtered tiles straddle pixels, where a rounded left would snap them.
+            <View key={i} style={{ position: 'absolute', left: Math.floor(rx), top: ry, width: rw, height: rh, transform: rx % 1 ? { translateX: rx % 1 } : undefined }}>
               {showNum ? (
                 <View style={vertical ? { position: 'absolute', left: 0, top: 0, width: colW, height: labelH, alignItems: 'center', justifyContent: 'center' } : { position: 'absolute', left: hourW - 22, top: 0, width: 22, height: rowH, alignItems: 'flex-end', justifyContent: 'center' }}>
-                  <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'}>{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
+                  <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'} aa="subpixel">{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
                 </View>
               ) : null}
               {here.map((p) => (
@@ -474,10 +477,11 @@ function RunChip({ lab, running, live }: { lab: any; running: any; live: boolean
   const over = !!clk && clk.overMs > 0;
   const leftSec = clk ? (clk.leftMs - clk.overMs) / 1000 : 0;
   return (
-    <View style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' }}>
+    <View style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      {/* no rounded clip: Qt's clip is the plain rectangle, and Cairo draws text gray inside a rounded one */}
       <Image src={pixel(lab.icon)} width={12} height={12} />
-      <T color={C.text} family={F.mono} size={10} weight="bold" lines={1}>{lab.label}</T>
-      <T color={over ? C.playhead : accentOf(running)} family={F.mono} size={11} weight={900}>
+      <T color={C.text} family={F.mono} size={10} weight="bold" lines={1} aa="subpixel">{lab.label}</T>
+      <T color={over ? C.playhead : accentOf(running)} family={F.mono} size={11} weight={900} aa="subpixel">
         {clk ? (over ? '+' : '') + Duration.mmss(Math.abs(leftSec) + (over ? 0 : 0.999)) : lab.dur}
       </T>
     </View>

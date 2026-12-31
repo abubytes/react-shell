@@ -9,6 +9,9 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Surface, View, type LayoutRect } from '@react-shell/core';
 import { C } from '../theme.ts';
 
+/** Quickshell's window implicitHeight is an int: QML truncates the content's fractional height. */
+const qtWindowHeight = (r: { height: number; exactHeight?: number }) => Math.trunc(r.exactHeight ?? r.height);
+
 export const BarContext = createContext<{ output: string; width: number; height?: number }>({ output: '', width: 1920 });
 /**
  * preferredSide "left" with an anchorItem (TaskList.qml): the popup's right edge
@@ -42,11 +45,13 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
   return (
     <View onLayout={setRect} onHoverChange={setSrc} style={{ flexDirection: 'row' }}>
       {children}
+      {/* side "left": Qt anchors the popup's right edge to the item's left, which is rect.x into
+          the next screen, so it reaches past this output's edge by that much. */}
       {open && rect && side === 'left' ? (
-        <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: 0 }} exclusiveZone={0}>
+        <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: -Math.round(rect.x) }} exclusiveZone={0}>
           <View
             onHoverChange={setPop}
-            onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
+            onLayout={(r) => { const h = qtWindowHeight(r); if (h !== popH) setPopH(h); }}
             style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad - 1, paddingVertical: vPad - 1 }}
           >
             <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>
@@ -61,7 +66,7 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
         <Surface namespace="obsessive-rice-popup" output={output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.round(rect.y + rect.height / 2 - popH / 2)), right: Math.round(screenW - rect.x) }} exclusiveZone={-1}>
           <View
             onHoverChange={setPop}
-            onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}
+            onLayout={(r) => { const h = qtWindowHeight(r); if (h !== popH) setPopH(h); }}
             style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.border, paddingHorizontal: hPad - 1, paddingVertical: vPad - 1 }}
           >
             <View style={widthHint > 0 ? { width: widthHint } : undefined}>{popup()}</View>

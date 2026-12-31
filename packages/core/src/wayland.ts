@@ -113,6 +113,7 @@ export class NativePaintContext implements SurfacePaintContext {
       align: options.align,
       ellipsize: options.ellipsize,
       maxHeight: height,
+      ...(options.antialias ? { antialias: options.antialias } : {}),
     });
   }
   drawImage(src: string, r: Rect, radii: Radii, fit: 'contain' | 'cover' | 'fill'): void {

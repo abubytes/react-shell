@@ -185,7 +185,8 @@ EOF
     else
         cat >"$D/shell.sh" <<EOF
 $common
-export RICE_PORT_DRY_RUN=1 RICE_ROOT='$D/root' NODE_ENV=production ${HC_CAND_ENV:-}
+# private bus, no daemon on it: the port owns org.freedesktop.Notifications as the QML shell does
+export RICE_PORT_DRY_RUN=1 RICE_PORT_NOTIFY_DAEMON=1 RICE_ROOT='$D/root' NODE_ENV=production ${HC_CAND_ENV:-}
 cd '$HC_CAND_TREE'
 exec bun run apps/obsessive-rice/src/entry.wayland.tsx
 EOF

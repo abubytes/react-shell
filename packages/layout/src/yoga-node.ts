@@ -242,6 +242,45 @@ export function defaultTextMeasure(
   };
 }
 
+/**
+ * REACT_SHELL_LAYOUT_CENTER=qt: a centred child sits where Qt's anchors.centerIn puts it,
+ * qRound(hcenter(parent) - hcenter(child)), an odd size keeping its centre on a pixel
+ * (alignWhenCentered). Yoga rounds the half pixel the other way (up, or down for text).
+ */
+let textRoundAxes: string | undefined;
+const textRound = () => (textRoundAxes ??= process.env.REACT_SHELL_TEXT_ROUND ?? '');
+let qtCenteringOn: boolean | undefined;
+const qtCentering = () => (qtCenteringOn ??= process.env.REACT_SHELL_LAYOUT_CENTER === 'qt');
+const qtHalf = (v: number) => (Math.trunc(v) % 2 ? (v + 1) / 2 : v / 2);
+const qRound = (v: number) => (v >= 0 ? Math.trunc(v + 0.5) : Math.trunc(v - 0.5));
+
+function qtCentredAxes(parent: YogaNode, child: YogaNode): [x: boolean, y: boolean] {
+  if (child.getPositionType() === PositionType.Absolute) return [false, false];
+  const dir = parent.getFlexDirection();
+  const row = dir === FlexDirection.Row || dir === FlexDirection.RowReverse;
+  const self = child.getAlignSelf();
+  const cross = (self === Align.Auto ? parent.getAlignItems() : self) === Align.Center;
+  let main = false;
+  if (parent.getJustifyContent() === Justify.Center) {
+    let inFlow = 0;
+    for (let i = 0; i < parent.getChildCount(); i++) {
+      const c = parent.getChild(i);
+      if (c.getPositionType() !== PositionType.Absolute && c.getDisplay() !== Display.None) inFlow++;
+    }
+    main = inFlow === 1;
+  }
+  const [x, y] = row ? [main, cross] : [cross, main];
+  const free = (a: Edge, b: Edge) => child.getComputedMargin(a) === 0 && child.getComputedMargin(b) === 0;
+  return [x && free(Edge.Left, Edge.Right), y && free(Edge.Top, Edge.Bottom)];
+}
+
+function qtCentre(parent: YogaNode, start: Edge, end: Edge, parentSize: number, size: number, yoga: number, exact = false): number {
+  const lead = parent.getComputedPadding(start) + parent.getComputedBorder(start);
+  const inner = parentSize - lead - parent.getComputedPadding(end) - parent.getComputedBorder(end);
+  const qt = lead + qRound(qtHalf(inner) - qtHalf(size));
+  return Math.abs(qt - yoga) <= (exact ? 1.5 : 1) ? qt : yoga;
+}
+
 export class LayoutNode<TData = unknown> {
   readonly id: string;
   data: TData;
@@ -258,6 +297,8 @@ export class LayoutNode<TData = unknown> {
     exactDy: 0,
     exactWidth: 0,
     exactHeight: 0,
+    qtDx: 0,
+    qtDy: 0,
   };
   zIndex = 0;
   overflowHidden = false;
@@ -430,9 +471,10 @@ export class LayoutNode<TData = unknown> {
     const heightArg = Number.isFinite(availableHeight) ? availableHeight : undefined;
     this.yogaNode.calculateLayout(widthArg, heightArg, Direction.LTR);
 
-    const baseX = this.parent ? this.parent.layout.x : 0;
-    const baseY = this.parent ? this.parent.layout.y : 0;
-    this.syncLayoutTree(baseX, baseY, 0, 0, baseX, baseY);
+    const p = this.parent?.layout;
+    const baseX = p ? p.x : 0;
+    const baseY = p ? p.y : 0;
+    this.syncLayoutTree(baseX, baseY, 0, 0, baseX, baseY, p ? p.x + p.qtDx : 0, p ? p.y + p.qtDy : 0);
   }
 
   /**
@@ -446,6 +488,8 @@ export class LayoutNode<TData = unknown> {
     exactParentY: number,
     exactBaseX: number,
     exactBaseY: number,
+    qtParentX: number,
+    qtParentY: number,
   ): void {
     const yn = this.yogaNode;
     const left = sanitizeNumber(yn.getComputedLeft());
@@ -457,12 +501,28 @@ export class LayoutNode<TData = unknown> {
     const text = this.measured;
     const fracW = !inexactEquals(Math.round(exactWidth), exactWidth);
     const fracH = !inexactEquals(Math.round(exactHeight), exactHeight);
-    const localX = roundToPixelGrid(left, false, text);
-    const localY = roundToPixelGrid(top, false, text);
+    // Yoga floors a measured box; REACT_SHELL_TEXT_ROUND rounds it (x, y or xy), as Qt's
+    // layouts snap their items to the nearest pixel.
+    let localX = roundToPixelGrid(left, false, text && !textRound().includes('x'));
+    let localY = roundToPixelGrid(top, false, text && !textRound().includes('y'));
     const width =
       roundToPixelGrid(absLeft + exactWidth, text && fracW, text && !fracW) - roundToPixelGrid(absLeft, false, text);
     const height =
       roundToPixelGrid(absTop + exactHeight, text && fracH, text && !fracH) - roundToPixelGrid(absTop, false, text);
+    let qtLocalX = left;
+    let qtLocalY = top;
+    if (qtCentering() && this.parent) {
+      const p = this.parent;
+      const [cx, cy] = qtCentredAxes(p.yogaNode, yn);
+      if (cx) {
+        localX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.width, width, localX);
+        qtLocalX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.exactWidth, exactWidth, left, true);
+      }
+      if (cy) {
+        localY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.height, height, localY);
+        qtLocalY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.exactHeight, exactHeight, top, true);
+      }
+    }
     const x = parentAbsX + localX;
     const y = parentAbsY + localY;
 
@@ -477,9 +537,13 @@ export class LayoutNode<TData = unknown> {
     this.layout.exactDy = exactBaseY + absTop - y;
     this.layout.exactWidth = exactWidth;
     this.layout.exactHeight = exactHeight;
+    const qtX = qtParentX + qtLocalX;
+    const qtY = qtParentY + qtLocalY;
+    this.layout.qtDx = qtX - x;
+    this.layout.qtDy = qtY - y;
 
     for (let i = 0; i < this.children.length; i++) {
-      this.children[i]!.syncLayoutTree(x, y, absLeft, absTop, exactBaseX, exactBaseY);
+      this.children[i]!.syncLayoutTree(x, y, absLeft, absTop, exactBaseX, exactBaseY, qtX, qtY);
     }
   }
 

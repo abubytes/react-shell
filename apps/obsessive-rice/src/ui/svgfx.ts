@@ -36,11 +36,11 @@ function pngB64(path: string): string | null {
 }
 /** fillMode: Image.Tile of a PNG (drawn at its natural size, pixelated). */
 export function tileSvg(path: string, w: number, h: number, tile = 40, centred = false): string | null {
+  // QQuickImage Tile honours its alignment (default AlignHCenter / AlignVCenter): the grid
+  // starts at int((size - tile) / 2) of the item's own (fractional) size, truncated toward 0.
+  const ox = centred ? Math.trunc((w - tile) / 2) : 0, oy = centred ? Math.trunc((h - tile) / 2) : 0;
   w = Math.max(1, Math.round(w));
   h = Math.max(1, Math.round(h));
-  // QQuickImage Tile honours its alignment (default AlignHCenter / AlignVCenter):
-  // the grid starts at ceil((size - tile) / 2), not at the top-left.
-  const ox = centred ? Math.ceil((w - tile) / 2) : 0, oy = centred ? Math.ceil((h - tile) / 2) : 0;
   const key = `t|${path}|${w}|${h}|${ox}|${oy}`;
   const hit = cache.get(key);
   if (hit) return hit;

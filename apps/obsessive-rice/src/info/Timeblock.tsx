@@ -67,10 +67,10 @@ export function ActiveTimeblock({ showTimer }: { showTimer: boolean }) {
       <View style={{ flex: 1, height: 34, backgroundColor: withAlpha(accent, 0.08), flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1, marginLeft: 10, marginRight: 8, marginTop: -2, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
           <View style={{ maxWidth: 220, flexShrink: 0 }}>
-            <T color={C.text} family={F.mono} size={F.base} weight="bold" lines={1}>{b.label}</T>
+            <T color={C.text} family={F.mono} size={F.base} weight="bold" lines={1} aa="subpixel">{b.label}</T>
           </View>
           <View style={{ height: 18, paddingHorizontal: 6, borderRadius: 3, backgroundColor: withAlpha(accent, 0.22), justifyContent: 'center', flexShrink: 0 }}>
-            <T color={C.text} family={F.mono} size={F.small} weight="medium">{b.kind}</T>
+            <T color={C.text} family={F.mono} size={F.small} weight="medium" aa="subpixel">{b.kind}</T>
           </View>
           {b.unescapable ? <T color={C.red} family={F.mono} size={F.small} weight="medium">forced</T> : null}
           {b.end_rule && b.end_rule !== 'free' ? <T color={C.muted} family={F.mono} size={F.small}>{b.end_rule === 'locked' ? 'locked → ' + fmtClock(n.endMins) : 'early end = emergency'}</T> : null}

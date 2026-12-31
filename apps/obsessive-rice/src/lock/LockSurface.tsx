@@ -19,7 +19,7 @@ import { Duration } from '../rice/painter.ts';
 const fmtMins = (m: number) => Duration.mins(m);
 
 const MSG_TRIM = Number(process.env.HC_K1 ?? 0);
-const CLOCK_TRIM = Number(process.env.HC_K2 ?? -2); // Pango's 96px line box sits 2px lower than Qt's
+const CLOCK_TRIM = Number(process.env.HC_K2 ?? 0); // with Qt text metrics the 96px clock box matches Qt (was -2 for Pango line boxes)
 const pad2 = (n: number) => (n < 10 ? '0' + n : '' + n);
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -106,8 +106,8 @@ function Brackets({ width, height, color }: { width: number; height: number; col
   );
 }
 
-// Qt's implicitWidth counts the letter spacing after the last glyph too; Pango doesn't.
-const T = (size: number, color: string, extra: Record<string, any> = {}) => ({ color, fontFamily: F.mono, fontSize: size, ...(extra.letterSpacing ? { paddingRight: extra.letterSpacing } : {}), ...extra });
+// Qt's implicitWidth counts the letter spacing after the last glyph too; the native width does as well.
+const T = (size: number, color: string, extra: Record<string, any> = {}) => ({ color, fontFamily: F.mono, fontSize: size, ...extra });
 
 export function LockSurface({ output, width, height, interactive, infoScreen }: { output: string; width: number; height: number; interactive: boolean; infoScreen: boolean }) {
   useStore(lockVersion, (s) => s.v);

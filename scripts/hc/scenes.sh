@@ -59,7 +59,7 @@ scene_infotab-9()  { _tab_scene 9; }
 scene_settings()   { _tab_scene 10; OUT=$INFO; CROP="0,0,640,1440"; }
 scene_focus-view() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.8
     enter() { ipc focus on; }; leave() { ipc focus off; sleep 0.5; }; }
-scene_task-popover() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.5
+scene_task-popover() { OUT=HDMI-A-1~1; CROP="1520,436,400,244"; SETTLE=1.5   # opens on the main screen, left of the InfoBar
     enter() { click "$INFO" 200 434; }; leave() { key 1; click "$INFO" 300 600; }; }
 # a running task: RunStrips on top of the plate (frozen wall clock -> 00:00 elapsed)
 scene_task-run() { OUT=$INFO; CROP="0,355,590,340"; SETTLE=1.5
@@ -114,8 +114,8 @@ scene_voicemail()   { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc voicemail toggle; }; leave() { ipc voicemail toggle; }; }
 # KeyboardPanel lives on info workspace 9006 (tab 6), like settings on 9010
 scene_keyboard()    { _tab_scene 6; OUT=$INFO; CROP="0,754,640,290"; }
-scene_toast()       { OUT=$INFO; CROP="0,0,640,400"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
-    enter() { notify -a hc-test "Test toast" "Body text for the harness"; }
+scene_toast()       { OUT=$INFO; CROP="0,0,590,104"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
+    enter() { notify -a slack "Test toast" "Body text for the harness"; }   # quiet default: only chat apps/browsers pop a card
     leave() { ipc toasts clear; }; }
 scene_volume-osd()  { OUT=eDP-1; SETTLE=0.8; enter() { ipc volume flash; }; }
 scene_lock()        { OUT=eDP-1; SETTLE=2.5; RESTART_AFTER=1

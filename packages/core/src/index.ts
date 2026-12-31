@@ -27,7 +27,7 @@ export {
   type ScreenCapture,
   type SessionLockState,
 } from './screen.ts';
-export { renderShell, type FrameStats, type RenderShellOptions, type ShellHandle } from './runtime.ts';
+export { fontsChanged, renderShell, type FrameStats, type RenderShellOptions, type ShellHandle } from './runtime.ts';
 export type { OffscreenOptions, OffscreenRender } from './offscreen.ts';
 export type {
   IconProps,

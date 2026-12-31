@@ -18,16 +18,19 @@ const hours = (v: unknown) => {
 };
 const count = (_v: unknown) => '';
 const W = 360;
+// Qt's Markdown Text with lineHeight 1.2 (ProportionalHeight): each line is 1.2 x the
+// font's unrounded height (14.4921875 for 12px Inter), and the block keeps the fraction.
+const QT_MD_LINE = 1.2 * 14.4921875;
 
 function Field({ label, value, color = C.text }: { label: string; value: string; color?: string }) {
   if (!value) return null;
   return (
     <View style={{ width: W, flexDirection: 'row', gap: 8 }}>
       <View style={{ width: 76, alignItems: 'flex-end' }}>
-        <T color={C.subtext} family={F.mono} size={F.small}>{label}</T>
+        <T color={C.subtext} family={F.mono} size={F.small} qtPos>{label}</T>
       </View>
       <View style={{ width: W - 84 }}>
-        <Text numberOfLines={2} style={{ color, fontFamily: F.mono, fontSize: F.small }}>{value}</Text>
+        <Text numberOfLines={2} qtPosition style={{ color, fontFamily: F.mono, fontSize: F.small }}>{value}</Text>
       </View>
     </View>
   );
@@ -45,7 +48,8 @@ export function TaskDetailPopover({ task, workstation }: { task: any; workstatio
   const top = Math.max(0, Math.min(scroll, bodyH - MAX));
   return (
     <View style={{ width: W, gap: 7 }}>
-      <Text numberOfLines={3} style={{ color: C.text, fontFamily: F.mono, fontSize: F.large, fontWeight: 'bold' }}>{val(task?.title) || 'untitled task'}</Text>
+      {/* A QML Column of Rows: every text sits at its fractional position (qtPosition). */}
+      <Text numberOfLines={3} qtPosition style={{ color: C.text, fontFamily: F.mono, fontSize: F.large, fontWeight: 'bold' }}>{val(task?.title) || 'untitled task'}</Text>
       {blocks.length ? (
         <View
           style={{ width: W, height: bodyH ? Math.min(bodyH, MAX) : undefined, overflow: 'hidden' }}
@@ -53,10 +57,10 @@ export function TaskDetailPopover({ task, workstation }: { task: any; workstatio
         >
           <View
             style={{ position: bodyH ? 'absolute' : 'relative', top: -top, left: 0, width: capped ? W - 8 : W, gap: 8 }}
-            onLayout={(r) => r.height !== bodyH && setBodyH(r.height)}
+            onLayout={(r) => { const h = r.exactHeight ?? r.height; if (h !== bodyH) setBodyH(h); }}
           >
             {blocks.map((b, i) => (
-              <Text key={i} markup style={{ color: C.text, fontFamily: F.sans, fontSize: F.base, lineHeight: 1.2 }}>
+              <Text key={i} markup qtPosition style={{ color: C.text, fontFamily: F.sans, fontSize: F.base, lineHeight: QT_MD_LINE }}>
                 {markdownBlock(b, { linkColor: C.accent, mono: F.mono, size: F.base })}
               </Text>
             ))}
