@@ -64,6 +64,12 @@ export function setTextMeasurer(measure: MeasureText | null): void {
   textMeasurer = measure ?? fallbackMeasure;
 }
 
+/** REACT_SHELL_TEXT_METRICS=qt: text is laid out as Qt Quick's Text (see ShellNode.qtWidth). */
+let qtMetrics: boolean | undefined;
+function qtTextMetrics(): boolean {
+  return (qtMetrics ??= process.env.REACT_SHELL_TEXT_METRICS === 'qt');
+}
+
 export function measureText(text: string, font: FontSpec, options: TextLayoutOptions): { width: number; height: number; exactWidth?: number; exactShift?: number } {
   return textMeasurer(text, font, options);
 }
@@ -566,8 +572,29 @@ export class ShellNode {
   textOptions(maxWidth: number | undefined, align: 'left' | 'center' | 'right'): TextLayoutOptions {
     const s = this.style;
     const maxLines = s.numberOfLines ?? 0;
+    const ellipsize = s.ellipsize ?? maxLines > 0;
     if (this.props.exactWidth) maxWidth = undefined;
-    return { maxWidth, maxLines, ellipsize: s.ellipsize ?? maxLines > 0, align };
+    else if (maxWidth !== undefined && this.qtText()) {
+      // A box rounded to whole pixels may be up to a pixel narrower than the fractional width
+      // it was given; that text still fits on its line, as in Qt.
+      const width = this.qtWidth({ maxWidth: undefined, maxLines, ellipsize, align });
+      if (width <= maxWidth + 1) maxWidth = undefined;
+    }
+    return { maxWidth, maxLines, ellipsize, align };
+  }
+
+  /** Measured as Qt's Text (exactWidth, or REACT_SHELL_TEXT_METRICS=qt unless exactWidth={false}). */
+  private qtText(): boolean {
+    const exact = this.props.exactWidth;
+    return exact === true || (exact !== false && this.props.caretIndex === undefined && qtTextMetrics());
+  }
+
+  /** Qt's Text implicitWidth for unwrapped text: the fractional advance, the last glyph's
+   * overhang and the spacing after the last letter (Qt keeps fractions; it rounds only heights). */
+  private qtWidth(options: TextLayoutOptions): number {
+    const { font } = this.resolveTextStyle();
+    const size = measureText(this.textContent, font, options);
+    return (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0);
   }
 
   private measure(width: number, widthMode: WidthMode) {
@@ -604,10 +631,13 @@ export class ShellNode {
     const text = this.textContent || (isInput ? ' ' : '');
     if (!text) return { width: 0, height: 0 };
     const maxWidth = widthMode === 'undefined' || isInput ? undefined : width;
-    const size = measureText(text, font, this.textOptions(maxWidth, align));
+    const options = this.textOptions(maxWidth, align);
+    const size = measureText(text, font, options);
     this.inkHeight = Math.ceil(size.height);
-    // exactWidth: Qt's Text implicitWidth, fractional and counting the spacing after the last letter.
-    let measured = this.props.exactWidth ? (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0) : Math.ceil(size.width);
+    // Qt's Text implicitWidth (see qtWidth) while the text is on unwrapped lines.
+    let measured = this.qtText() && options.maxWidth === undefined
+      ? (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0)
+      : Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
     return { width: measured, height: Math.ceil(size.height) };

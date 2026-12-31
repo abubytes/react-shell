@@ -2362,7 +2362,14 @@ RS_API void rs_draw_text_ex(rs_display_t *d, int32_t sid, const char *text, doub
   if (!e) return;
   if (!(sane_extent(max_w) > 0)) x -= align == 1 ? e->w / 2 : align == 2 ? e->w : 0;
   cairo_save(cr);
-  if (m.xy == 0 && m.yx == 0 && m.yy > 0) { /* sit the baseline on a device pixel */
+  /* Sit the baseline on a device pixel, except as Qt (REACT_SHELL_TEXT_METRICS=qt): Qt Quick
+   * puts it at the fractional ascent below the item's top. */
+  static int snap = -1;
+  if (snap < 0) {
+    const char *metrics = getenv("REACT_SHELL_TEXT_METRICS");
+    snap = !(metrics && strcmp(metrics, "qt") == 0);
+  }
+  if (snap && m.xy == 0 && m.yx == 0 && m.yy > 0) {
     double base = (y + e->baseline) * m.yy + m.y0;
     y += (round(base) - base) / m.yy;
   }

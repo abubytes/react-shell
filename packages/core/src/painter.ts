@@ -92,8 +92,11 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
     if (!node.textContent || box.width <= 0) return;
     const options = node.textOptions(box.width, align);
     // exactWidth (Qt's Text): right-to-left text starts past the overhang Qt adds to its width.
-    const shift = node.props.exactWidth ? (measureText(node.textContent, font, options).exactShift ?? 0) : 0;
-    ctx.drawText(node.textContent, box.x + shift, box.y, box.height, font, rgba, options);
+    // Without a width the native side aligns around x (centre) or to it (right).
+    let x = box.x;
+    if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
+    else if (node.props.exactWidth) x += measureText(node.textContent, font, options).exactShift ?? 0;
+    ctx.drawText(node.textContent, x, box.y, box.height, font, rgba, options);
     return;
   }
 
