@@ -212,6 +212,8 @@ export function GuardPuzzle({ width, height, alarm, now, active }: { width: numb
                 onChangeText={(t) => onEdit(wordsTask ? t : t.toLowerCase())}
                 onSubmit={enter}
                 autoFocus
+                // cursorDelegate: Rectangle { width: 3; color: ringing ? base : red; visible: !locked && !wordsTask }
+                caretWidth={3} caretColor={locked || wordsTask ? 'transparent' : ringing ? C.base : C.red}
                 onKeyDown={(e: any) => {
                   const k = String(e.key || '');
                   if (k === 'Escape' || (e.ctrlKey && k.toLowerCase() === 'u')) clearRun();

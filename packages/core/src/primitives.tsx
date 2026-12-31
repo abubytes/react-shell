@@ -1,4 +1,4 @@
-import { Children, Component, createContext, createElement, useContext, useState, useRef, type ReactElement, type ReactNode } from 'react';
+import { Children, Component, createContext, createElement, useContext, useEffect, useState, useRef, type ReactElement, type ReactNode } from 'react';
 import { measureImage } from './nodes.ts';
 import { useOutputs } from './outputs.ts';
 import type {
@@ -174,8 +174,19 @@ function NativeInput({
   autoFocus,
   className,
   style,
+  caretColor,
+  caretWidth,
+  caretFlashMs = 1000,
 }: InputProps) {
   const [focused, setFocused] = useState(false);
+  // Qt blinks the caret (QStyleHints::cursorFlashTime: on half, off half) and shows it
+  // again at once on every edit or caret move.
+  const [blink, setBlink] = useState({ on: true, epoch: 0 });
+  useEffect(() => {
+    if (!focused || caretFlashMs <= 0) return;
+    const id = setInterval(() => setBlink((b) => ({ on: !b.on, epoch: b.epoch })), caretFlashMs / 2);
+    return () => clearInterval(id);
+  }, [focused, caretFlashMs, blink.epoch]);
   const [edit, setEdit] = useState(() => ({ value, cursor: Array.from(value).length }));
   const chars = Array.from(value);
   // A value we didn't produce (cleared or replaced by the owner) puts the caret at the end.
@@ -196,6 +207,7 @@ function NativeInput({
       const changed = text !== latest.current.value;
       latest.current = { value: text, cursor: nextCursor };
       setEdit({ value: text, cursor: nextCursor });
+      setBlink((b) => ({ on: true, epoch: b.epoch + 1 }));
       if (changed) onChangeText(text);
       event.preventDefault();
     };
@@ -256,6 +268,9 @@ function NativeInput({
       ellipsize: false,
       // UTF-16 offset of the caret within the text; -1 hides it.
       caretIndex: focused ? chars.slice(0, cursor).join('').length : -1,
+      caretHidden: focused && caretFlashMs > 0 && !blink.on,
+      caretColor,
+      caretWidth,
       style: showPlaceholder ? { color: PLACEHOLDER_COLOR } : undefined,
       children: showPlaceholder ? (placeholder ?? '') : value,
     } as object),

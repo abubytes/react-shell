@@ -7,7 +7,7 @@ await new Promise<void>((resolve, reject) => {
   Bun.connect({
     unix: path,
     socket: {
-      open(s) { s.write(process.argv.slice(2).join(' ') + '\n'); },
+      open(s) { s.write(JSON.stringify(process.argv.slice(2)) + '\n'); },
       data(_s, d) { out += d.toString(); },
       close() { resolve(); },
       error(_s, e) { reject(e); },

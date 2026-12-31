@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Owns org.freedesktop.Notifications on the session bus and prints each Notify as a JSON line.
 
-Only for buses where no notification daemon runs: a private test bus with a test sender.
-On his real session the QML shell is the daemon and the port only watches.
+The port's notification server: on a private test bus, and in production (not a dry run),
+where it replaces the QML shell's NotificationServer. If the name is taken it waits in the
+queue and takes over when the owner exits.
 
 stdout, one JSON object per line:
   {"notify": {...all Notify fields, scalar hints, image saved as a PNG file...}}
@@ -91,7 +92,9 @@ def acquired(conn, name):
 
 
 def lost(conn, name):
-    emit({"error": "name taken"}); loop.quit()
+    # Queued behind the owner (the QML shell during a switch): GDBus calls `acquired`
+    # the moment it lets go, so notifications never land on an activatable fallback.
+    emit({"error": "name taken, queued"})
 
 
 def closed(nid, reason):
@@ -118,6 +121,6 @@ def stdin_reader():
     GLib.idle_add(loop.quit)
 
 
-Gio.bus_own_name(Gio.BusType.SESSION, IFACE, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, acquired, lost)
+Gio.bus_own_name(Gio.BusType.SESSION, IFACE, Gio.BusNameOwnerFlags.NONE, None, acquired, lost)
 threading.Thread(target=stdin_reader, daemon=True).start()
 loop = GLib.MainLoop(); loop.run()

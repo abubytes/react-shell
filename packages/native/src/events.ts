@@ -56,7 +56,9 @@ export type NativeEvent =
   /** Outputs were added, removed or reconfigured; not tied to a surface. */
   | { type: 'outputs-changed'; surfaceId: 0 }
   /** The session lock changed: locked, or refused / ended by the compositor ('finished'). */
-  | { type: 'lock-state'; surfaceId: 0; state: LockState };
+  | { type: 'lock-state'; surfaceId: 0; state: LockState }
+  /** A global shortcut (hyprland-global-shortcuts-v1) went down or up; index from registerGlobalShortcut. */
+  | { type: 'shortcut'; surfaceId: 0; index: number; pressed: boolean };
 
 export type LockState = 'none' | 'pending' | 'locked' | 'finished';
 export const LOCK_STATES: readonly LockState[] = ['none', 'pending', 'locked', 'finished'];
@@ -192,6 +194,8 @@ export function decodeEvent(bytes: Uint8Array): NativeEvent | null {
       return { type: 'outputs-changed', surfaceId: 0 };
     case 13:
       return { type: 'lock-state', surfaceId: 0, state: LOCK_STATES[a] ?? 'none' };
+    case 14:
+      return { type: 'shortcut', surfaceId: 0, index: a, pressed: b !== 0 };
     default:
       return null;
   }

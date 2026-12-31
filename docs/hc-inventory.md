@@ -82,7 +82,7 @@ Scenes are `scripts/hc/hc.sh <scene>` names; scores in `docs/hc-scores.md`.
 | `modules/limbo/QuranWird.qml` | Today's Quran wird strip: start page -> current -> stop page, pages left. | limbo-laptop, limbo-main | done | limbo/AzkarTab.tsx |  |
 | `modules/limbo/WeekView.qml` | Weekly activity: one vertical pane per day (oldest left). Each block is tiled | week-pattern | done | limbo/WeekView.tsx, limbo/LimboDashboard.tsx | week-pattern icons unrotated (QML rotates them 45°/-90°) |
 | `modules/limbo/hand/CardItem.qml` | One timeline block as a Balatro card. The face is ordinary QML (parchment, | limbo-laptop, limbo-main | done | limbo/HandTab.tsx |  |
-| `modules/limbo/hand/SoundBank.qml` | Balatro's card sounds (copied from ~/code/balatro-animations/qs/sounds), | limbo-laptop, limbo-main | partly | limbo/HandTab.tsx; silent: the port plays no sounds | limbo/HandTab.tsx; silent: the port plays no sounds |
+| `modules/limbo/hand/SoundBank.qml` | Balatro's card sounds (copied from ~/code/balatro-animations/qs/sounds), | limbo-laptop, limbo-main | done | rice/sound.ts, limbo/HandTab.tsx | earned-time toast (+holo1) not ported with its toast |
 | `modules/limbo/hand/hand.js` | Balatro hand physics for the Limbo "Hand" tab. Ported from | limbo-laptop, limbo-main | done | limbo/HandTab.tsx, limbo/LimboDashboard.tsx |  |
 | `modules/lock/Lock.qml` |  | lock | not possible | needs ext-session-lock / wlr-screencopy | no lock screen in the port (needs ext-session-lock-v1) |
 | `modules/lock/LockContext.qml` |  | lock | not possible | needs ext-session-lock / wlr-screencopy | needs ext-session-lock / wlr-screencopy |
@@ -130,7 +130,7 @@ Scenes are `scripts/hc/hc.sh <scene>` names; scores in `docs/hc-scores.md`.
 | `modules/topBar/widgets/WorkstationIndicator.qml` |  | topbar-laptop, topbar-main, topbar-left, topbar-right | unused | test, tool or prototype, or not reached from shell.qml |  |
 | `modules/topBar/widgets/WorkstationNameTag.qml` | user intent -> the station name sits just left of the AI quota box, a glance | topbar-laptop, topbar-main, topbar-left, topbar-right | done | bars/TopBar.tsx |  |
 | `modules/topBar/widgets/WorkstationTintZone.qml` | user intent -> the stretch zone reads as the station's color at a glance: | topbar-laptop, topbar-main, topbar-left, topbar-right | done | theme.ts |  |
-| `modules/volumeOsd/VolumeOsd.qml` | user intent -> a volume popup on the LEFT monitor (laptop / Drift) whenever | volume-osd | done | popups/VolumeOsd.tsx, entry.wayland.tsx | cand has no `volume flash` ipc; scene shows nothing on cand |
+| `modules/volumeOsd/VolumeOsd.qml` | user intent -> a volume popup on the LEFT monitor (laptop / Drift) whenever | volume-osd | done | popups/VolumeOsd.tsx, entry.wayland.tsx | `volume flash` ipc added on hc/behav |
 | `modules/volumeOsd/VolumeOsdCard.qml` | The volume popup's body: one line per physical output — name, level bar, %. | volume-osd | done | popups/VolumeOsd.tsx |  |
 | `modules/workstationLauncher/WorkstationLauncher.qml` | Super+W workstation launcher — two-pane master/detail. | wslauncher | done | popups/WorkstationLauncher.tsx, entry.wayland.tsx |  |
 | `services/AiUsage.qml` | user intent -> DeepSeek 2× peak is weekday UTC 01–04 and 06–10 (half-open); | popup-aiusage | done | rice/services.ts |  |
@@ -172,7 +172,7 @@ Scenes are `scripts/hc/hc.sh <scene>` names; scores in `docs/hc-scores.md`.
 | `services/Toasts.qml` | user intent (2026-12-12) -> something arriving must be impossible to miss, | toast | done | popups/Toasts.tsx, rice/toasts.ts |  |
 | `services/Voicemail.qml` | user intent (2026-12-10) -> agents on any machine leave the owner | voicemail | done | rice/voicemail.ts |  |
 | `services/Volume.qml` | user intent -> the volume wheel must feel smooth and immediate; it used to | volume-osd | done | popups/VolumeOsd.tsx |  |
-| `services/WasteMusic.qml` | Balatro soundtracks while waste is locked. | (no visual of its own) | sound | not ported: plays music only (mpv), nothing on screen | not ported: plays music only (mpv), nothing on screen |
+| `services/WasteMusic.qml` | Balatro soundtracks while waste is locked. | (no visual of its own) | done | rice/timelineEffects.ts |  |
 | `services/WeQuota.qml` |  | popup-wequota | done | rice/services.ts |  |
 | `services/Weather.qml` | user intent -> Microsoft Fluent weather icons first; thermometer is | popup-weather | done | bars/popups.tsx, rice/services.ts |  |
 | `services/WeekActivity.qml` | Weekly activity feed for the limbo "week" tab. Pulls ActivityWatch, filters | week-pattern | done | rice/weekActivity.ts |  |
@@ -195,4 +195,4 @@ Totals: 151 done, 9 not possible, 7 partly, 6 unused, 4 missing, 1 sound (178 fi
 - **Week pattern** (`week-pattern`): multi-day rows' icons unrotated in the port.
 - **Limbo right column** (`limbo-calendar`, `limbo-laptop`): extra 'LAST BLOCK' card in the port pushes the calendar down.
 - **Lock** (`lock`) and **snip** (`snip`): not in the port (need ext-session-lock-v1 / wlr-screencopy in react-shell).
-- **Volume OSD** (`volume-osd`): no `volume flash` ipc in the port, so the scene cannot open it on cand.
+- **Volume OSD** (`volume-osd`): `volume flash` exists since hc/behav; re-shoot the scene.

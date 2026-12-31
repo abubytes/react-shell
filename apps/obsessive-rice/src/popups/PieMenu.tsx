@@ -189,7 +189,7 @@ ipcHandler('pie', {
   close: () => { close(); return ''; },
   hover: (x, y) => { pointer(Number(x), Number(y)); return ''; },
   latency: () => String(lastLatencyMs),
-  state: () => { const s = pie.get(); return JSON.stringify({ opened: s.opened, screen: s.screen, node: s.node ? s.node.label : '', depth: s.stack.length, hovered: s.hovered, cx: s.cx, cy: s.cy }); },
+  state: () => { const s = pie.get(); return JSON.stringify({ opened: s.opened, screen: s.screen, node: (s.node || rootNode()).label || '', depth: s.stack.length, hovered: s.hovered, cx: s.cx, cy: s.cy }); },
 });
 
 const SYM = 'Material Symbols Rounded';

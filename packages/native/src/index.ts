@@ -686,6 +686,15 @@ export class Display {
     }
   }
 
+  /**
+   * Registers a Hyprland global shortcut `appId:id` (bind it with `global, appId:id`).
+   * Returns the index carried by its 'shortcut' events, or -1 without the protocol.
+   */
+  registerGlobalShortcut(appId: string, id: string, description = ''): number {
+    if (!this.handle) return -1;
+    return symbols.rs_global_shortcut_register(this.handle, cstr(appId), cstr(id), cstr(description));
+  }
+
   /** Where the session lock stands; lock surfaces (layer 'lock') take and release it. */
   get lockState(): LockState {
     return this.handle ? (LOCK_STATES[symbols.rs_session_lock_state(this.handle)] ?? 'none') : 'none';

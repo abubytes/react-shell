@@ -25,7 +25,7 @@ const LAYOUT_KEYS: ReadonlyArray<keyof ShellStyle> = [
 const LAYOUT_KEY_SET: ReadonlySet<string> = new Set(LAYOUT_KEYS);
 
 /** Props besides style that change what is drawn. */
-const PAINT_PROPS = ['name', 'color', 'size', 'caretIndex', 'src', 'fit'];
+const PAINT_PROPS = ['name', 'color', 'size', 'caretIndex', 'caretHidden', 'caretColor', 'caretWidth', 'src', 'fit'];
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;

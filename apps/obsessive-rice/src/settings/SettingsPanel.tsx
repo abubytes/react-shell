@@ -95,7 +95,7 @@ export const headset = createStore({ devices: [] as any[] }, () => {
   runCmd([headsetScript, 'status'], { timeoutMs: 8000 }).then((out) => { try { headset.set({ devices: JSON.parse(out.trim()).devices || [] }); } catch {} }).catch(() => {});
   return () => {};
 });
-const headsetCmd = (args: string[]) => act('headset ' + args.join(' '), [headsetScript, ...args]);
+export const headsetCmd = (args: string[]) => act('headset ' + args.join(' '), [headsetScript, ...args]);
 function ModeCell({ label, active, enabled, w, onPress }: { label: string; active: boolean; enabled: boolean; w: number; onPress: () => void }) {
   const [hov, setHov] = useState(false);
   return (
@@ -158,19 +158,21 @@ function HeadsetPanel({ width }: { width: number }) {
 // ---- Brightness.qml + BrightnessPane.qml --------------------------------------
 const backlight = machineGet('RICE_BACKLIGHT');
 const ddcBus = machineGet('RICE_DDC_BUS');
-const brightness = createStore({ laptop: 100, xiaomi: 0, live: false });
-async function refreshBrightness() {
+export const brightness = createStore({ laptop: 100, xiaomi: 0, live: false });
+export async function refreshBrightness() {
   try { const p = (await runCmd(['brightnessctl', '-d', backlight, '-m'])).trim().split(','); const v = parseInt(String(p[3] || '').replace('%', ''), 10); if (Number.isFinite(v)) brightness.set({ ...brightness.get(), laptop: clampPct(v) }); } catch {}
   if (!ddcBus) return;
   try { const p = (await runCmd(['ddcutil', '--bus', ddcBus, 'getvcp', '10', '--brief'], { timeoutMs: 8000 })).trim().split(/\s+/); const v = parseInt(p[3] || '', 10); if (p.length >= 5 && Number.isFinite(v)) brightness.set({ ...brightness.get(), xiaomi: clampPct(v) }); } catch {}
 }
 void refreshBrightness(); // Component.onCompleted: root.refresh()
+export function setLaptopBrightness(v: number) { const p = clampPct(v); brightness.set({ ...brightness.get(), laptop: p }); act('brightness laptop', ['brightnessctl', '-d', backlight, 'set', p + '%']); }
+export function setXiaomiBrightness(v: number) { const p = clampPct(v); brightness.set({ ...brightness.get(), xiaomi: p }); act('brightness xiaomi', ['ddcutil', '--bus', ddcBus, 'setvcp', '10', String(p), '--noverify']); }
 function BrightnessPane({ watching }: { watching: boolean }) {
   const b = useStore(brightness, (s) => s);
   const focus = useStore(focusModeFile, (s) => !!s.data.active);
   useEffect(() => { if (!watching) return; const t = setInterval(() => void refreshBrightness(), 5000); return () => clearInterval(t); }, [watching]);
-  const setLaptop = (r: number) => { const p = clampPct(r * 100); brightness.set({ ...brightness.get(), laptop: p }); act('brightness laptop', ['brightnessctl', '-d', backlight, 'set', p + '%']); };
-  const setXiaomi = (r: number) => { const p = clampPct(r * 100); brightness.set({ ...brightness.get(), xiaomi: p }); act('brightness xiaomi', ['ddcutil', '--bus', ddcBus, 'setvcp', '10', String(p), '--noverify']); };
+  const setLaptop = (r: number) => setLaptopBrightness(r * 100);
+  const setXiaomi = (r: number) => setXiaomiBrightness(r * 100);
   return (
     <View>
       <Note t="two physical panels. xiaomi ddc is shared by the split halves." />

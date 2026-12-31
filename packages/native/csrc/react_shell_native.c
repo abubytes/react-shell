@@ -28,6 +28,7 @@
 #include "viewporter-client-protocol.h"
 #include "ext-session-lock-v1-client-protocol.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
+#include "hyprland-global-shortcuts-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #define UNUSED __attribute__((unused))
@@ -125,6 +126,9 @@ struct rs_display {
   int lock_state; /* RS_LOCK_* */
   struct zwlr_screencopy_manager_v1 *screencopy;
   uint32_t screencopy_version;
+  struct hyprland_global_shortcuts_manager_v1 *shortcuts;
+  struct hyprland_global_shortcut_v1 **shortcut_list;
+  int shortcut_count;
   uint32_t compositor_version, shell_version, seat_version, seat_global;
   bool held; /* requests wait, to be sent together */
   rs_output outputs[RS_MAX_OUTPUTS];
@@ -787,6 +791,8 @@ static void on_global(void *data, struct wl_registry *reg, uint32_t name, const 
     d->screencopy_version = umin(version, 3);
     d->screencopy =
         wl_registry_bind(reg, name, &zwlr_screencopy_manager_v1_interface, d->screencopy_version);
+  } else if (!strcmp(iface, hyprland_global_shortcuts_manager_v1_interface.name) && !d->shortcuts) {
+    d->shortcuts = wl_registry_bind(reg, name, &hyprland_global_shortcuts_manager_v1_interface, 1);
   } else if (!strcmp(iface, wl_output_interface.name)) {
     for (int i = 0; i < RS_MAX_OUTPUTS; i++) {
       rs_output *o = &d->outputs[i];
@@ -855,6 +861,10 @@ RS_API void rs_display_disconnect(rs_display_t *d) {
   }
   if (d->lock_manager) ext_session_lock_manager_v1_destroy(d->lock_manager);
   if (d->screencopy) zwlr_screencopy_manager_v1_destroy(d->screencopy);
+  for (int i = 0; i < d->shortcut_count; i++)
+    if (d->shortcut_list[i]) hyprland_global_shortcut_v1_destroy(d->shortcut_list[i]);
+  free(d->shortcut_list);
+  if (d->shortcuts) hyprland_global_shortcuts_manager_v1_destroy(d->shortcuts);
   if (d->viewporter) wp_viewporter_destroy(d->viewporter);
   if (d->fractional) wp_fractional_scale_manager_v1_destroy(d->fractional);
   if (d->shm) wl_shm_destroy(d->shm);
@@ -2609,4 +2619,41 @@ RS_API int rs_image_save_png(const char *name, const char *path) {
 }
 RS_API void rs_image_remove(const char *name) {
   if (name) images_remove(name);
+}
+
+/* ======================================================================== */
+/* Global shortcuts (hyprland-global-shortcuts-v1)                          */
+/* ======================================================================== */
+
+static void shortcut_event(void *data, struct hyprland_global_shortcut_v1 *sc, int pressed) {
+  rs_display_t *d = data;
+  for (int i = 0; i < d->shortcut_count; i++)
+    if (d->shortcut_list[i] == sc) push_simple(d, RS_EVENT_SHORTCUT, 0, i, pressed, 0, 0, 0);
+}
+static void on_shortcut_pressed(void *data, struct hyprland_global_shortcut_v1 *sc, uint32_t a UNUSED,
+                                uint32_t b UNUSED, uint32_t c UNUSED) {
+  shortcut_event(data, sc, 1);
+}
+static void on_shortcut_released(void *data, struct hyprland_global_shortcut_v1 *sc, uint32_t a UNUSED,
+                                 uint32_t b UNUSED, uint32_t c UNUSED) {
+  shortcut_event(data, sc, 0);
+}
+static const struct hyprland_global_shortcut_v1_listener shortcut_listener = {
+    .pressed = on_shortcut_pressed,
+    .released = on_shortcut_released,
+};
+
+RS_API int rs_global_shortcut_register(rs_display_t *d, const char *app_id, const char *id,
+                                       const char *description) {
+  if (!d || !d->shortcuts || !id) return -1;
+  struct hyprland_global_shortcut_v1 **list =
+      realloc(d->shortcut_list, (size_t)(d->shortcut_count + 1) * sizeof *list);
+  if (!list) return -1;
+  d->shortcut_list = list;
+  struct hyprland_global_shortcut_v1 *sc = hyprland_global_shortcuts_manager_v1_register_shortcut(
+      d->shortcuts, id, app_id ? app_id : "", description ? description : "", "");
+  hyprland_global_shortcut_v1_add_listener(sc, &shortcut_listener, d);
+  list[d->shortcut_count] = sc;
+  wl_display_flush(d->wl);
+  return d->shortcut_count++;
 }

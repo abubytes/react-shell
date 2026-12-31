@@ -58,11 +58,11 @@ export function toggleFocusMode() {
 }
 const status = () => JSON.stringify({ visible: limboState().visible, manual_visible: limboPeek.get().manual, hold_visible: limboPeek.get().hold, enforced_visible: limboState().enforced, selectable: limboState().selectable, screens: limboScreens() }, null, 2);
 ipcHandler('limbo', {
-  show: () => { limboPeek.set({ ...limboPeek.get(), manual: true }); return 'ok'; },
-  hide: () => { limboPeek.set({ ...limboPeek.get(), manual: false }); return 'ok'; },
+  show: () => { limboPeek.set({ ...limboPeek.get(), manual: true }); },
+  hide: () => { limboPeek.set({ ...limboPeek.get(), manual: false }); },
   toggle: () => { limboPeek.set({ ...limboPeek.get(), manual: !limboPeek.get().manual }); return status(); },
-  holdShow: () => { limboPeek.set({ ...limboPeek.get(), hold: true }); return 'ok'; },
-  holdHide: () => { limboPeek.set({ ...limboPeek.get(), hold: false }); return 'ok'; },
+  holdShow: () => { limboPeek.set({ ...limboPeek.get(), hold: true }); },
+  holdHide: () => { limboPeek.set({ ...limboPeek.get(), hold: false }); },
   setScreens: (s: string) => setLimboScreens(s),
   status,
 });

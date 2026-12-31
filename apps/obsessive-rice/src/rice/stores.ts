@@ -115,7 +115,8 @@ export function pollCmd<T extends object>(
   opts: { env?: Record<string, string>; wallClock?: boolean } = {},
 ): Store<T> {
   let running = false;
-  const store: Store<T> = createStore<T>(initial, () => {
+  let tickNow: (() => Promise<void>) | null = null;
+  const store: Store<T> & { refresh?: () => void } = createStore<T>(initial, () => {
     const tick = async () => {
       const cmd = argv();
       if (!cmd || running) return;
@@ -126,9 +127,12 @@ export function pollCmd<T extends object>(
         store.set(parse(out, store.get(), code));
       } catch {}
     };
+    tickNow = tick;
     void tick();
     return opts.wallClock ? onWallClock(() => void tick(), ms) : every(() => void tick(), ms);
   }, 2000);
+  /** Run the command now (the QML services' `refresh()`), if anything is watching. */
+  store.refresh = () => void tickNow?.();
   return store;
 }
 

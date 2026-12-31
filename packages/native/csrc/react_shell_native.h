@@ -35,7 +35,8 @@ enum {
   RS_EVENT_KEYBOARD_ENTER = 10,
   RS_EVENT_KEYBOARD_LEAVE = 11,
   RS_EVENT_OUTPUTS_CHANGED = 12, /* surface_id = 0 */
-  RS_EVENT_LOCK_STATE = 13       /* surface_id = 0, a = RS_LOCK_* */
+  RS_EVENT_LOCK_STATE = 13,      /* surface_id = 0, a = RS_LOCK_* */
+  RS_EVENT_SHORTCUT = 14         /* surface_id = 0, a = shortcut index, b = pressed */
 };
 
 /* Layer 4 of rs_surface_create: an ext-session-lock-v1 lock surface on that output (anchor, size,
@@ -226,5 +227,11 @@ RS_API void rs_measure_text_ex(const char *text, const char *font_family, double
                                double letter_spacing, double *out_w, double *out_h);
 /* Drop this thread's cached layouts and the shared shadow masks. */
 RS_API void rs_clear_caches(void);
+
+/* hyprland-global-shortcuts-v1: registers `app_id:id` (what Hyprland's `global` dispatcher
+ * names). Returns its index, sent as `a` of RS_EVENT_SHORTCUT, or -1 if the compositor lacks
+ * the protocol. */
+RS_API int rs_global_shortcut_register(rs_display_t *d, const char *app_id, const char *id,
+                                       const char *description);
 
 #endif

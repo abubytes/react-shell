@@ -24,4 +24,4 @@ export const popups = Object.assign(state, {
   },
 });
 
-ipcHandler('popups', { status: () => JSON.stringify(state.get()) });
+ipcHandler('popups', { status: () => { const s = state.get(); return JSON.stringify({ current: s.current, urgent: s.urgent, queue: s.queue }); } });

@@ -180,6 +180,12 @@ export interface InputProps {
   autoFocus?: boolean | undefined;
   className?: string | undefined;
   style?: StyleProp | undefined;
+  /** Caret color (default: the input's text color), like Qt's `cursorDelegate: Rectangle { color }`. */
+  caretColor?: string | undefined;
+  /** Caret width in pixels (default 1.5). */
+  caretWidth?: number | undefined;
+  /** Blink period in ms, on and off each half (Qt's cursorFlashTime, default 1000); 0 = steady. */
+  caretFlashMs?: number | undefined;
 }
 
 export interface ScrollViewProps {
