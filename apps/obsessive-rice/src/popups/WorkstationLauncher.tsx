@@ -153,9 +153,13 @@ const Dot = ({ d = 6, color }: { d?: number; color: string }) => <View style={{ 
 export function WorkstationLauncher({ output, width, height }: { output: string; width: number; height: number }) {
   const s = useStore(ui, (v) => v);
   const here = s.open && s.screen === output;
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <Surface output={output} namespace="workstationLauncher" layer="overlay" anchor={{ top: true, bottom: true, left: true, right: true }} exclusiveZone={-1} keyboardInteractivity={here ? 'on_demand' : 'none'} onPressOutside={here ? hide : undefined}>
-      {here ? <Card sw={width} sh={height} s={s} /> : null}
+    <Surface output={output} namespace="workstationLauncher" layer="overlay" anchor={{ top: true, bottom: true, left: true, right: true }} exclusiveZone={0} keyboardInteractivity={here ? 'on_demand' : 'none'} onPressOutside={here ? hide : undefined}>
+      {/* the surface keeps out of the bars' exclusive zones (QML default exclusionMode): centre in what is left */}
+      <View style={{ flex: 1 }} onLayout={(r) => { if (r.width !== box.w || r.height !== box.h) setBox({ w: r.width, h: r.height }); }}>
+        {here && box.h > 0 ? <Card sw={box.w} sh={box.h} s={s} /> : null}
+      </View>
     </Surface>
   );
 }
