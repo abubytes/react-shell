@@ -587,16 +587,16 @@ export class ShellNode {
   }
 
   /** Measured as Qt's Text (exactWidth, or REACT_SHELL_TEXT_METRICS=qt unless exactWidth={false}). */
-  private qtText(): boolean {
+  qtText(): boolean {
     const exact = this.props.exactWidth;
     return exact === true || (exact !== false && this.props.caretIndex === undefined && qtTextMetrics());
   }
 
   /** Qt's Text implicitWidth for unwrapped text: the fractional advance, the last glyph's
    * overhang and the spacing after the last letter (Qt keeps fractions; it rounds only heights). */
-  private qtWidth(options: TextLayoutOptions): number {
+  qtWidth(options: TextLayoutOptions, text = this.textContent): number {
     const { font } = this.resolveTextStyle();
-    const size = measureText(this.textContent, font, options);
+    const size = measureText(text, font, options);
     return (size.exactWidth ?? size.width) + Math.max(0, font.letterSpacing || 0);
   }
 

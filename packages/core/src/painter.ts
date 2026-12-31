@@ -82,6 +82,51 @@ function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: 
   if (rounded) ctx.restore();
 }
 
+/** Qt's hcenter()/vcenter() under alignWhenCentered: an odd whole size keeps its centre on a pixel. */
+const qtHalf = (v: number) => (Math.trunc(v) % 2 ? (v + 1) / 2 : v / 2);
+
+/**
+ * Where Qt's anchors.centerIn puts this text, when its parent centres it: the parent's centre
+ * less the text's (qtHalf), at the nearest whole pixel; Yoga floors a measured box instead.
+ */
+function qtCentred(node: ShellNode, width: number): { x?: number; y?: number } | undefined {
+  const parent = node.parent;
+  const s = node.style;
+  if (!parent || parent.type === 'text' || s.position === 'absolute') return undefined;
+  const ps = parent.style;
+  const row = ps.flexDirection === 'row' || ps.flexDirection === 'row-reverse';
+  const alone = parent.children.every((c) => c === node || c.style.position === 'absolute');
+  const cross = (s.alignSelf ?? ps.alignItems) === 'center';
+  const main = alone && ps.justifyContent === 'center';
+  const box = contentRect(parent);
+  const out: { x?: number; y?: number } = {};
+  const noMargin = (...m: (number | undefined)[]) => m.every((v) => (v ?? 0) === 0);
+  if ((row ? main : cross) && s.width === undefined && noMargin(s.margin, s.marginHorizontal, s.marginLeft, s.marginRight))
+    out.x = box.x + Math.round(qtHalf(box.width) - qtHalf(width));
+  if ((row ? cross : main) && s.height === undefined && noMargin(s.margin, s.marginVertical, s.marginTop, s.marginBottom))
+    out.y = box.y + Math.round(qtHalf(box.height) - qtHalf(node.rect.height));
+  return out.x === undefined && out.y === undefined ? undefined : out;
+}
+
+/** QTextEngine::elidedText (ElideRight): undefined when the line fits. */
+function qtElide(text: string, font: ReturnType<ShellNode['resolveTextStyle']>['font'], maxWidth: number): string | undefined {
+  const unbounded = { maxLines: 1, ellipsize: false, align: 'left' as const };
+  const advance = (t: string) => {
+    const m = measureText(t, font, unbounded);
+    return (m.exactWidth ?? m.width) + Math.max(0, font.letterSpacing || 0);
+  };
+  if (text.includes('\n') || advance(text) <= maxWidth) return undefined;
+  const chars = Array.from(text);
+  let lo = 0;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (advance(chars.slice(0, mid).join('') + '\u2026') <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return chars.slice(0, lo).join('') + '\u2026';
+}
+
 let qtAA: boolean | undefined;
 const qtAntialias = () => (qtAA ??= process.env.REACT_SHELL_TEXT_AA === 'qt');
 
@@ -94,21 +139,38 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
   if (caretIndex === undefined) {
     if (!node.textContent || box.width <= 0) return;
     const options = node.textOptions(box.width, align);
+    let text = node.textContent;
+    // Qt elides a line itself: the longest start whose advance and the ellipsis fit, laid out
+    // as any short text (Pango's ellipsized line keeps a wider box, off-centring it).
+    if (options.maxWidth !== undefined && options.ellipsize && options.maxLines === 1 && node.qtText() && text[0] !== '\u0001') {
+      const elided = qtElide(text, font, options.maxWidth);
+      if (elided !== undefined) {
+        text = elided;
+        options.maxWidth = undefined;
+      }
+    }
     // exactWidth (Qt's Text): right-to-left text starts past the overhang Qt adds to its width.
     // Without a width the native side aligns around x (centre) or to it (right).
     let x = box.x;
-    if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
-    else if (node.props.exactWidth) x += measureText(node.textContent, font, options).exactShift ?? 0;
+    let y = box.y;
+    const qtWidth = options.maxWidth === undefined && node.qtText() ? node.qtWidth(options, text) : undefined;
+    const qt = qtWidth === undefined ? undefined : qtCentred(node, qtWidth);
+    if (qt?.y !== undefined) y = qt.y;
+    if (qt?.x !== undefined) {
+      x = qt.x + (align === 'center' ? qtWidth! / 2 : align === 'right' ? qtWidth! : 0);
+      if (align === 'left' && node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
+    } else if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
+    else if (node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
     if (qtAntialias()) {
       // Qt Quick draws a Text subpixel until its glyphs change (text, colour or font): the
       // recycled distance-field glyph nodes come back gray and stay so (Qt 6.12).
-      const drawn = `${node.textContent}\0${color}\0${font.family}|${font.size}|${font.weight}|${font.letterSpacing}`;
+      const drawn = `${text}\0${color}\0${font.family}|${font.size}|${font.weight}|${font.letterSpacing}`;
       if (node.qtTextDrawn !== undefined && node.qtTextDrawn !== drawn) node.qtTextGray = true;
       node.qtTextDrawn = drawn;
       if (node.qtTextGray) options.antialias = 'gray';
     }
     if (node.props.antialias) options.antialias = node.props.antialias;
-    ctx.drawText(node.textContent, x, box.y, box.height, font, rgba, options);
+    ctx.drawText(text, x, y, box.height, font, rgba, options);
     return;
   }
 
