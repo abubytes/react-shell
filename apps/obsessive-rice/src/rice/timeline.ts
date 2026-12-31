@@ -123,7 +123,12 @@ function derive(p: any, wall: number): TimelineState {
   const wasteSinceWakeMins = Math.round(wasted.reduce((a: number, w: any) => a + Math.max(0, w.end - Math.max(w.start, fromWake)), 0) / 60000);
   return {
     loaded, lockout: !!p.lockout, nowMs, anchorMs, nowMins, today, active, asleep, sleepBlock,
-    timelineBlocks: historyViews.concat(historyWaste, liveViews, wasteBlocks),
+    // waste_tags (timeline.mjs tag-waste): painted as Waste over the tagged span, on top.
+    timelineBlocks: historyViews.concat(historyWaste, liveViews, wasteBlocks, (p.waste_tags ?? []).flatMap((t: any, i: number) => {
+      const s = Core.toMs(t.start), e = Core.toMs(t.end);
+      if (s == null || e == null || e <= windowFromMs || s >= windowToMs) return [];
+      return [{ ...wasteViews([{ start: s, end: e }], false)[0], id: 'wastetag:' + i + ':' + s, label: 'Waste', note: t.reason ?? null }];
+    })),
     blocks: historyViews.concat(liveViews),
     pool,
     nowTag: asleep ? 'ASLEEP' : dayOpen && !active ? 'WASTE' : '',
