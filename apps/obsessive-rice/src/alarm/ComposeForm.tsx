@@ -14,13 +14,13 @@ const mono = (size: number, color: string, extra: any = {}) => ({ color, fontFam
 function KInput({ value, onChange, placeholder, dimmed, onSubmit, digits }: { value: string; onChange: (s: string) => void; placeholder: string; dimmed?: boolean; onSubmit: () => void; digits?: boolean }) {
   return (
     <View style={{ height: 42, borderWidth: 2, borderColor: C.border, opacity: dimmed ? 0.3 : 1, justifyContent: 'center' }}>
-      {value === '' ? <View pointerEvents="none" style={{ position: 'absolute', left: 12 }}><Text style={mono(12, C.muted, { letterSpacing: 1 })}>{placeholder}</Text></View> : null}
+      {value === '' ? <View pointerEvents="none" style={{ position: 'absolute', left: 10 /* 12 from the outer edge, inside the 2px border */ }}><Text style={mono(12, C.muted, { letterSpacing: 1 })}>{placeholder}</Text></View> : null}
       {dimmed ? null : (
         <Input
           value={value}
           onChangeText={(t) => onChange(digits ? t.replace(/\D/g, '').slice(0, 3) : t.toUpperCase())}
           onSubmit={onSubmit}
-          style={{ height: 38, paddingHorizontal: 12, backgroundColor: 'transparent', color: C.text, fontFamily: F.mono, fontSize: 12 }}
+          style={{ height: 38, paddingHorizontal: 10, backgroundColor: 'transparent', color: C.text, fontFamily: F.mono, fontSize: 12, letterSpacing: 1 }}
         />
       )}
     </View>
@@ -126,7 +126,7 @@ export function ComposeForm({ width, height }: { width: number; height: number }
     <Field key="cls" label="CLASS" width={cellW}><KToggle left="WAKEUP" right="REMINDER" leftOn={wakeup} onChosen={setWakeup} /></Field>,
     <Field key="g" label="GUARD · PUZZLE + STAY UP" width={cellW}><KToggle left="OFF" right="GUARDED" leftOn={!guardOn} dimmed={!wakeup} onChosen={(l) => setGuard(!l)} /></Field>,
     <Field key="mic" label="DISCORD MIC · THIS ALARM" width={cellW}><KToggle left="MUTE" right="KEEP ON" leftOn={!keepMic} dimmed={!guardOn} onChosen={(l) => setKeepMic(!l)} /></Field>,
-    <Field key="su" label="STAY UP · MINUTES" width={cellW}><KInput value={stayUp} onChange={setStayUp} placeholder="20" dimmed={!guardOn} digits onSubmit={arm} /></Field>,
+    <Field key="su" label="STAY UP · MINUTES" width={cellW}><KInput value={stayUp} onChange={setStayUp} placeholder="30" dimmed={!guardOn} digits onSubmit={arm} /></Field>,
     <Field key="show" label="SHOW AS" width={cellW}><KToggle left="FULL SCREEN" right="STICKY CARD" leftOn={!stickyOn} dimmed={!canSticky} onChosen={(l) => setSticky(!l)} /></Field>,
     <Field key="tone" label="TONE" width={cellW}><KPicker value={canTone && tone !== '' ? tone.toUpperCase() : 'DEFAULT'} dimmed={!canTone} onStep={(by) => { const n = toneChoices.length; setTone(toneChoices[(Math.max(0, toneChoices.indexOf(tone)) + by + n) % n]!); }} /></Field>,
   ];
