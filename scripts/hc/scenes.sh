@@ -77,6 +77,17 @@ scene_wslauncher()  { OUT=HDMI-A-1~1; SETTLE=1.5; enter() { ipc workstationLaunc
 scene_pie()         { OUT=eDP-1; CROP="660,0,600,560"; SETTLE=1.2   # openAt takes layout coords: (960,540) = laptop (960,260)
     enter() { ipc pie openAt 960 540; }; leave() { ipc pie close; }; }
 scene_alarm()       { OUT=eDP-1; SETTLE=1.5; enter() { ipc oalarm toggle; }; leave() { ipc oalarm toggle; }; }
+# KLAXON with daemon state: a synthetic alarms.json (fixtures/alarms/*.json, relative to the
+# frozen clock) written into each instance's ~/.local/state/obsessive-alarm; no daemon runs.
+_alarm_state() { local f=$HC_DIR/fixtures/alarms/$1.json d; d="$("$HY" "$SIDE" dir)/home/.local/state/obsessive-alarm"
+    mkdir -p "$d" && cp "$f" "$d/alarms.json"; }
+_alarm_clear() { rm -f "$("$HY" "$SIDE" dir)/home/.local/state/obsessive-alarm/alarms.json"; }
+scene_alarm-list()    { OUT=eDP-1; SETTLE=2.0; RESTART_AFTER=1
+    enter() { _alarm_state waiting; sleep 1; ipc oalarm toggle; }; leave() { ipc oalarm toggle; _alarm_clear; }; }
+scene_alarm-ringing() { OUT=eDP-1; SETTLE=2.5; RESTART_AFTER=1
+    enter() { _alarm_state ringing; }; leave() { _alarm_clear; }; }
+scene_alarm-snoozed() { OUT=eDP-1; SETTLE=2.0; RESTART_AFTER=1
+    enter() { _alarm_state snoozed; sleep 1; ipc oalarm toggle; }; leave() { ipc oalarm toggle; _alarm_clear; }; }
 scene_noticenter()  { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc notifications centre open; }; leave() { ipc notifications centre close; }; }
 scene_voicemail()   { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5

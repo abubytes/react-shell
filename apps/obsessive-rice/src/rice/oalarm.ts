@@ -60,7 +60,7 @@ export const OAlarm = B;
 // FileView.onLoaded of klaxon-groups.json
 groupsFile.subscribe(() => { const s = groupsFile.get(); groupsAdapter.alarms = !!s.data.alarms; groupsAdapter.prayers = !!s.data.prayers; B.groupAlarmsCollapsed = groupsAdapter.alarms; B.groupPrayersCollapsed = groupsAdapter.prayers; bump(); });
 // FileView onLoadFailed also fires for the first load: a file missing at start-up shows the note too
-const applyAlarmFile = () => { const s = alarmFile.get(); if (s.ok) { B.lastError = ''; } else B.lastError = 'state file missing (daemon not running)'; bump(); };
+const applyAlarmFile = () => { const s = alarmFile.get(); if (s.ok) { B.lastError = ''; B.unreachable = false; } else { B.unreachable = true; B.lastError = 'state file missing (daemon not running)'; } bump(); };
 alarmFile.subscribe(applyAlarmFile);
 applyAlarmFile();
 

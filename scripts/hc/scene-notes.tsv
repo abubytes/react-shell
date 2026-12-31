@@ -47,3 +47,6 @@ volume-osd	VolumeOsd	volume flash (port: no ipc)
 lock	Lock	session lock (port: not possible)
 snip	Snip	snip overlay (port: not possible)
 background	Background	wallpaper only
+alarm-list	Alarm	KLAXON with 3 waiting alarms (fixtures/alarms/waiting.json)
+alarm-ringing	Alarm	ringing takeover (fixtures/alarms/ringing.json)
+alarm-snoozed	Alarm	snoozed alarm, 2 snoozes 1 good nap
