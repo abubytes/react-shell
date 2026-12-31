@@ -128,7 +128,7 @@ function StickyAlarm({ alarm, now }: { alarm: any; now: Date }) {
   );
 }
 
-function GuardStayUp({ alarm, now }: { alarm: any; now: Date }) {
+export function GuardStayUp({ alarm, now }: { alarm: any; now: Date }) {
   const B = OAlarm;
   const [hov, setHov] = useState(false);
   const g = alarm.guard || null;

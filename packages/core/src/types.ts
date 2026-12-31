@@ -7,7 +7,8 @@ export type StyleProp = ShellStyle | Array<ShellStyle | false | null | undefined
 // `any` keeps handles with narrower value types assignable.
 export type AnimatedStyleProp = AnimatedStyleHandle<any>;
 
-export type SurfaceLayer = 'background' | 'bottom' | 'top' | 'overlay';
+/** 'lock' makes an ext-session-lock surface: it covers its output and locks the session while it exists. */
+export type SurfaceLayer = 'background' | 'bottom' | 'top' | 'overlay' | 'lock';
 export type SurfaceAnchorSide = 'top' | 'bottom' | 'left' | 'right';
 export type SurfaceAnchor =
   | SurfaceAnchorSide[]

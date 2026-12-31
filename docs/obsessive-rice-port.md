@@ -53,8 +53,7 @@ every 2 s.
   from his own work.
 
 ### Where the comparison is not like for like
-- **The QML shell still does a little more**: the lock screen and snip overlay (not
-  possible in react-shell, below), the waste-time music, and Quickshell's global
+- **The QML shell still does a little more**: the waste-time music, and Quickshell's global
   shortcuts. Quickshell also keeps every popup built and hidden; the port builds a
   popup when it opens, so its idle number does not include them.
 - **Sandbox data.** No network: weather, WE quota and ActivityWatch are blank in both.
@@ -126,9 +125,28 @@ through FFI (`rice/fonts.ts`) live in the app. The pie menu and Super+W launcher
 react-shell's existing rule that a surface's input region is what it draws, so they stay
 mapped with nothing drawn and take no clicks until opened.
 
-### What react-shell cannot do without a big rewrite
-- **Lock screen**: needs `ext-session-lock-v1`; react-shell only has layer-shell.
-- **Snip**: needs `wlr-screencopy` (or the portal) to capture the screen.
+### Lock screen and snip (added on hc/lock)
+- **Session lock**: `<Surface layer="lock" output=…>` is an `ext_session_lock_surface_v1`
+  (native `RS_LAYER_LOCK`). The first one locks the session; when none is left (checked once
+  per poll, so a re-created surface never unlocks in between) it unlocks. A client that dies
+  leaves the session locked, as the protocol wants. `useSessionLockState()` reports
+  pending / locked / finished. Lock surfaces are never committed without a buffer.
+- **Screen copy**: `captureOutput(name)` copies an output through `zwlr_screencopy_manager_v1`
+  into a pinned in-memory picture (`capture.src` works as an `<Image src>`, `savePng()`,
+  `release()`); the image cache never evicts it.
+- The live lock (`LateLock.qml` → `modules/lock/Lock.qml` + `LockSurface.qml`) has no
+  password: it is the day gate (OPEN corner, sleep/wake, alarm ritual). So no PAM helper was
+  needed; `SessionLock.qml` and `Alarm.qml` run through `qmlSingleton`, daemon POSTs and the
+  timeline CLI are dry-run under `RICE_PORT_DRY_RUN`. IPC: `lock activate|deactivate|
+  forceDeactivate|dayDone|status`, `snip open|close|toggle`.
+- Snip copies each screen before its overlay maps, then shows the freeze under the dim, the
+  four slabs and the accent frame; the crop goes through `scripts/runtime/snip-encode.sh`
+  (`/tmp/screenshot.png` + `wl-copy`) like Quickshell.
+- Scenes: `scripts/hc-lock/hc.sh` (on the shared harness). The snip scenes need the
+  `quickshell:screenshot` `no_screen_share` rule off in the scratch config, or every grab of
+  the overlay is black; `snip-card*` put the same picture under it on both sides.
+
+### What react-shell still cannot do
 - **Shader effects**: no fragment shaders, so card shaders and the distance-field blur
   are drawn with plain fills.
 - No `xdg_popup`; popups are layer surfaces.
@@ -136,7 +154,7 @@ mapped with nothing drawn and take no clicks until opened.
 ## Components
 | QML file | status | port |
 |---|---|---|
-| `lock-layouts/centered.qml` | not possible | needs ext-session-lock / wlr-screencopy |
+| `lock-layouts/centered.qml` | unused | only loaded by `sandbox-lock.qml`, a prototype run by hand; not reached from shell.qml |
 | `modules/alarm/AlarmList.qml` | done | alarm/AlarmList.tsx, alarm/AlarmOverlay.tsx |
 | `modules/alarm/AlarmOverlay.qml` | done | alarm/AlarmOverlay.tsx, entry.wayland.tsx |
 | `modules/alarm/AlarmTab.qml` | done | alarm/AlarmTab.tsx, alarm/AlarmOverlay.tsx |
@@ -208,9 +226,9 @@ mapped with nothing drawn and take no clicks until opened.
 | `modules/limbo/LimboDashboard.qml` | done | limbo/LimboDashboard.tsx, entry.wayland.tsx |
 | `modules/limbo/QuranWird.qml` | done | limbo/AzkarTab.tsx |
 | `modules/limbo/WeekView.qml` | done | limbo/WeekView.tsx, limbo/LimboDashboard.tsx |
-| `modules/lock/LockContext.qml` | not possible | needs ext-session-lock / wlr-screencopy |
-| `modules/lock/Lock.qml` | not possible | needs ext-session-lock / wlr-screencopy |
-| `modules/lock/LockSurface.qml` | not possible | needs ext-session-lock / wlr-screencopy |
+| `modules/lock/LockContext.qml` | done | lock/Lock.tsx (its signals are empty in the QML) |
+| `modules/lock/Lock.qml` | done | lock/Lock.tsx, rice/lock.ts, entry.wayland.tsx |
+| `modules/lock/LockSurface.qml` | done | lock/LockSurface.tsx |
 | `modules/notiCenter/GroupHeader.qml` | done | alarm/AlarmList.tsx, popups/NotiCenter.tsx |
 | `modules/notiCenter/NotiCenter.qml` | done | popups/NotiCenter.tsx, entry.wayland.tsx |
 | `modules/notiCenter/NotifButton.qml` | done | popups/NotiCenter.tsx, popups/Toasts.tsx |
@@ -228,7 +246,7 @@ mapped with nothing drawn and take no clicks until opened.
 | `modules/settings/SettingsPanel.qml` | done | settings/SettingsPanel.tsx, entry.wayland.tsx |
 | `modules/settings/SettingsSlider.qml` | done | settings/SettingsPanel.tsx |
 | `modules/settings/SettingsToggle.qml` | done | settings/SettingsPanel.tsx |
-| `modules/snip/SnipOverlay.qml` | not possible | needs ext-session-lock / wlr-screencopy |
+| `modules/snip/SnipOverlay.qml` | done | snip/SnipOverlay.tsx, rice/snip.ts |
 | `modules/topBar/TopBar.qml` | done | bars/TopBar.tsx, bars/cells.tsx |
 | `modules/topBar/widgets/AiUsageIndicator.qml` | done | bars/cells.tsx |
 | `modules/topBar/widgets/AiUsagePopup.qml` | done | bars/TopBar.tsx, bars/popups.tsx |

@@ -23,6 +23,8 @@ import { WorkstationLauncher } from './popups/WorkstationLauncher.tsx';
 import './alarm/ipc.ts';
 import { NotiCenter } from './popups/NotiCenter.tsx';
 import { LimboDashboard } from './limbo/LimboDashboard.tsx';
+import { Lock } from './lock/Lock.tsx';
+import { SnipOverlay } from './snip/SnipOverlay.tsx';
 import { loadFont } from './rice/fonts.ts';
 import { shellPath } from './rice/env.ts';
 import { join } from 'node:path';
@@ -76,6 +78,10 @@ function Rice() {
       {/* PieMenu.qml: one always-mapped, input-less overlay per screen */}
       {want('pie') ? monitors.map((m) => <PieOverlay key={`pie-${m.name}`} output={m.name} />) : null}
       {/* FingerBiteOverlay.qml: every screen but the InfoBar strip */}
+      {/* LateLock.qml -> modules/lock/Lock.qml: the session lock, every screen */}
+      {/* Overlays.qml: the snip overlay on every screen, InfoBar included */}
+      {want('snip') ? monitors.map((m) => <SnipOverlay key={`snip-${m.name}`} output={m.name} width={m.width} height={m.height} />) : null}
+      {want('lock') ? <Lock monitors={monitors} isInfoScreen={isInfoScreen} /> : null}
       {want('fingerbite') ? <FingerBite screens={monitors.filter((m) => !isInfoScreen(m.width, m.height))} /> : null}
     </>
   );

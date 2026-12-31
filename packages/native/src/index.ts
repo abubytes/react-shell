@@ -3,7 +3,8 @@ import type { Pointer } from 'bun:ffi';
 import { decodeEvent, EVENT_SIZE, type NativeEvent } from './events.ts';
 import { libraryPath, symbols } from './ffi.ts';
 
-export { decodeEvent, EVENT_SIZE, keyName, type Modifiers, type NativeEvent } from './events.ts';
+export { decodeEvent, EVENT_SIZE, keyName, LOCK_STATES, type LockState, type Modifiers, type NativeEvent } from './events.ts';
+import { LOCK_STATES, type LockState } from './events.ts';
 export { libraryPath, symbols } from './ffi.ts';
 
 type Handle = Pointer | null;
@@ -376,7 +377,8 @@ export class OffscreenSurface extends DrawSurface {
   }
 }
 
-export type Layer = 'background' | 'bottom' | 'top' | 'overlay';
+/** 'lock' is an ext-session-lock surface: it covers its output, and while one exists the session is locked. */
+export type Layer = 'background' | 'bottom' | 'top' | 'overlay' | 'lock';
 export type AnchorEdge = 'top' | 'bottom' | 'left' | 'right';
 export type KeyboardMode = 'none' | 'exclusive' | 'on-demand';
 
@@ -398,7 +400,7 @@ export interface SurfaceOptions {
   output?: string | undefined;
 }
 
-const LAYERS: Record<Layer, number> = { background: 0, bottom: 1, top: 2, overlay: 3 };
+const LAYERS: Record<Layer, number> = { background: 0, bottom: 1, top: 2, overlay: 3, lock: 4 };
 const EDGES: Record<AnchorEdge, number> = { top: 1, bottom: 2, left: 4, right: 8 };
 const KEYBOARD: Record<KeyboardMode, number> = { none: 0, exclusive: 1, 'on-demand': 2 };
 
@@ -407,6 +409,8 @@ function nativeConfig(o: SurfaceOptions) {
   for (const edge of o.anchor ?? []) anchor |= EDGES[edge];
   const width = Math.round(o.width ?? 0);
   const height = Math.round(o.height ?? 0);
+  // A lock surface is sized by the compositor.
+  if (o.layer === 'lock') anchor = 15;
   // The compositor would disconnect us for these.
   if (!(width >= 0 && height >= 0)) throw new Error(`invalid surface size ${o.width}x${o.height}`);
   if (width === 0 && (anchor & 12) !== 12) throw new Error('a surface without width must be anchored left and right');
@@ -588,6 +592,28 @@ export interface OutputInfo {
   refresh: number;
 }
 
+let captureSerial = 0;
+
+/** A copy of an output's pixels, held in memory until released. */
+export class Capture {
+  private released = false;
+  constructor(
+    /** Use as an image `src`. */
+    readonly src: string,
+    readonly width: number,
+    readonly height: number,
+  ) {}
+  /** Writes the whole picture as a PNG. */
+  savePng(path: string): boolean {
+    return !this.released && symbols.rs_image_save_png(cstr(this.src), cstr(path)) === 0;
+  }
+  release(): void {
+    if (this.released) return;
+    this.released = true;
+    symbols.rs_image_remove(cstr(this.src));
+  }
+}
+
 /** A connection to the Wayland compositor. */
 export class Display {
   private handle: Handle;
@@ -648,6 +674,28 @@ export class Display {
     } finally {
       if (this.handle) symbols.rs_display_hold(handle, 0);
     }
+  }
+
+  /** Where the session lock stands; lock surfaces (layer 'lock') take and release it. */
+  get lockState(): LockState {
+    return this.handle ? (LOCK_STATES[symbols.rs_session_lock_state(this.handle)] ?? 'none') : 'none';
+  }
+
+  /**
+   * Copies an output as it is now (wlr-screencopy) into a picture usable as an image `src`
+   * (`capture.src`), until `capture.release()`. Null if the compositor refused or can't.
+   * Blocks for the copy, a few milliseconds.
+   */
+  captureOutput(output: string, options: { cursor?: boolean; timeoutMs?: number } = {}): Capture | null {
+    if (!this.handle) return null;
+    const index = this.outputs().findIndex((o) => o.name === output);
+    if (index < 0) return null;
+    const src = `/rs-capture/${output}/${++captureSerial}`;
+    const size = new Int32Array(2);
+    const ok = symbols.rs_capture_output(
+      this.handle, index, options.cursor ? 1 : 0, cstr(src), options.timeoutMs ?? 2000, size, size.subarray(1),
+    );
+    return ok === 0 ? new Capture(src, size[0]!, size[1]!) : null;
   }
 
   /** Waits until the compositor has handled everything sent so far. */
