@@ -9,6 +9,7 @@ import { useStore } from '@react-shell/services';
 import { C, F, withAlpha } from '../theme.ts';
 import { iconsPath } from '../rice/env.ts';
 import { TintIcon } from '../ui/TintIcon.tsx';
+import { centred, pinned, qtSnap, qtSpan } from '../ui/qtgeom.ts';
 import { lifeFile, lifeBusy, refreshLife } from '../info/TaskList.tsx';
 import { pendingFile, lifeView, setChoreDone, setHabitDone } from '../rice/life.ts';
 
@@ -223,13 +224,12 @@ function NavBtn({ glyph, onPress }: { glyph: string; onPress: () => void }) {
 }
 // Qt Grid cell at fractional x (cells are (gridW - 8) / 7 wide). Its unrounded rectangles (radius 0,
 // no antialiasing) cover the pixels whose centres fall inside: [ceil(x - 0.5), ceil(x + w - 0.5)).
-const snap = (v: number) => Math.ceil(v - 0.5);
-const TEXT_FRAC = true;
+
 // Qt Row of Texts, each gridW / 7 wide and centred: the label sits at its fractional cell centre.
 function WeekdayLabel({ d, i, w }: { d: string; i: number; w: number }) {
-  const W = Math.round(w), x = i * w + (w - W) / 2;
+  const W = Math.round(w), x = centred(i * w + w / 2, W);
   return (
-    <View style={{ position: 'absolute', left: Math.floor(x), top: 0, width: W, alignItems: 'center', transform: x % 1 ? { translateX: x % 1 } : undefined }}>
+    <View style={{ position: 'absolute', left: x.at, top: 0, width: W, alignItems: 'center', transform: x.shift ? { translateX: x.shift } : undefined }}>
       <M t={d} color={C.muted} size={10} />
     </View>
   );
@@ -237,18 +237,18 @@ function WeekdayLabel({ d, i, w }: { d: string; i: number; w: number }) {
 function DayCell({ c, x, y, w, h, onPress }: { c: any; x: number; y: number; w: number; h: number; onPress: () => void }) {
   const [hov, setHov] = useState(false);
   if (!c.inMonth) return null;
-  const L = snap(x), R = snap(x + w);
+  const [L, R] = qtSpan(x, w);
   const bg = c.isSelected ? C.text : hov ? withAlpha(C.overlay, 0.5) : C.base;
   const fg = c.isSelected ? C.base : c.isToday ? C.green : c.isPast ? C.muted : C.text;
-  const tx = x + 5 - L;
+  const tx = pinned(x + 5 - L);
   const n = Math.min(c.count || 0, 3);
   const dotsX = x + w - 4 - (n * 4 + (n - 1) * 2);
   return (
     <Pressable onPress={onPress} onHoverChange={setHov} style={{ position: 'absolute', left: L, top: y, width: R - L, height: h, backgroundColor: bg, borderWidth: c.isToday ? 1 : 0, borderColor: c.isSelected ? C.base : C.green }}>
-      <View style={{ position: 'absolute', left: TEXT_FRAC ? Math.floor(tx) : Math.round(tx), top: 3, transform: TEXT_FRAC && tx % 1 ? { translateX: tx % 1 } : undefined }}>
+      <View style={{ position: 'absolute', left: tx.at, top: 3, transform: tx.shift ? { translateX: tx.shift } : undefined }}>
         <Text style={{ color: fg, fontFamily: F.mono, fontSize: 10, fontWeight: c.isToday || c.isSelected ? 'bold' : 'normal' }}>{String(c.day)}</Text>
       </View>
-      {Array.from({ length: n }, (_, i) => <View key={i} style={{ position: 'absolute', left: snap(dotsX + i * 6) - L, top: h - 8, width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
+      {Array.from({ length: n }, (_, i) => <View key={i} style={{ position: 'absolute', left: qtSnap(dotsX + i * 6) - L, top: h - 8, width: 4, height: 4, backgroundColor: c.isSelected ? C.base : c.isPast ? C.muted : C.blue }} />)}
     </Pressable>
   );
 }
