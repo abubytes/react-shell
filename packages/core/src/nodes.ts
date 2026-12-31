@@ -184,6 +184,9 @@ export class ShellNode {
   computedStyle: ShellStyle = {};
   animatedOverrides: Partial<ShellStyle> = {};
   textContent = '';
+  /** REACT_SHELL_TEXT_AA=qt: what this text last drew, and whether Qt would now draw it gray. */
+  qtTextDrawn: string | undefined;
+  qtTextGray = false;
   parent: ShellNode | null = null;
   children: ShellNode[] = [];
   /** Set by Suspense/Activity while the subtree is hidden. */
@@ -641,6 +644,14 @@ export class ShellNode {
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
     return { width: measured, height: Math.ceil(size.height) };
+  }
+
+  /** Measures this text again (the fonts changed). */
+  remeasureText(): void {
+    if (!this.hasMeasure) return;
+    this.measured.clear();
+    this.layoutNode.markDirty();
+    this.markDirty(true);
   }
 
   /** Tells Yoga to re-measure text whose inherited font changed. */

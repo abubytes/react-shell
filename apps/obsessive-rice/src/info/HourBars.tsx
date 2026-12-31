@@ -100,11 +100,11 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: S
       {showLabel ? (
         vertical ? (
           <View style={{ position: 'absolute', width: boxLen, height: thick, left: thick / 2 - boxLen / 2, top: off + boxLen / 2 - thick / 2, justifyContent: 'center', transform: { rotateDeg: -90 } }}>
-            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
+            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel" style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
           </View>
         ) : (
           <View style={{ position: 'absolute', width: boxLen, height: thick, left: off, top: 0, justifyContent: 'center' }}>
-            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1}>{s.label}</T>
+            <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel">{s.label}</T>
           </View>
         )
       ) : null}
@@ -390,7 +390,7 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
             <View key={i} style={{ position: 'absolute', left: rx, top: ry, width: rw, height: rh }}>
               {showNum ? (
                 <View style={vertical ? { position: 'absolute', left: 0, top: 0, width: colW, height: labelH, alignItems: 'center', justifyContent: 'center' } : { position: 'absolute', left: hourW - 22, top: 0, width: 22, height: rowH, alignItems: 'flex-end', justifyContent: 'center' }}>
-                  <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'}>{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
+                  <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'} aa="subpixel">{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
                 </View>
               ) : null}
               {here.map((p) => (
@@ -474,10 +474,11 @@ function RunChip({ lab, running, live }: { lab: any; running: any; live: boolean
   const over = !!clk && clk.overMs > 0;
   const leftSec = clk ? (clk.leftMs - clk.overMs) / 1000 : 0;
   return (
-    <View style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' }}>
+    <View style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      {/* no rounded clip: Qt's clip is the plain rectangle, and Cairo draws text gray inside a rounded one */}
       <Image src={pixel(lab.icon)} width={12} height={12} />
-      <T color={C.text} family={F.mono} size={10} weight="bold" lines={1}>{lab.label}</T>
-      <T color={over ? C.playhead : accentOf(running)} family={F.mono} size={11} weight={900}>
+      <T color={C.text} family={F.mono} size={10} weight="bold" lines={1} aa="subpixel">{lab.label}</T>
+      <T color={over ? C.playhead : accentOf(running)} family={F.mono} size={11} weight={900} aa="subpixel">
         {clk ? (over ? '+' : '') + Duration.mmss(Math.abs(leftSec) + (over ? 0 : 0.999)) : lab.dur}
       </T>
     </View>

@@ -82,6 +82,9 @@ function paintBox(ctx: SurfacePaintContext, node: ShellNode, rect: Rect, radii: 
   if (rounded) ctx.restore();
 }
 
+let qtAA: boolean | undefined;
+const qtAntialias = () => (qtAA ??= process.env.REACT_SHELL_TEXT_AA === 'qt');
+
 function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
   const box = contentRect(node);
   const { font, color, align } = node.resolveTextStyle();
@@ -96,6 +99,15 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
     let x = box.x;
     if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
     else if (node.props.exactWidth) x += measureText(node.textContent, font, options).exactShift ?? 0;
+    if (qtAntialias()) {
+      // Qt Quick draws a Text subpixel until its glyphs change (text, colour or font): the
+      // recycled distance-field glyph nodes come back gray and stay so (Qt 6.12).
+      const drawn = `${node.textContent}\0${color}\0${font.family}|${font.size}|${font.weight}|${font.letterSpacing}`;
+      if (node.qtTextDrawn !== undefined && node.qtTextDrawn !== drawn) node.qtTextGray = true;
+      node.qtTextDrawn = drawn;
+      if (node.qtTextGray) options.antialias = 'gray';
+    }
+    if (node.props.antialias) options.antialias = node.props.antialias;
     ctx.drawText(node.textContent, x, box.y, box.height, font, rgba, options);
     return;
   }

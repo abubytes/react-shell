@@ -160,6 +160,8 @@ export interface TextProps {
   /** One line laid out at its fractional advance width plus trailing letter spacing,
    * as Qt's Text implicitWidth, instead of rounded up to a whole pixel; never wraps. */
   exactWidth?: boolean | undefined;
+  /** Antialiasing for this text, instead of the backend's default (REACT_SHELL_TEXT_AA). */
+  antialias?: 'gray' | 'subpixel' | undefined;
   children?: ReactNode | undefined;
 }
 
@@ -257,6 +259,8 @@ export interface TextLayoutOptions {
   maxLines: number;
   ellipsize: boolean;
   align: 'left' | 'center' | 'right';
+  /** Drawing only: override the backend's default antialiasing. */
+  antialias?: 'gray' | 'subpixel' | undefined;
 }
 
 export type MeasureText = (
