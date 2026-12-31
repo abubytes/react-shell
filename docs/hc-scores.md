@@ -158,3 +158,24 @@ Scores from `HC_LANE=limbo` at the head of `hc/limbo` (baseline → now).
 - `settings` 86.12 → 92.62: the SettingsPanel part now matches (≥97 per band). The loss is the InfoBar above it (plates etc.), which `hc/infobar` already fixed.
 - `keyboard` (scene fixed: tab 6 = ws 9006, panel crop) 94.07: keys sit at fractional x (slot = 600/15) and glyph weight differs.
 - `lock-alarmtab` 97.58 → 97.99: KlaxonHero drift, as for `alarm`.
+## Limbo lane round 2 (`hc/limbo2`): before → after, reasons below 98
+Lane `limbo2`, cores 4,5. Before = head of `feat/rs-hillclimb` (71042d4) in this lane.
+- Core: Yoga runs unrounded; `syncLayoutTree` snaps exactly like Yoga's `roundLayoutResultsToPixelGrid` and keeps the
+  exact box (`exactRect`). Views with a radius paint at the exact geometry, antialiased, like Qt's Rectangle
+  (`REACT_SHELL_EXACT_ROUNDED=0` disables). `hc all`: no scene down beyond noise; up: week-pattern, timeline-grid,
+  infobar-default, toast, limbo-*, infotab-*, task-popover, rec-noman, ws-popover, settings.
+- `alarm` 96.90 → 98.65, `alarm-list` 91.67 → 98.05, `alarm-ringing` 92.16 → 98.19, `alarm-snoozed` 91.80 → 98.13:
+  hero height from the measured stateword / countdown / fact grid (QML implicitHeight), countdown advancing by Qt's
+  0.85 ProportionalHeight line (0.85·h + floor(0.15·h), measured with qml6 for Anton 56..150 px).
+- `week-pattern` 90.27 → 92.66: rest is glyphs (Qt draws row text at fractional y) and a .5 tie in day 2 (row 30's
+  track top is 452.5; Qt lands on 452, Yoga on 453).
+- `limbo-main` 94.51 → 95.01, `limbo-laptop` 94.61 → 95.32, `limbo-habits` 95.20, `limbo-calendar` 92.99: text only
+  (glyph weight, Arabic/RTL ellipsis, emoji); boxes and grid line up.
+- `settings` 96.93 → 97.16: glyphs in the InfoBar timeline/plates above the panel.
+- `keyboard` 94.07: key boxes match; text sits 1 px high.
+- Finding for lane X: the native text draw already rounds the baseline to a device pixel (Qt's rule), so passing the
+  unsnapped y (`exactRect`) to `drawText` would be Qt-exact once baselines match. Tried: keyboard 94.07 → 96.24,
+  week-pattern → 94.61, limbo-main → 95.96, but workspace-times −1.9 and infobar-header −1.0, because the port's
+  baseline (Pango ascent) differs from Qt's for those fonts. Rounding text node positions to the nearest pixel in
+  layout instead (Yoga floors them) gave keyboard 98.11 but −0.5..−0.9 on infobar-header, topbar-laptop,
+  workspace-times. Not committed; revisit after the text lane lands.
