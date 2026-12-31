@@ -26,6 +26,8 @@
 /* The protocol names an argument `namespace`; harmless in C. */
 #include "fractional-scale-v1-client-protocol.h"
 #include "viewporter-client-protocol.h"
+#include "ext-session-lock-v1-client-protocol.h"
+#include "wlr-screencopy-unstable-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #define UNUSED __attribute__((unused))
@@ -80,6 +82,7 @@ struct rs_surface {
   rs_display_t *display; /* NULL for offscreen */
   struct wl_surface *wl;
   struct zwlr_layer_surface_v1 *layer;
+  struct ext_session_lock_surface_v1 *lock_surface; /* instead of `layer` on RS_LAYER_LOCK */
   struct wl_callback *frame_cb;
   rs_config cfg;
   uint32_t anchor;
@@ -117,6 +120,11 @@ struct rs_display {
   struct zwlr_layer_shell_v1 *shell;
   struct wp_viewporter *viewporter;
   struct wp_fractional_scale_manager_v1 *fractional;
+  struct ext_session_lock_manager_v1 *lock_manager;
+  struct ext_session_lock_v1 *lock;
+  int lock_state; /* RS_LOCK_* */
+  struct zwlr_screencopy_manager_v1 *screencopy;
+  uint32_t screencopy_version;
   uint32_t compositor_version, shell_version, seat_version, seat_global;
   bool held; /* requests wait, to be sent together */
   rs_output outputs[RS_MAX_OUTPUTS];
@@ -773,6 +781,12 @@ static void on_global(void *data, struct wl_registry *reg, uint32_t name, const 
     d->viewporter = wl_registry_bind(reg, name, &wp_viewporter_interface, 1);
   } else if (!strcmp(iface, wp_fractional_scale_manager_v1_interface.name) && !d->fractional) {
     d->fractional = wl_registry_bind(reg, name, &wp_fractional_scale_manager_v1_interface, 1);
+  } else if (!strcmp(iface, ext_session_lock_manager_v1_interface.name) && !d->lock_manager) {
+    d->lock_manager = wl_registry_bind(reg, name, &ext_session_lock_manager_v1_interface, 1);
+  } else if (!strcmp(iface, zwlr_screencopy_manager_v1_interface.name) && !d->screencopy) {
+    d->screencopy_version = umin(version, 3);
+    d->screencopy =
+        wl_registry_bind(reg, name, &zwlr_screencopy_manager_v1_interface, d->screencopy_version);
   } else if (!strcmp(iface, wl_output_interface.name)) {
     for (int i = 0; i < RS_MAX_OUTPUTS; i++) {
       rs_output *o = &d->outputs[i];
@@ -811,6 +825,7 @@ static const struct wl_registry_listener registry_listener = {.global = on_globa
 /* ======================================================================== */
 
 static void surface_free(rs_surface *s);
+static void session_lock_settle(rs_display_t *d);
 
 RS_API void rs_display_disconnect(rs_display_t *d) {
   if (!d) return;
@@ -833,6 +848,13 @@ RS_API void rs_display_disconnect(rs_display_t *d) {
     else
       wl_proxy_destroy((struct wl_proxy *)d->shell);
   }
+  if (d->lock) {
+    /* Never unlock on the way out: a lock client that goes away leaves the session locked. */
+    if (d->lock_state != RS_LOCK_LOCKED) ext_session_lock_v1_destroy(d->lock);
+    d->lock = NULL;
+  }
+  if (d->lock_manager) ext_session_lock_manager_v1_destroy(d->lock_manager);
+  if (d->screencopy) zwlr_screencopy_manager_v1_destroy(d->screencopy);
   if (d->viewporter) wp_viewporter_destroy(d->viewporter);
   if (d->fractional) wp_fractional_scale_manager_v1_destroy(d->fractional);
   if (d->shm) wl_shm_destroy(d->shm);
@@ -954,6 +976,7 @@ RS_API int rs_display_poll(rs_display_t *d, int timeout_ms) {
   if (n > 0 && (pfd.revents & POLLOUT)) wl_display_flush(d->wl);
   if (wl_display_dispatch_pending(d->wl) < 0) return display_lost(d);
   run_key_repeat(d);
+  session_lock_settle(d);
   return (int)d->ring_count;
 }
 
@@ -1064,6 +1087,87 @@ static const struct wl_surface_listener surface_listener = {
     .preferred_buffer_transform = on_surface_transform,
 };
 
+/* ---- session lock -------------------------------------------------------- */
+
+static void on_lock_surface_configure(void *data, struct ext_session_lock_surface_v1 *ls,
+                                      uint32_t serial, uint32_t w, uint32_t h) {
+  rs_surface *s = data;
+  ext_session_lock_surface_v1_ack_configure(ls, serial);
+  s->w = w < 1 ? 1 : w > MAX_DIM ? MAX_DIM : (int)w;
+  s->h = h < 1 ? 1 : h > MAX_DIM ? MAX_DIM : (int)h;
+  s->configured = true;
+  push_simple(s->display, RS_EVENT_CONFIGURE, s->id, s->w, s->h, 0, 0, 0);
+}
+static const struct ext_session_lock_surface_v1_listener lock_surface_listener = {
+    .configure = on_lock_surface_configure};
+
+static void on_lock_locked(void *data, struct ext_session_lock_v1 *l UNUSED) {
+  rs_display_t *d = data;
+  d->lock_state = RS_LOCK_LOCKED;
+  push_simple(d, RS_EVENT_LOCK_STATE, 0, RS_LOCK_LOCKED, 0, 0, 0, 0);
+}
+static void on_lock_finished(void *data, struct ext_session_lock_v1 *l UNUSED) {
+  rs_display_t *d = data;
+  /* Refused, or taken away. The object is dead either way; lock surfaces show nothing. */
+  if (d->lock) ext_session_lock_v1_destroy(d->lock);
+  d->lock = NULL;
+  d->lock_state = RS_LOCK_FINISHED;
+  for (rs_surface *s = g_surfaces; s; s = s->next)
+    if (s->display == d && s->lock_surface && !s->closed) {
+      s->closed = true;
+      push_simple(d, RS_EVENT_CLOSED, s->id, 0, 0, 0, 0, 0);
+    }
+  push_simple(d, RS_EVENT_LOCK_STATE, 0, RS_LOCK_FINISHED, 0, 0, 0, 0);
+}
+static const struct ext_session_lock_v1_listener lock_listener = {.locked = on_lock_locked,
+                                                                  .finished = on_lock_finished};
+
+RS_API int rs_session_lock(rs_display_t *d) {
+  if (!d || d->dead) return -1;
+  if (!d->lock_manager) return -2;
+  if (d->lock) return 0;
+  d->lock = ext_session_lock_manager_v1_lock(d->lock_manager);
+  ext_session_lock_v1_add_listener(d->lock, &lock_listener, d);
+  d->lock_state = RS_LOCK_PENDING;
+  rs_display_flush(d);
+  return 0;
+}
+
+RS_API int rs_session_unlock(rs_display_t *d) {
+  if (!d || d->dead) return -1;
+  if (!d->lock) return 0;
+  if (d->lock_state == RS_LOCK_LOCKED)
+    ext_session_lock_v1_unlock_and_destroy(d->lock);
+  else
+    ext_session_lock_v1_destroy(d->lock);
+  d->lock = NULL;
+  d->lock_state = RS_LOCK_NONE;
+  /* The surfaces are no longer used; their owner destroys them. */
+  for (rs_surface *s = g_surfaces; s; s = s->next)
+    if (s->display == d && s->lock_surface) s->closed = true;
+  rs_display_flush(d);
+  return 0;
+}
+
+RS_API int rs_session_lock_state(rs_display_t *d) { return d ? d->lock_state : RS_LOCK_NONE; }
+
+/* Lock surfaces are declarative: the session stays locked while one exists. Checked once per poll,
+ * after the program had the chance to replace them, so a re-created surface never unlocks. */
+static void session_lock_settle(rs_display_t *d) {
+  if (!d->lock) {
+    if (d->lock_state == RS_LOCK_FINISHED) {
+      bool any = false;
+      for (rs_surface *s = g_surfaces; s && !any; s = s->next)
+        any = s->display == d && s->lock_surface;
+      if (!any) d->lock_state = RS_LOCK_NONE;
+    }
+    return;
+  }
+  for (rs_surface *s = g_surfaces; s; s = s->next)
+    if (s->display == d && s->lock_surface) return;
+  rs_session_unlock(d);
+}
+
 /* A zero size without opposing anchors is a fatal protocol error. */
 static bool size_ok(uint32_t anchor, int w, int h) {
   const uint32_t vert = ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
@@ -1087,8 +1191,10 @@ RS_API int32_t rs_surface_create(rs_display_t *d, int layer, uint32_t anchor, in
                                  int exclusive_zone, int margin_t, int margin_r, int margin_b,
                                  int margin_l, int kb_interactivity, int output_idx,
                                  const char *ns) {
-  if (!d || d->dead || layer < 0 || layer > 3 || anchor > 15 || !size_ok(anchor, width, height))
+  if (!d || d->dead || layer < 0 || layer > RS_LAYER_LOCK || anchor > 15 ||
+      (layer != RS_LAYER_LOCK && !size_ok(anchor, width, height)))
     return -1;
+  if (layer == RS_LAYER_LOCK && rs_session_lock(d) < 0) return -1;
   rs_surface *s = calloc(1, sizeof *s);
   if (!s) return -1;
   rs_output *o = output_at(d, output_idx);
@@ -1111,11 +1217,25 @@ RS_API int32_t rs_surface_create(rs_display_t *d, int layer, uint32_t anchor, in
       set_scale(s, atof(forced));
     }
   }
-  s->layer = zwlr_layer_shell_v1_get_layer_surface(d->shell, s->wl, o ? o->wl : NULL,
-                                                   (uint32_t)layer, ns && *ns ? ns : "react-shell");
-  zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
-  send_config(s);
-  wl_surface_commit(s->wl); /* initial bufferless commit: asks for a configure */
+  if (layer == RS_LAYER_LOCK) {
+    /* One per output, and the surface must not have been committed before. */
+    if (!o) o = output_at(d, 0);
+    if (!o) {
+      if (s->viewport) wp_viewport_destroy(s->viewport);
+      if (s->fractional) wp_fractional_scale_v1_destroy(s->fractional);
+      wl_surface_destroy(s->wl);
+      free(s);
+      return -1;
+    }
+    s->lock_surface = ext_session_lock_v1_get_lock_surface(d->lock, s->wl, o->wl);
+    ext_session_lock_surface_v1_add_listener(s->lock_surface, &lock_surface_listener, s);
+  } else {
+    s->layer = zwlr_layer_shell_v1_get_layer_surface(d->shell, s->wl, o ? o->wl : NULL,
+                                                     (uint32_t)layer, ns && *ns ? ns : "react-shell");
+    zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
+    send_config(s);
+    wl_surface_commit(s->wl); /* initial bufferless commit: asks for a configure */
+  }
   s->next = g_surfaces;
   g_surfaces = s;
   rs_display_flush(d);
@@ -1142,6 +1262,7 @@ static void surface_free(rs_surface *s) {
   if (s->viewport) wp_viewport_destroy(s->viewport);
   if (s->fractional) wp_fractional_scale_v1_destroy(s->fractional);
   if (s->layer) zwlr_layer_surface_v1_destroy(s->layer);
+  if (s->lock_surface) ext_session_lock_surface_v1_destroy(s->lock_surface);
   if (s->wl) wl_surface_destroy(s->wl);
   while (s->buffers) buffer_destroy(s->buffers);
   free(s);
@@ -1163,7 +1284,7 @@ RS_API void rs_surface_update_config(rs_display_t *d, int32_t sid, int width, in
                                      int exclusive_zone, int mt, int mr, int mb, int ml,
                                      int kb_interactivity) {
   rs_surface *s = find_layer(d, sid);
-  if (!s || !size_ok(s->anchor, width, height)) return;
+  if (!s || !s->layer || !size_ok(s->anchor, width, height)) return;
   rs_config cfg = {width, height, exclusive_zone, mt, mr, mb, ml, kb_interactivity};
   if (!memcmp(&cfg, &s->cfg, sizeof cfg)) return;
   s->cfg = cfg;
@@ -1175,7 +1296,7 @@ RS_API void rs_surface_update_config(rs_display_t *d, int32_t sid, int width, in
 
 RS_API void rs_surface_set_visible(rs_display_t *d, int32_t sid, int visible) {
   rs_surface *s = find_layer(d, sid);
-  if (!s || s->hidden == !visible) return;
+  if (!s || !s->layer || s->hidden == !visible) return; /* lock surfaces can't unmap */
   if (visible) {
     /* Unmapping invalidated every configure sent before it. Drain those while
      * on_layer_configure still ignores them: acking one is a protocol error. */
@@ -1202,7 +1323,7 @@ RS_API void rs_surface_set_visible(rs_display_t *d, int32_t sid, int visible) {
 
 RS_API void rs_surface_set_layer(rs_display_t *d, int32_t sid, int layer, uint32_t anchor) {
   rs_surface *s = find_layer(d, sid);
-  if (!s || layer < 0 || layer > 3 || anchor > 15 || !size_ok(anchor, s->cfg.width, s->cfg.height))
+  if (!s || !s->layer || layer < 0 || layer > 3 || anchor > 15 || !size_ok(anchor, s->cfg.width, s->cfg.height))
     return;
   s->anchor = anchor;
   if (d->shell_version >= ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION)
@@ -2283,4 +2404,161 @@ RS_API void rs_clear_caches(void) {
   t_pango = NULL;
   for (int i = 0; i < SHADOW_SLOTS; i++) shadow_evict(&g_shadows[i]);
   images_clear();
+}
+
+/* ======================================================================== */
+/* Screen capture                                                           */
+/* ======================================================================== */
+
+typedef struct {
+  rs_display_t *display;
+  uint32_t format, stride;
+  int w, h;
+  bool have_shm, buffer_done, ready, failed, y_invert;
+} capture_state;
+
+static void on_cap_buffer(void *data, struct zwlr_screencopy_frame_v1 *f UNUSED, uint32_t format,
+                          uint32_t w, uint32_t h, uint32_t stride) {
+  capture_state *c = data;
+  if (c->have_shm) return;
+  /* Formats cairo can take with at most a channel swap. */
+  if (format != WL_SHM_FORMAT_XRGB8888 && format != WL_SHM_FORMAT_ARGB8888 &&
+      format != WL_SHM_FORMAT_XBGR8888 && format != WL_SHM_FORMAT_ABGR8888)
+    return;
+  c->have_shm = true;
+  c->format = format;
+  c->w = (int)w;
+  c->h = (int)h;
+  c->stride = stride;
+}
+static void on_cap_flags(void *data, struct zwlr_screencopy_frame_v1 *f UNUSED, uint32_t flags) {
+  ((capture_state *)data)->y_invert = flags & ZWLR_SCREENCOPY_FRAME_V1_FLAGS_Y_INVERT;
+}
+static void on_cap_ready(void *data, struct zwlr_screencopy_frame_v1 *f UNUSED, uint32_t a UNUSED,
+                         uint32_t b UNUSED, uint32_t c UNUSED) {
+  ((capture_state *)data)->ready = true;
+}
+static void on_cap_failed(void *data, struct zwlr_screencopy_frame_v1 *f UNUSED) {
+  ((capture_state *)data)->failed = true;
+}
+static void on_cap_damage(void *data UNUSED, struct zwlr_screencopy_frame_v1 *f UNUSED,
+                          uint32_t x UNUSED, uint32_t y UNUSED, uint32_t w UNUSED,
+                          uint32_t h UNUSED) {}
+static void on_cap_dmabuf(void *data UNUSED, struct zwlr_screencopy_frame_v1 *f UNUSED,
+                          uint32_t fmt UNUSED, uint32_t w UNUSED, uint32_t h UNUSED) {}
+static void on_cap_buffer_done(void *data, struct zwlr_screencopy_frame_v1 *f UNUSED) {
+  ((capture_state *)data)->buffer_done = true;
+}
+static const struct zwlr_screencopy_frame_v1_listener capture_listener = {
+    .buffer = on_cap_buffer,
+    .flags = on_cap_flags,
+    .ready = on_cap_ready,
+    .failed = on_cap_failed,
+    .damage = on_cap_damage,
+    .linux_dmabuf = on_cap_dmabuf,
+    .buffer_done = on_cap_buffer_done,
+};
+
+/* Dispatches until *a or *b is set; other objects' events are queued as usual. */
+static bool dispatch_until(rs_display_t *d, const bool *a, const bool *b, int timeout_ms) {
+  int64_t end = now_ms() + (timeout_ms > 0 ? timeout_ms : 2000);
+  while (!*a && !(b && *b)) {
+    int64_t left = end - now_ms();
+    if (left <= 0) return false;
+    while (wl_display_prepare_read(d->wl) != 0)
+      if (wl_display_dispatch_pending(d->wl) < 0) return display_lost(d), false;
+    if (*a || (b && *b)) {
+      wl_display_cancel_read(d->wl);
+      break;
+    }
+    wl_display_flush(d->wl);
+    struct pollfd pfd = {.fd = wl_display_get_fd(d->wl), .events = POLLIN};
+    int n = poll(&pfd, 1, (int)left);
+    if (n > 0) {
+      if (wl_display_read_events(d->wl) < 0) return display_lost(d), false;
+    } else {
+      wl_display_cancel_read(d->wl);
+      if (n < 0 && errno != EINTR) return display_lost(d), false;
+    }
+    if (wl_display_dispatch_pending(d->wl) < 0) return display_lost(d), false;
+  }
+  return true;
+}
+
+RS_API int rs_capture_output(rs_display_t *d, int idx, int paint_cursor, const char *name,
+                             int timeout_ms, int *out_w, int *out_h) {
+  if (!d || d->dead || !name || !*name) return -1;
+  if (!d->screencopy) return -2;
+  rs_output *o = output_at(d, idx);
+  if (!o) return -1;
+  capture_state c = {.display = d};
+  struct zwlr_screencopy_frame_v1 *frame =
+      zwlr_screencopy_manager_v1_capture_output(d->screencopy, paint_cursor ? 1 : 0, o->wl);
+  zwlr_screencopy_frame_v1_add_listener(frame, &capture_listener, &c);
+  wl_display_flush(d->wl);
+  /* v3 announces every buffer type and then buffer_done; before v3 the shm one is all. */
+  bool *wait_for = d->screencopy_version >= 3 ? &c.buffer_done : &c.have_shm;
+  int result = -1;
+  struct wl_buffer *buffer = NULL;
+  void *data = MAP_FAILED;
+  size_t size = 0;
+  if (!dispatch_until(d, wait_for, &c.failed, timeout_ms) || c.failed || !c.have_shm) goto done;
+  if (c.w < 1 || c.h < 1 || c.w > MAX_DIM || c.h > MAX_DIM || c.stride < (uint32_t)c.w * 4) goto done;
+  size = (size_t)c.stride * (size_t)c.h;
+  int fd = memfd_create("react-shell-capture", MFD_CLOEXEC);
+  if (fd < 0) goto done;
+  if (ftruncate(fd, (off_t)size) < 0) {
+    close(fd);
+    goto done;
+  }
+  data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  if (data == MAP_FAILED) {
+    close(fd);
+    goto done;
+  }
+  struct wl_shm_pool *pool = wl_shm_create_pool(d->shm, fd, (int32_t)size);
+  buffer = wl_shm_pool_create_buffer(pool, 0, c.w, c.h, (int32_t)c.stride, c.format);
+  wl_shm_pool_destroy(pool);
+  close(fd);
+  zwlr_screencopy_frame_v1_copy(frame, buffer);
+  wl_display_flush(d->wl);
+  if (!dispatch_until(d, &c.ready, &c.failed, timeout_ms) || !c.ready) goto done;
+
+  cairo_surface_t *img = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, c.w, c.h);
+  if (cairo_surface_status(img) != CAIRO_STATUS_SUCCESS) {
+    cairo_surface_destroy(img);
+    goto done;
+  }
+  cairo_surface_flush(img);
+  uint8_t *dst = cairo_image_surface_get_data(img);
+  int dst_stride = cairo_image_surface_get_stride(img);
+  bool swap = c.format == WL_SHM_FORMAT_XBGR8888 || c.format == WL_SHM_FORMAT_ABGR8888;
+  for (int y = 0; y < c.h; y++) {
+    const uint32_t *src = (const uint32_t *)((const uint8_t *)data +
+                                             (size_t)(c.y_invert ? c.h - 1 - y : y) * c.stride);
+    uint32_t *row = (uint32_t *)(dst + (size_t)y * dst_stride);
+    for (int x = 0; x < c.w; x++) {
+      uint32_t p = src[x];
+      if (swap) p = (p & 0xff00ff00u) | ((p & 0xffu) << 16) | ((p >> 16) & 0xffu);
+      row[x] = p | 0xff000000u; /* the screen is opaque */
+    }
+  }
+  cairo_surface_mark_dirty(img);
+  if (!images_add_surface(name, img)) goto done;
+  if (out_w) *out_w = c.w;
+  if (out_h) *out_h = c.h;
+  result = 0;
+done:
+  zwlr_screencopy_frame_v1_destroy(frame);
+  if (buffer) wl_buffer_destroy(buffer);
+  if (data != MAP_FAILED) munmap(data, size);
+  wl_display_flush(d->wl);
+  return result;
+}
+
+RS_API int rs_image_save_png(const char *name, const char *path) {
+  return name && path && images_save_png(name, path) ? 0 : -1;
+}
+RS_API void rs_image_remove(const char *name) {
+  if (name) images_remove(name);
 }

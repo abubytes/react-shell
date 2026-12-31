@@ -136,6 +136,13 @@ const library = dlopen(libraryPath, {
     returns: 'void',
   },
   rs_clear_caches: { args: [], returns: 'void' },
+
+  rs_session_lock: { args: [d], returns: 'i32' },
+  rs_session_unlock: { args: [d], returns: 'i32' },
+  rs_session_lock_state: { args: [d], returns: 'i32' },
+  rs_capture_output: { args: [d, 'i32', 'i32', 'ptr', 'i32', 'ptr', 'ptr'], returns: 'i32' },
+  rs_image_save_png: { args: ['ptr', 'ptr'], returns: 'i32' },
+  rs_image_remove: { args: ['ptr'], returns: 'void' },
 });
 
 export const symbols = library.symbols;

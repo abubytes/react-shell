@@ -18,6 +18,13 @@ export {
 } from './primitives.tsx';
 export { hasIcon, iconNames } from './icons.ts';
 export { useOutputs } from './outputs.ts';
+export {
+  captureOutput,
+  getSessionLockState,
+  useSessionLockState,
+  type ScreenCapture,
+  type SessionLockState,
+} from './screen.ts';
 export { renderShell, type FrameStats, type RenderShellOptions, type ShellHandle } from './runtime.ts';
 export type { OffscreenOptions, OffscreenRender } from './offscreen.ts';
 export type {

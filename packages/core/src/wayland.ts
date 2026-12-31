@@ -1,3 +1,4 @@
+import { setCaptureImpl, setSessionLockState } from './screen.ts';
 // The Wayland RenderBackend, on top of @react-shell/native.
 import * as native from '@react-shell/native';
 import type { DrawContext } from '@react-shell/native';
@@ -257,6 +258,7 @@ function translate(event: native.NativeEvent): BackendEvent {
         metaKey: event.modifiers.super,
       };
     case 'outputs-changed':
+    case 'lock-state':
       return { type: 'outputs' };
   }
 }
@@ -264,6 +266,7 @@ function translate(event: native.NativeEvent): BackendEvent {
 /** Connects to the compositor. Throws if there is none or it lacks layer-shell. */
 export function connectWayland(displayName?: string): RenderBackend {
   const display = native.Display.connect(displayName);
+  setCaptureImpl((output, options) => display.captureOutput(output, options));
   return {
     createSurface(config) {
       const { output } = config;
@@ -277,7 +280,10 @@ export function connectWayland(displayName?: string): RenderBackend {
     batch: (draw) => display.batch(draw),
     listen(onEvent) {
       return display.watch(
-        (event) => onEvent(translate(event)),
+        (event) => {
+          if (event.type === 'lock-state') return setSessionLockState(event.state);
+          onEvent(translate(event));
+        },
         () => onEvent({ type: 'disconnected' }),
       );
     },
@@ -293,6 +299,9 @@ export function connectWayland(displayName?: string): RenderBackend {
         refreshHz: o.refresh,
       })),
     setCursor: (cursor) => display.setCursor(cursor),
-    destroy: () => display.disconnect(),
+    destroy: () => {
+      setCaptureImpl(null);
+      display.disconnect();
+    },
   };
 }

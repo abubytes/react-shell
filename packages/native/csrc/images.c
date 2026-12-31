@@ -96,6 +96,7 @@ typedef struct {
   char *name;
   struct timespec mtime; /* of the file; 0 for one in memory, or missing */
   bool in_memory;
+  bool pinned; /* added as pixels (a screen capture): never evicted, removed by its owner */
   cairo_surface_t *full; /* a bitmap at its natural size */
   void *svg;
   int w, h; /* 0: no such picture */
@@ -265,8 +266,10 @@ static image *add(const char *name) {
       victim = img;
       break;
     }
+    if (img->pinned) continue;
     if (!victim || img->used < victim->used) victim = img;
   }
+  if (!victim) return NULL;
   if (victim->name) drop(victim);
   victim->name = strdup(name);
   return victim->name ? victim : NULL;
@@ -283,6 +286,7 @@ static void trim(const image *keep) {
       if (!img->name) continue;
       total += surface_bytes(img->full);
       for (int j = 0; j < SIZES; j++) total += surface_bytes(img->sizes[j].surface);
+      if (img->pinned) continue; /* neither counted nor evicted */
       if (img != keep && (!oldest || img->used < oldest->used)) oldest = img;
     }
     if (total <= CACHE_BYTES || !oldest) return;
@@ -375,5 +379,32 @@ cairo_surface_t *images_get(const char *path, int w, int h) {
 
 void images_clear(void) {
   for (int i = 0; i < MAX_IMAGES; i++)
-    if (g_images[i].name) drop(&g_images[i]);
+    if (g_images[i].name && !g_images[i].pinned) drop(&g_images[i]);
+}
+
+bool images_add_surface(const char *name, cairo_surface_t *surface) {
+  image *img = find(name);
+  if (img) drop(img);
+  if (!(img = add(name))) {
+    cairo_surface_destroy(surface);
+    return false;
+  }
+  img->in_memory = true;
+  img->pinned = true;
+  img->used = ++g_tick;
+  img->full = surface;
+  img->w = cairo_image_surface_get_width(surface);
+  img->h = cairo_image_surface_get_height(surface);
+  return true;
+}
+
+void images_remove(const char *name) {
+  image *img = find(name);
+  if (img) drop(img);
+}
+
+bool images_save_png(const char *name, const char *path) {
+  image *img = get(name);
+  if (!img || !img->full) return false;
+  return cairo_surface_write_to_png(img->full, path) == CAIRO_STATUS_SUCCESS;
 }

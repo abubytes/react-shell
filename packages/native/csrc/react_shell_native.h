@@ -34,8 +34,16 @@ enum {
   RS_EVENT_KEY = 9,            /* a=keysym b=pressed x=mods y=1 if repeat, code, text=utf8 */
   RS_EVENT_KEYBOARD_ENTER = 10,
   RS_EVENT_KEYBOARD_LEAVE = 11,
-  RS_EVENT_OUTPUTS_CHANGED = 12 /* surface_id = 0 */
+  RS_EVENT_OUTPUTS_CHANGED = 12, /* surface_id = 0 */
+  RS_EVENT_LOCK_STATE = 13       /* surface_id = 0, a = RS_LOCK_* */
 };
+
+/* Layer 4 of rs_surface_create: an ext-session-lock-v1 lock surface on that output (anchor, size,
+ * margins and keyboard are ignored; it covers the output and gets the input). Creating one locks
+ * the session; once none is left (checked in rs_display_poll) it unlocks. Losing the connection
+ * leaves the session locked. */
+enum { RS_LAYER_LOCK = 4 };
+enum { RS_LOCK_NONE = 0, RS_LOCK_PENDING = 1, RS_LOCK_LOCKED = 2, RS_LOCK_FINISHED = 3 };
 
 enum { RS_MOD_SHIFT = 1, RS_MOD_CTRL = 2, RS_MOD_ALT = 4, RS_MOD_SUPER = 8, RS_MOD_CAPS = 16 };
 
@@ -81,6 +89,21 @@ RS_API int rs_wake_create(void);
 RS_API void rs_wake_signal(int wake_fd);
 RS_API void rs_wake_close(int wake_fd);
 RS_API int rs_fd_wait(int fd, int wake_fd);
+
+/* ---- session lock ------------------------------------------------------ */
+/* -2: the compositor has no ext_session_lock_manager_v1. Lock surfaces call these themselves. */
+RS_API int rs_session_lock(rs_display_t *d);
+RS_API int rs_session_unlock(rs_display_t *d);
+RS_API int rs_session_lock_state(rs_display_t *d); /* RS_LOCK_* */
+
+/* ---- screen capture (wlr-screencopy) ------------------------------------ */
+/* Copies output idx as it is now into a picture named `name`, for rs_draw_image and
+ * rs_image_save_png; it stays until rs_image_remove. Blocks until the copy is done (or
+ * timeout_ms). 0 ok, -1 failed, -2 the compositor can't. w/h get the size in pixels. */
+RS_API int rs_capture_output(rs_display_t *d, int idx, int paint_cursor, const char *name,
+                             int timeout_ms, int *w, int *h);
+RS_API int rs_image_save_png(const char *name, const char *path);
+RS_API void rs_image_remove(const char *name);
 
 /* ---- layer surfaces ---------------------------------------------------- */
 RS_API int32_t rs_surface_create(rs_display_t *d, int layer, uint32_t anchor, int width, int height,

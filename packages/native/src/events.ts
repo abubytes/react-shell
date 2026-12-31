@@ -54,7 +54,12 @@ export type NativeEvent =
   | { type: 'keyboard-enter'; surfaceId: number }
   | { type: 'keyboard-leave'; surfaceId: number }
   /** Outputs were added, removed or reconfigured; not tied to a surface. */
-  | { type: 'outputs-changed'; surfaceId: 0 };
+  | { type: 'outputs-changed'; surfaceId: 0 }
+  /** The session lock changed: locked, or refused / ended by the compositor ('finished'). */
+  | { type: 'lock-state'; surfaceId: 0; state: LockState };
+
+export type LockState = 'none' | 'pending' | 'locked' | 'finished';
+export const LOCK_STATES: readonly LockState[] = ['none', 'pending', 'locked', 'finished'];
 
 const NAMED_KEYS: Record<number, string> = {
   0xff08: 'Backspace',
@@ -185,6 +190,8 @@ export function decodeEvent(bytes: Uint8Array): NativeEvent | null {
       return { type: 'keyboard-leave', surfaceId };
     case 12:
       return { type: 'outputs-changed', surfaceId: 0 };
+    case 13:
+      return { type: 'lock-state', surfaceId: 0, state: LOCK_STATES[a] ?? 'none' };
     default:
       return null;
   }
