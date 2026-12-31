@@ -65,7 +65,12 @@ function KAction({ icon, label, active, danger, ringing, height, onPress }: { ic
 }
 
 /** The hero's geometry; `natural` is the QML implicitHeight (fixedContent + naturalChrome). */
-export function heroGeometry(width: number, alarm: any, now: Date, takeover: boolean) {
+/** Real heights of the hero's text parts, from layout: stateword, countdown, the fact grid. */
+export type HeroMeasure = { sw: number; cd: number; facts: number };
+/** Qt's Text implicitHeight for one line at lineHeight 0.85 (ProportionalHeight), from the natural
+ * one: 0.85 of it plus the whole pixels of the rest (measured on Qt 6 for Anton 56..150 px). */
+export const qtProportional85 = (natural: number) => natural * 0.85 + Math.floor(natural * 0.15 + 1e-9);
+export function heroGeometry(width: number, alarm: any, now: Date, takeover: boolean, meas?: HeroMeasure | null) {
   const napSnoozed = !!OAlarm.napSnoozed(alarm);
   const showDial = width >= 920;
   const actionHeight = takeover ? 112 : 64;
@@ -81,11 +86,24 @@ export function heroGeometry(width: number, alarm: any, now: Date, takeover: boo
   const rows: any[][] = [];
   for (let i = 0; i < facts.length; i += cols) rows.push(facts.slice(i, i + cols));
   const factH = rows.reduce((s, r) => s + Math.max(...r.map((f) => 24 + 13 + 6 + 17 * Math.max(1, Math.ceil(((f.v + f.rest).length * 8.6) / Math.max(40, cellW - 28))))), 0) + rows.length - 1 + 2;
-  const fixed = statewordPx * 1.32 + countdownPx * 1.4 + 10 + factH + 26 + actionHeight + 32;
+  // fixedContent as the QML: statewordTxt + countdownTxt implicitHeight + staterule 10 + factWrap + slot 26 + actions + err 32
+  const fixed = meas
+    ? meas.sw + qtProportional85(meas.cd) + 10 + meas.facts + 26 + actionHeight + 32
+    : statewordPx * 1.32 + countdownPx * 1.4 + 10 + factH + 26 + actionHeight + 32;
   const naturalChrome = 40 + 32 + 18 + 28 + 28 + 28, minChrome = 14 + 12 + 8 + 10 + 10 + 10;
-  return { showDial, actionHeight, dialWidth, statewordPx, countdownPx, facts, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome, natural: fixed + naturalChrome + 18 /* text-height estimate, calibrated on the QML takeover */ };
+  return { showDial, actionHeight, dialWidth, statewordPx, countdownPx, facts, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome, natural: fixed + naturalChrome + (meas ? 0 : 18 /* text-height estimate, calibrated on the QML takeover */) };
 }
-export function KlaxonHero({ width, height, alarm, now, live, takeover = false }: { width: number; height: number; alarm: any; now: Date; live: boolean; takeover?: boolean }) {
+export function KlaxonHero({ width, height, alarm, now, live, takeover = false, onMeasure }: { width: number; height: number; alarm: any; now: Date; live: boolean; takeover?: boolean; onMeasure?: (m: HeroMeasure) => void }) {
+  const [meas, setMeas] = useState<HeroMeasure>({ sw: -1, cd: -1, facts: -1 });
+  const measured = meas.sw >= 0 && meas.cd >= 0 && meas.facts >= 0 ? meas : null;
+  const put = (k: keyof HeroMeasure) => (r: { height: number }) => {
+    setMeas((m) => {
+      if (m[k] === r.height) return m;
+      const next = { ...m, [k]: r.height };
+      if (onMeasure && next.sw >= 0 && next.cd >= 0 && next.facts >= 0) onMeasure(next);
+      return next;
+    });
+  };
   const B = OAlarm;
   const ringing = !!alarm && alarm.state === 'ringing';
   const napSnoozed = !!B.napSnoozed(alarm);
@@ -96,7 +114,7 @@ export function KlaxonHero({ width, height, alarm, now, live, takeover = false }
   const valColor = ringing ? C.base : C.subtext;
   const valBold = ringing ? C.base : C.text;
   const warnColor = ringing ? C.base : C.red;
-  const { showDial, actionHeight, dialWidth, statewordPx, countdownPx, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome } = heroGeometry(width, alarm, now, takeover);
+  const { showDial, actionHeight, dialWidth, statewordPx, countdownPx, colW, factW, cols, cellW, rows, fixed, naturalChrome, minChrome } = heroGeometry(width, alarm, now, takeover, measured);
   const compress = Math.max(0, Math.min(1, (height - fixed - minChrome) / (naturalChrome - minChrome)));
   const padTop = 14 + compress * 26, padBottom = 12 + compress * 20;
   const gap1 = 8 + compress * 10, gap2 = 10 + compress * 18, gap3 = gap2, gap5 = gap2;
@@ -122,16 +140,19 @@ export function KlaxonHero({ width, height, alarm, now, live, takeover = false }
               </View>
             </View>
           ) : null}
-          <Text numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: F.mono, fontSize: statewordPx, fontWeight: 'bold', letterSpacing: statewordPx * 0.5 }}>{lbl ? word + '  ·  ' + lbl.toUpperCase() : word}</Text>
+          <Text onLayout={put('sw')} numberOfLines={1} style={{ flex: 1, color: ink, fontFamily: F.mono, fontSize: statewordPx, fontWeight: 'bold', letterSpacing: statewordPx * 0.5 }}>{lbl ? word + '  ·  ' + lbl.toUpperCase() : word}</Text>
         </View>
         <View style={{ height: gap1 }} />
-        <Text style={{ color: ink, fontFamily: F.display, fontSize: countdownPx, letterSpacing: -countdownPx * 0.01, lineHeight: 0.85 }}>{String(B.countdownText(alarm, now))}</Text>
+        <View style={{ height: meas.cd >= 0 ? qtProportional85(meas.cd) : undefined }}>
+          {/* the box is the natural line; the column advances by Qt's 0.85 line height */}
+          <Text onLayout={put('cd')} style={{ color: ink, fontFamily: F.display, fontSize: countdownPx, letterSpacing: -countdownPx * 0.01, lineHeight: 0.85 }}>{String(B.countdownText(alarm, now))}</Text>
+        </View>
         <View style={{ height: gap2 }} />
         <View style={{ width: barW, height: 10, backgroundColor: napSnoozed ? 'transparent' : ink, overflow: 'hidden' }}>
           {napSnoozed ? <Image src={stripesSvg(barW, 10, stc, 22, 10 / Math.SQRT2, 0, false)} width={barW} height={10} /> : null}
         </View>
         <View style={{ height: gap3 }} />
-        <View style={{ width: factW, backgroundColor: gapLine, padding: 1, gap: 1 }}>
+        <View onLayout={put('facts')} style={{ width: factW, backgroundColor: gapLine, padding: 1, gap: 1 }}>
           {rows.map((r, ri) => (
             <View key={ri} style={{ flexDirection: 'row', gap: 1, alignItems: 'flex-start' }}>
               {r.map((f, i) => (
