@@ -11,7 +11,7 @@ import { DRY_RUN, repoPath, statePath } from './env.ts';
 import { act, patchJson, runCmd } from './stores.ts';
 import { callIpc, ipcHandler } from './ipc.ts';
 import { aiUsageFile, weQuota, weather } from './services.ts';
-import { ankiFile, ankiRefresh, ankiBusy } from './anki.ts';
+import { ankiFile, ankiRefresh, ankiBusy, ankiView } from './anki.ts';
 import { azkarBump } from './azkar.ts';
 import { blockers } from './voicemail.ts';
 import { focusModeFile, toggleFocusMode, pauseFile, limboScreens, setLockout } from './limbo.ts';
@@ -22,7 +22,7 @@ import { Alarm } from './lock.ts';
 import { brightness, refreshBrightness, setLaptopBrightness, setXiaomiBrightness, headset, headsetCmd } from '../settings/SettingsPanel.tsx';
 import { flashVolumeOsd, readVolumeNow } from '../popups/VolumeOsd.tsx';
 import { notif, centreItems } from './notifications.ts';
-import { Config } from './env.ts';
+import { Config, Machine } from './env.ts';
 
 const bool = (v: string) => v === 'true' || v === '1';
 // `function status(): void { console.info(...) }`: qs prints nothing, the shell log has the line
@@ -119,7 +119,10 @@ ipcHandler('anki', {
   refresh: () => { void ankiRefresh(); },
   status: () => {
     const a: any = ankiFile.get().data;
-    const text = JSON.stringify({ status: ankiBusy.get().busy ? 'syncing anki' : '', connected: !!a.connection?.ankiconnect_ok, source: a.source, connection: a.connection, summary: a.summary, decks: (a.decks || []).length, lastError: ankiBusy.get().lastError }, null, 2);
+    const v = ankiView();
+    // JsonAdapter objects come back with their keys sorted
+    const sorted = (o: any) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]])) : o);
+    const text = JSON.stringify({ status: v.statusText, connected: v.connected, source: sorted(a.source), connection: sorted(a.connection), summary: sorted(a.summary), decks: (a.decks || []).length, lastError: ankiBusy.get().lastError }, null, 2);
     console.info('[Anki] ' + text);
     return text;
   },
@@ -136,7 +139,7 @@ ipcHandler('focusmode', {
   toggle: () => { toggleFocusMode(); },
   arm: () => { if (!focusModeFile.get().data.active) toggleFocusMode(); },
   release: () => { if (focusModeFile.get().data.active) toggleFocusMode(); },
-  status: () => `active=${!!focusModeFile.get().data.active} laptop=${process.env.RICE_MON_LAPTOP ?? ''} dpms=${focusModeFile.get().data.active ? 'off' : 'on'}`,
+  status: () => `active=${!!focusModeFile.get().data.active} laptop=${Machine.monLaptop} dpms=${focusModeFile.get().data.active ? 'off' : 'on'}`,
 });
 const pausePath = join(statePath, 'policy-pause.json');
 const isPaused = () => { const e = Number(pauseFile.get().data.paused_until_epoch || 0); return e > 0 && Date.now() < e * 1000; };

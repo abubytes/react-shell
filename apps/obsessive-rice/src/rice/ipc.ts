@@ -19,10 +19,10 @@ export function ipcHandler(target: string, fns: Record<string, Fn>): void {
 /** Runs a registered function like `qs ipc call` does and returns what it prints. */
 export async function callIpc(target: string, fn: string, ...args: string[]): Promise<string> {
   const f = targets.get(target)?.[fn];
-  if (!f) {
-    if (!targets.has(target)) return `Target not found: ${target}\n${[...targets.keys()].sort().join(' ')}`;
-    return `Function not found: ${target} ${fn}\n${target}: ${Object.keys(targets.get(target)!).join(' ')}`;
-  }
+  // `qs ipc show`
+  if (target === '__show__') return [...targets].map(([t, fs]) => `target ${t}\n` + Object.keys(fs).map((n) => `  function ${n}()`).join('\n')).join('\n');
+  // the same words `qs ipc call` prints
+  if (!f) return targets.has(target) ? 'Function not found.' : 'Target not found.';
   try {
     const r = await f(...args);
     return r === undefined ? '' : typeof r === 'string' ? r : JSON.stringify(r);

@@ -69,13 +69,11 @@ ipc)
     [ -S "$SOCK" ] || { echo "No running instances." >&2; exit 1; }
     case $verb in
         call) ;;
-        show) args=(__ __) ;;
+        show) args=(__show__ list) ;;
         *) echo "rs-qs ipc: unsupported '$verb' (call, show)" >&2; exit 2 ;;
     esac
     out=$("$BUN" "$RS/apps/obsessive-rice/scripts/ipc.ts" "${args[@]}") || { echo "No running instances." >&2; exit 1; }
-    case $out in
-        "Target not found"*|"Function not found"*) [ "$verb" = show ] && { echo "${out#*$'\n'}"; exit 0; }; echo "$out" >&2; exit 1 ;;
-    esac
+    case $out in "Target not found."|"Function not found.") echo "$out" >&2; exit 1 ;; esac
     [ -n "$out" ] && printf '%s\n' "$out"
     exit 0
     ;;

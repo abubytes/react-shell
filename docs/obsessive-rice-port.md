@@ -53,9 +53,10 @@ every 2 s.
   from his own work.
 
 ### Where the comparison is not like for like
-- **The QML shell still does a little more**: the waste-time music, and Quickshell's global
-  shortcuts. Quickshell also keeps every popup built and hidden; the port builds a
-  popup when it opens, so its idle number does not include them.
+- **The QML shell did a little more** at the time of these numbers: the waste-time music and
+  Quickshell's global shortcuts (both ported since, on hc/behav). Quickshell also keeps every
+  popup built and hidden; the port builds a popup when it opens, so its idle number does not
+  include them.
 - **Sandbox data.** No network: weather, WE quota and ActivityWatch are blank in both.
   The Xiaomi DDC reads 0 in A (no i2c in its sandbox).
 - **Age.** Headless Quickshell had run for about two hours with several hot reloads;
@@ -75,8 +76,8 @@ the Super+W launcher (`wslauncher`). Earlier single shots are in
 ## Visible differences that remain
 - Qt draws some text a little heavier than Pango. Text is unhinted grayscale-subpixel in
   both now (`REACT_SHELL_TEXT_HINT=none`), so the `--` ligature sits on the same rows.
-- The port shows no text caret in inputs, and plays no sounds (hand SoundBank, timeline
-  sounds).
+- Text caret and sounds: ported on hc/behav (the caret blinks like Qt's; SoundBank and the
+  timeline cues play through `pw-play`). See docs/hc-behaviour.md.
 - No 140 ms glide on a day flip in the hour grid; no Anki block snapshots or live
   throughput; focus mode does not apply the Xiaomi DDC preset; the headset list is the
   catalog plus `bt-headset.py status`, not live BT/PipeWire nodes.
@@ -93,8 +94,22 @@ cd ~/code/react-shell && RICE_PORT_DRY_RUN=1 nice -n 10 bun run apps/obsessive-r
 `RICE_PORT_ONLY=topbar,infobar,…` mounts only the named pieces (`background`,
 `infobar`, `toasts`, `noticenter`, `settings`, `keyboard`, `chatcover`, `topbar`,
 `limbo`, `alarm`, `wslauncher`, `osd`, `launcher`, `clipboard`, `pie`, `fingerbite`).
-IPC like `qs ipc call`: `bun apps/obsessive-rice/scripts/ipc.ts <target> <function>`
-(targets limbo, oalarm, clipboard, keyboard, pie, workstationLauncher, fingerbite, …).
+IPC like `qs ipc call`: `scripts/rs-qs ipc call <target> <function> [args]` (or
+`bun apps/obsessive-rice/scripts/ipc.ts ...`); every QML IpcHandler target and function exists,
+and the ten `quickshell:*` GlobalShortcuts are registered (hyprland-global-shortcuts-v1).
+
+## Switch his session to the port, and back
+
+```sh
+~/code/react-shell/scripts/switch-to-react-shell.sh --plan   # what it would do
+~/code/react-shell/scripts/switch-to-react-shell.sh          # switch (backup in ~/.cache/rs-hc/backup/)
+~/code/react-shell/scripts/switch-to-quickshell.sh           # exact undo
+```
+The switch edits one line, `M.qs` in obsessive-rice's `hypr/lib/paths.lua`, to run
+`scripts/rs-qs` (a `qs` drop-in that starts the port in production and forwards `ipc call`).
+The autostart, the `Paths.qs ... ipc call` binds and CTRL+SUPER+R all read M.qs; the
+`global quickshell:*` binds need no change. Tested only in the headless sandbox
+(`scripts/hc/switch-test.sh`). Details and results: docs/hc-behaviour.md.
 
 Undo: `pkill -f 'obsessive-rice/src/entry.wayland'`
 
@@ -221,7 +236,7 @@ mapped with nothing drawn and take no clicks until opened.
 | `modules/limbo/HabitsTab.qml` | done | limbo/HabitsTab.tsx, limbo/LimboDashboard.tsx |
 | `modules/limbo/hand/CardItem.qml` | done | limbo/HandTab.tsx |
 | `modules/limbo/hand/hand.js` | done | limbo/HandTab.tsx, limbo/LimboDashboard.tsx |
-| `modules/limbo/hand/SoundBank.qml` | partly | limbo/HandTab.tsx; silent: the port plays no sounds |
+| `modules/limbo/hand/SoundBank.qml` | done | rice/sound.ts, limbo/HandTab.tsx (pw-play, two voices per cue) |
 | `modules/limbo/HandTab.qml` | done | limbo/HandTab.tsx, limbo/LimboDashboard.tsx |
 | `modules/limbo/LimboDashboard.qml` | done | limbo/LimboDashboard.tsx, entry.wayland.tsx |
 | `modules/limbo/QuranWird.qml` | done | limbo/AzkarTab.tsx |
@@ -316,12 +331,12 @@ mapped with nothing drawn and take no clicks until opened.
 | `services/storyRows.js` | done | info/FocusView.tsx, info/InfoBar.tsx |
 | `services/TimeDial.qml` | done | info/Timeblock.tsx |
 | `services/timeline/core.mjs` | done | alarm/AlarmList.tsx, alarm/AlarmOverlay.tsx |
-| `services/Timeline.qml` | done | rice/timeline.ts, bars/TopBar.tsx |
+| `services/Timeline.qml` | done | rice/timeline.ts, rice/timelineEffects.ts (runtime sync, focus, auto actions, sounds), bars/TopBar.tsx |
 | `services/Time.qml` | done | popups/Toasts.tsx, rice/services.ts |
 | `services/Toasts.qml` | done | popups/Toasts.tsx, rice/toasts.ts |
 | `services/Voicemail.qml` | done | rice/voicemail.ts |
-| `services/Volume.qml` | done | popups/VolumeOsd.tsx |
-| `services/WasteMusic.qml` | sound | not ported: plays music only (mpv), nothing on screen |
+| `services/Volume.qml` | done | popups/VolumeOsd.tsx, rice/compatIpc.ts (keys, `volume up/down/flash/status`) |
+| `services/WasteMusic.qml` | done | rice/timelineEffects.ts (mpv over its IPC socket, 3 s / 10 s fades) |
 | `services/Weather.qml` | done | bars/popups.tsx, rice/services.ts |
 | `services/WeekActivity.qml` | done | rice/weekActivity.ts |
 | `services/WeQuota.qml` | done | rice/services.ts |
