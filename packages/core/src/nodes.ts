@@ -691,6 +691,12 @@ export class ShellNode {
     return { x, y, width, height };
   }
 
+  /** Where Qt would put this box (see LayoutRect.qtDx): what Qt-metric text is drawn at. */
+  get qtRect(): Rect {
+    const { x, y, qtDx, qtDy, width, height } = this.layoutNode.layout;
+    return { x: x + qtDx, y: y + qtDy, width, height };
+  }
+
   /** The same box before snapping to whole pixels (Qt keeps item geometry fractional). */
   get exactRect(): Rect {
     const { x, y, exactDx, exactDy, exactWidth, exactHeight } = this.layoutNode.layout;

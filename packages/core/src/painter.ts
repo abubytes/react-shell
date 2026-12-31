@@ -155,13 +155,25 @@ function paintText(ctx: SurfacePaintContext, node: ShellNode): void {
     let x = box.x;
     let y = box.y;
     const qtWidth = options.maxWidth === undefined && node.qtText() ? node.qtWidth(options, text) : undefined;
-    const qt = qtWidth === undefined ? undefined : qtCentred(node, qtWidth);
-    if (qt?.y !== undefined) y = qt.y;
-    if (qt?.x !== undefined) {
-      x = qt.x + (align === 'center' ? qtWidth! / 2 : align === 'right' ? qtWidth! : 0);
-      if (align === 'left' && node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
-    } else if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
-    else if (node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
+    if (node.props.qtPosition && node.qtText()) {
+      // Qt's own position: fractional where Qt keeps it, whole where centerIn rounds it.
+      const rect = node.rect;
+      const qt = node.qtRect;
+      x += qt.x - rect.x;
+      y += qt.y - rect.y;
+      // Aligned inside the item's own (fractional) width, as Qt aligns a line.
+      const itemWidth = node.exactRect.width - (rect.width - box.width);
+      if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? itemWidth / 2 : itemWidth;
+      else if (node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
+    } else {
+      const qt = qtWidth === undefined ? undefined : qtCentred(node, qtWidth);
+      if (qt?.y !== undefined) y = qt.y;
+      if (qt?.x !== undefined) {
+        x = qt.x + (align === 'center' ? qtWidth! / 2 : align === 'right' ? qtWidth! : 0);
+        if (align === 'left' && node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
+      } else if (options.maxWidth === undefined && align !== 'left') x += align === 'center' ? box.width / 2 : box.width;
+      else if (node.props.exactWidth) x += measureText(text, font, options).exactShift ?? 0;
+    }
     if (qtAntialias()) {
       // Qt Quick draws a Text subpixel until its glyphs change (text, colour or font): the
       // recycled distance-field glyph nodes come back gray and stay so (Qt 6.12).

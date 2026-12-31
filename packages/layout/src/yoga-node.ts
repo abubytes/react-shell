@@ -272,11 +272,11 @@ function qtCentredAxes(parent: YogaNode, child: YogaNode): [x: boolean, y: boole
   return [x && free(Edge.Left, Edge.Right), y && free(Edge.Top, Edge.Bottom)];
 }
 
-function qtCentre(parent: YogaNode, start: Edge, end: Edge, parentSize: number, size: number, yoga: number): number {
+function qtCentre(parent: YogaNode, start: Edge, end: Edge, parentSize: number, size: number, yoga: number, exact = false): number {
   const lead = parent.getComputedPadding(start) + parent.getComputedBorder(start);
   const inner = parentSize - lead - parent.getComputedPadding(end) - parent.getComputedBorder(end);
   const qt = lead + qRound(qtHalf(inner) - qtHalf(size));
-  return Math.abs(qt - yoga) <= 1 ? qt : yoga;
+  return Math.abs(qt - yoga) <= (exact ? 1.5 : 1) ? qt : yoga;
 }
 
 export class LayoutNode<TData = unknown> {
@@ -295,6 +295,8 @@ export class LayoutNode<TData = unknown> {
     exactDy: 0,
     exactWidth: 0,
     exactHeight: 0,
+    qtDx: 0,
+    qtDy: 0,
   };
   zIndex = 0;
   overflowHidden = false;
@@ -467,9 +469,10 @@ export class LayoutNode<TData = unknown> {
     const heightArg = Number.isFinite(availableHeight) ? availableHeight : undefined;
     this.yogaNode.calculateLayout(widthArg, heightArg, Direction.LTR);
 
-    const baseX = this.parent ? this.parent.layout.x : 0;
-    const baseY = this.parent ? this.parent.layout.y : 0;
-    this.syncLayoutTree(baseX, baseY, 0, 0, baseX, baseY);
+    const p = this.parent?.layout;
+    const baseX = p ? p.x : 0;
+    const baseY = p ? p.y : 0;
+    this.syncLayoutTree(baseX, baseY, 0, 0, baseX, baseY, p ? p.x + p.qtDx : 0, p ? p.y + p.qtDy : 0);
   }
 
   /**
@@ -483,6 +486,8 @@ export class LayoutNode<TData = unknown> {
     exactParentY: number,
     exactBaseX: number,
     exactBaseY: number,
+    qtParentX: number,
+    qtParentY: number,
   ): void {
     const yn = this.yogaNode;
     const left = sanitizeNumber(yn.getComputedLeft());
@@ -500,11 +505,19 @@ export class LayoutNode<TData = unknown> {
       roundToPixelGrid(absLeft + exactWidth, text && fracW, text && !fracW) - roundToPixelGrid(absLeft, false, text);
     const height =
       roundToPixelGrid(absTop + exactHeight, text && fracH, text && !fracH) - roundToPixelGrid(absTop, false, text);
+    let qtLocalX = left;
+    let qtLocalY = top;
     if (qtCentering() && this.parent) {
       const p = this.parent;
       const [cx, cy] = qtCentredAxes(p.yogaNode, yn);
-      if (cx) localX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.width, width, localX);
-      if (cy) localY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.height, height, localY);
+      if (cx) {
+        localX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.width, width, localX);
+        qtLocalX = qtCentre(p.yogaNode, Edge.Left, Edge.Right, p.layout.exactWidth, exactWidth, left, true);
+      }
+      if (cy) {
+        localY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.height, height, localY);
+        qtLocalY = qtCentre(p.yogaNode, Edge.Top, Edge.Bottom, p.layout.exactHeight, exactHeight, top, true);
+      }
     }
     const x = parentAbsX + localX;
     const y = parentAbsY + localY;
@@ -520,9 +533,13 @@ export class LayoutNode<TData = unknown> {
     this.layout.exactDy = exactBaseY + absTop - y;
     this.layout.exactWidth = exactWidth;
     this.layout.exactHeight = exactHeight;
+    const qtX = qtParentX + qtLocalX;
+    const qtY = qtParentY + qtLocalY;
+    this.layout.qtDx = qtX - x;
+    this.layout.qtDy = qtY - y;
 
     for (let i = 0; i < this.children.length; i++) {
-      this.children[i]!.syncLayoutTree(x, y, absLeft, absTop, exactBaseX, exactBaseY);
+      this.children[i]!.syncLayoutTree(x, y, absLeft, absTop, exactBaseX, exactBaseY, qtX, qtY);
     }
   }
 

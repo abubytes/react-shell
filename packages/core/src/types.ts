@@ -161,6 +161,11 @@ export interface TextProps {
    * as Qt's Text implicitWidth, instead of rounded up to a whole pixel; never wraps. */
   exactWidth?: boolean | undefined;
   /** Antialiasing for this text, instead of the backend's default (REACT_SHELL_TEXT_AA). */
+  /**
+   * Draw at Qt's own position (LayoutRect.qtDx) instead of the snapped box: fractional like
+   * a child of a Qt Row/Column positioner, whole where centerIn rounds. Qt-metric text only.
+   */
+  qtPosition?: boolean;
   antialias?: 'gray' | 'subpixel' | undefined;
   children?: ReactNode | undefined;
 }

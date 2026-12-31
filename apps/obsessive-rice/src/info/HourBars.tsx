@@ -313,18 +313,19 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
       }}
       style={{ width, height, backgroundColor: C.surface, overflow: 'hidden' }}
     >
-      {/* header: ‹ day › · today · NOW · running chip ... schedule · focus */}
+      {/* header: ‹ day › · today · NOW · running chip ... schedule · focus. A QML Row: its
+          texts sit at fractional x after the fractional date width (qtPos). */}
       <View style={{ position: 'absolute', left: 6, right: 6, top: 0, height: headerH, flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <Chip text="‹" tip={days > 1 ? 'Previous week' : 'Previous day'} onPress={() => stepDay(-1, days)} />
           <Tip text="Shown day. Click to jump back to today">
             <Pressable onPress={goToday}>
-              <T color={days === 1 && dayMins === todayMins ? C.green : C.text} family={F.mono} size={11} weight="bold">{dayLabel}</T>
+              <T color={days === 1 && dayMins === todayMins ? C.green : C.text} family={F.mono} size={11} weight="bold" qtPos>{dayLabel}</T>
             </Pressable>
           </Tip>
           <Chip text="›" tip={days > 1 ? 'Next week' : 'Next day'} allowed={windowLastDayMins < lastDayMins} onPress={() => stepDay(1, days)} />
           {(days > 1 ? windowLastDayMins !== todayMins : dayMins !== todayMins) ? <Chip text="today" tip="Jump back to today" onPress={goToday} /> : null}
-          {showsToday ? <T color={C.playhead} family={F.mono} size={10} weight="bold">{`NOW ${Painter.fmt(nowMins)}${tl.nowTag ? ' · ' + tl.nowTag : ''}`}</T> : null}
+          {showsToday ? <T color={C.playhead} family={F.mono} size={10} weight="bold" qtPos>{`NOW ${Painter.fmt(nowMins)}${tl.nowTag ? ' · ' + tl.nowTag : ''}`}</T> : null}
         </View>
         {running && lab && !hyperFocus ? (
           <View style={{ marginLeft: 10, flexShrink: 1, overflow: 'hidden', marginRight: 8 }}>
