@@ -31,5 +31,23 @@ scene_snip-drag()   { OUT=HDMI-A-1~1; SETTLE=1.0
     enter() { ipc snip open; sleep 1.5; point HDMI-A-1~1 500 300; vi "button 272 1" "sleep 80"; point HDMI-A-1~1 900 620; point HDMI-A-1~1 1300 700; }
     leave() { vi "button 272 0" "sleep 80"; key 1; ipc snip close; }; }
 
+# The same snip scenes over an identical picture (testcard.ts on the 'top' layer), cropped
+# below the top bar, so only the overlay itself is compared. Needs the screenshot layer's
+# no_screen_share rule off in both scratch configs (hc_unshare below), or grabs are black.
+CARD=${HC_CARD:-${HC_CACHE:-$HOME/.cache/rs-hc}/lanes/$HC_LANE/assets/card.png}
+_card_on() { "$HY" "$SIDE" run bun "$HC_CAND_TREE/scripts/hc-lock/testcard.ts" HDMI-A-1~1 "$CARD" >/dev/null 2>&1 & sleep 2.5; }
+_card_off() { pkill -f "hc-lock/testcard.ts HDMI-A-1~1" 2>/dev/null || true; sleep 0.3; }
+hc_unshare() { local D; D=$("$HY" "$SIDE" dir)
+    if grep -q '^hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_screen_share' "$D/root/hypr/hyprland/rules.lua"; then
+        sed -i 's/^hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_screen_share = true })/-- hc: &/' "$D/root/hypr/hyprland/rules.lua"
+        "$HY" "$SIDE" ctl reload >/dev/null; sleep 1
+    fi; }
+scene_card() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=0.5; enter() { _card_on; }; leave() { _card_off; }; }
+scene_snip-card() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=1.5
+    enter() { hc_unshare; _card_on; ipc snip open; }; leave() { ipc snip close; key 1; _card_off; }; }
+scene_snip-card-drag() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=1.0
+    enter() { hc_unshare; _card_on; ipc snip open; sleep 1.5; point HDMI-A-1~1 500 300; vi "button 272 1" "sleep 80"; point HDMI-A-1~1 900 620; point HDMI-A-1~1 1300 700; }
+    leave() { vi "button 272 0" "sleep 80"; key 1; ipc snip close; _card_off; }; }
+
 set -- "$@"
 . "$HC_HARNESS/hc.sh"
