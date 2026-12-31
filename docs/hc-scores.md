@@ -1,0 +1,91 @@
+# Baseline scores: Quickshell (ref) vs react-shell port (cand)
+
+Run: `scripts/hc/hc.sh all` on 2026-12-31 at 6da63ab (port = `feat/rs-hillclimb` + harness),
+frozen clock `2026-12-31 14:30:00` Africa/Cairo, same frozen state on both sides.
+Pairs and diffs: `~/.cache/rs-hc/scenes/<scene>/{ref,cand,diff}.png`.
+Regenerate this table: `python3 scripts/hc/table.py ~/.cache/rs-hc/scenes --notes scripts/hc/scene-notes.tsv --noise ~/.cache/rs-hc/noise`.
+
+**Primary metric: `ssim`** (luma SSIM, 8x8 windows, %). `px` = 100·(1 − mean|Δ|/255) over RGB, `same` = % pixels
+with max channel Δ ≤ 8. See `docs/hc-harness.md`.
+
+## Noise floor
+- Same image scored twice: 100.00 / 100.00 / 100.00.
+- Ref vs a fresh ref rerun (instance torn down, state re-copied, every scene shot again): 46 of 48 scenes
+  100.00 ssim; worst `fingerbite` 99.93, `clipboard` 99.99. Treat anything under ~0.1 as noise.
+- Sources removed to get there: wall clock (`lib/hctime.so`), CPU/MEM (`fixtures/proc`), disk (`fixtures/bin/df`),
+  brightness, the finger-bite nag (pushed 6 h past the frozen clock), cursor (hidden), scene order (`all` resets first;
+  toast / finger-bite / lock restart the shell after).
+
+## Lowest first
+- `limbo-calendar` 40.92 ( AppointmentsCalendar + upcoming (port has an extra LAST BLOCK card) )
+- `topbar-right` 67.94 (port lacks the "□ <1h 0% 4d" cell; the AI-usage group shifts ~110 px)
+- `lock` 71.05 ( session lock (port: not possible) )
+- `topbar-main` 74.21 ( main screen bar, full width )
+- `popup-aiusage` 75.66 ( AiUsagePopup (hover) )
+- `popup-wequota` 75.72 ( WeQuotaPopup (hover) )
+- `plates` 78.38 ( TaskList + PlateAdd + ActionCell (known: add field and icons missing, order) )
+- `topbar-left` 80.69 ( workspace boxes + window list )
+- `infobar-header` 81.80 ( Active/CompactTimeblock header + date row )
+- `limbo-main` 82.14 ( LimboDashboard on main )
+
+## All scenes
+| module | scene | ssim (primary) | px | same | ref rerun ssim | notes |
+|---|---|---|---|---|---|---|
+| Alarm | `alarm` | 95.86 | 99.57 | 97.94 | 100.00 | KLAXON overlay (oalarm toggle) |
+| Background | `background` | 99.85 | 99.85 | 99.82 | 100.00 | wallpaper only |
+| Clipboard | `clipboard` | 98.77 | 99.72 | 99.35 | 99.99 | cliphist (empty HOME: no entries) |
+| FingerBite | `fingerbite` | 98.68 | 99.79 | 98.84 | 99.93 | check-in overlay (frozen lock countdown) |
+| InfoBar | `focus-view` | 86.19 | 98.01 | 81.48 | 100.00 | FocusView + RunStrips (focus on) |
+| InfoBar | `infobar-default` | 83.36 | 98.13 | 86.98 | 100.00 | whole InfoBar column |
+| InfoBar | `infobar-header` | 81.80 | 97.40 | 89.00 | 100.00 | Active/CompactTimeblock header + date row |
+| InfoBar | `infobar-tabs` | 98.18 | 99.73 | 98.81 | 100.00 | InfoWorkspaceNav bottom tabs |
+| InfoBar | `infotab-2` | 83.36 | 98.13 | 86.98 | 100.00 | tab 2 (Telegram ws 9002; chat cover) |
+| InfoBar | `infotab-3` | 83.36 | 98.13 | 86.98 | 100.00 | tab 3 |
+| InfoBar | `infotab-4` | 83.36 | 98.13 | 86.98 | 100.00 | tab 4 |
+| InfoBar | `infotab-5` | 83.36 | 98.13 | 86.98 | 100.00 | tab 5 |
+| InfoBar | `infotab-6` | 83.36 | 98.13 | 86.98 | 100.00 | tab 6 |
+| InfoBar | `infotab-7` | 83.36 | 98.13 | 86.98 | 100.00 | tab 7 |
+| InfoBar | `infotab-8` | 83.36 | 98.13 | 86.98 | 100.00 | tab 8 |
+| InfoBar | `infotab-9` | 83.36 | 98.13 | 86.98 | 100.00 | tab 9 (bell) |
+| InfoBar | `plates` | 78.38 | 98.03 | 92.84 | 100.00 | TaskList + PlateAdd + ActionCell (known: add field and icons missing, order) |
+| InfoBar | `task-popover` | 83.25 | 98.13 | 86.78 | 100.00 | TaskDetailPopover (click first plate row) |
+| InfoBar | `timeline-grid` | 84.61 | 98.08 | 76.52 | 100.00 | HourBars / DayTimeline hour grid |
+| InfoBar | `workspace-times` | 88.56 | 98.07 | 89.31 | 100.00 | WorkstationsStrip column (both '—': no ActivityWatch headless) |
+| InfoBar | `ws-popover` | 84.54 | 98.30 | 88.54 | 100.00 | WorkstationDetailPopover (hover a workstation) |
+| Keyboard | `keyboard` | 91.26 | 99.01 | 93.13 | 100.00 | keyboard panel toggle |
+| Launcher | `launcher` | 98.42 | 99.68 | 98.93 | 100.00 | app launcher |
+| Limbo | `limbo-calendar` | 40.92 | 93.63 | 73.42 | 100.00 | AppointmentsCalendar + upcoming (port has an extra LAST BLOCK card) |
+| Limbo | `limbo-habits` | 88.75 | 99.14 | 93.45 | 100.00 | HabitsTab / HabitsList / chores |
+| Limbo | `limbo-laptop` | 82.73 | 98.23 | 87.24 | 100.00 | LimboDashboard on the laptop |
+| Limbo | `limbo-main` | 82.14 | 98.17 | 86.34 | 100.00 | LimboDashboard on main |
+| Limbo | `week-pattern` | 82.58 | 98.21 | 77.49 | 100.00 | multi-day HourBars column (known: icons unrotated) |
+| Lock | `lock` | 71.05 | 92.51 | 0.50 | 100.00 | session lock (port: not possible) |
+| NotiCenter | `noticenter` | 99.10 | 99.85 | 99.17 | 100.00 | notification centre |
+| PieMenu | `pie` | 99.35 | 99.88 | 99.34 | 100.00 | pie at laptop centre |
+| Settings | `settings` | 86.13 | 98.70 | 89.52 | 100.00 | tab 10 = ws 9010 SettingsPanel (+ headset, brightness, numpad) |
+| Snip | `snip` | 95.75 | 97.18 | 84.04 | 100.00 | snip overlay (port: not possible) |
+| Toasts | `toast` | 84.90 | 98.12 | 81.32 | 100.00 | notify-send on the private bus |
+| TopBar | `topbar-laptop` | 89.54 | 98.62 | 93.48 | 100.00 | laptop bar (eDP-1) |
+| TopBar | `topbar-left` | 80.69 | 96.48 | 83.05 | 100.00 | workspace boxes + window list |
+| TopBar | `topbar-main` | 74.21 | 96.66 | 84.56 | 100.00 | main screen bar, full width |
+| TopBar | `topbar-right` | 67.94 | 96.85 | 86.08 | 100.00 | AI usage, WE quota, CPU/MEM/DSK, mic, idle, clock, date, prayer. Port lacks the "□ <1h 0% 4d" cell, so the AI-usage group shifts ~110 px |
+| TopBar popups | `popup-aiusage` | 75.66 | 96.78 | 77.59 | 100.00 | AiUsagePopup (hover) |
+| TopBar popups | `popup-clock` | 98.15 | 99.45 | 98.82 | 100.00 | Clock popup (hover) |
+| TopBar popups | `popup-prayer` | 94.37 | 99.10 | 96.91 | 100.00 | PrayerPopup (hover) |
+| TopBar popups | `popup-resource` | 92.18 | 99.09 | 96.27 | 100.00 | ResourcePopup (hover) |
+| TopBar popups | `popup-weather` | 94.99 | 99.47 | 97.51 | 100.00 | WeatherPopup (hover; no network: blank both) |
+| TopBar popups | `popup-wequota` | 75.72 | 96.80 | 77.87 | 100.00 | WeQuotaPopup (hover) |
+| TopBar popups | `popup-ws` | 98.46 | 99.94 | 99.71 | 100.00 | workspace box hover |
+| VoiceInbox | `voicemail` | 99.41 | 99.90 | 99.41 | 100.00 | voicemail inbox |
+| VolumeOsd | `volume-osd` | 99.45 | 99.94 | 99.51 | 100.00 | volume flash (port: no ipc) |
+| WorkstationLauncher | `wslauncher` | 92.86 | 99.28 | 95.07 | 100.00 | Super+W |
+
+## Notes on the baseline
+- `lock`, `snip`: the port has neither (react-shell lacks ext-session-lock-v1 / wlr-screencopy); cand shows the plain desktop.
+- `volume-osd`: the port has no `volume flash` ipc, cand shows nothing; ref's OSD is small, so the score is high anyway.
+- `infotab-2..9`: the tabs switch the info workspace on both sides, but those workspaces are empty headless, so the
+  shots differ from `infobar-default` only by the highlighted tab. Real clients would be needed for chat-cover states.
+- `workspace-times`: '—' on both sides (no ActivityWatch headless); the score reflects layout only.
+- `keyboard`: `keyboard togglepress` shows no panel on either side; needs a better trigger.
+- High scores on overlays with little content (`pie`, `voicemail`, `noticenter`, `background`) mostly measure wallpaper;
+  tighten their crops when climbing them.

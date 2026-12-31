@@ -67,12 +67,14 @@ scene_limbo-habits()       { _limbo; OUT=eDP-1;      CROP="578,$TB,510,$((1080 -
 scene_limbo-calendar()     { _limbo; OUT=eDP-1;      CROP="1622,$TB,298,$((1080 - TB))"; }
 
 # ---------------- overlays ----------------
-scene_fingerbite()  { OUT=eDP-1; CROP="560,300,800,480"; SETTLE=1.5
-    enter() { ipc fingerbite check; }; leave() { ipc fingerbite dismiss; }; }
-scene_launcher()    { OUT=eDP-1; SETTLE=1.5; enter() { ipc launcher open; }; leave() { ipc launcher close; }; }
-scene_clipboard()   { OUT=eDP-1; SETTLE=1.5; enter() { ipc clipboard open; }; leave() { ipc clipboard close; }; }
-scene_wslauncher()  { OUT=eDP-1; SETTLE=1.5; enter() { ipc workstationLauncher open; }; leave() { ipc workstationLauncher close; }; }
-scene_pie()         { OUT=eDP-1; CROP="660,240,600,600"; SETTLE=1.2
+# the nag's lock countdown is wall-clock based (frozen), so it cannot be dismissed: restart after
+scene_fingerbite()  { OUT=eDP-1; CROP="560,300,800,480"; SETTLE=1.5; RESTART_AFTER=1
+    enter() { ipc fingerbite check; }; }
+# launcher / clipboard / Super+W open on the focused screen = main (pointer parked there)
+scene_launcher()    { OUT=HDMI-A-1~1; SETTLE=1.5; enter() { ipc launcher open; }; leave() { ipc launcher close; }; }
+scene_clipboard()   { OUT=HDMI-A-1~1; SETTLE=1.5; enter() { ipc clipboard open; }; leave() { ipc clipboard close; }; }
+scene_wslauncher()  { OUT=HDMI-A-1~1; SETTLE=1.5; enter() { ipc workstationLauncher open; }; leave() { ipc workstationLauncher close; }; }
+scene_pie()         { OUT=eDP-1; CROP="660,0,600,560"; SETTLE=1.2   # openAt takes layout coords: (960,540) = laptop (960,260)
     enter() { ipc pie openAt 960 540; }; leave() { ipc pie close; }; }
 scene_alarm()       { OUT=eDP-1; SETTLE=1.5; enter() { ipc oalarm toggle; }; leave() { ipc oalarm toggle; }; }
 scene_noticenter()  { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
@@ -81,7 +83,7 @@ scene_voicemail()   { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc voicemail toggle; }; leave() { ipc voicemail toggle; }; }
 scene_keyboard()    { OUT=$INFO; CROP="0,0,640,1440"; SETTLE=1.5
     enter() { ipc keyboard togglepress; }; leave() { ipc keyboard togglepress; }; }
-scene_toast()       { OUT=$INFO; CROP="0,0,640,400"; SETTLE=1.5
+scene_toast()       { OUT=$INFO; CROP="0,0,640,400"; SETTLE=1.5; RESTART_AFTER=1   # leaves a bell count
     enter() { notify -a hc-test "Test toast" "Body text for the harness"; }
     leave() { ipc toasts clear; }; }
 scene_volume-osd()  { OUT=eDP-1; SETTLE=0.8; enter() { ipc volume flash; }; }

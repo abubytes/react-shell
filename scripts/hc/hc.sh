@@ -147,7 +147,8 @@ case $cmd in
     ipc) s=$1; shift; "$HY" "$s" ipc "$@" ;;
     shot) "$HY" "$1" grab "$(readlink -f "$3")" -o "$2" ;;
     all)
-        sides_from "$@"; ensure_up
+        # fresh state first, so scores do not depend on what ran before
+        sides_from "$@"; for s in "${SIDES[@]}"; do "$HY" "$s" down >/dev/null; done; ensure_up; sleep "${HC_BOOT_SETTLE:-6}"
         mapfile -t names < <(declare -F | sed -n 's/^declare -f scene_//p')
         for n in "${names[@]}"; do echo "== $n"; run_scene "$n" || echo "scene $n failed" >&2; done
         ;;

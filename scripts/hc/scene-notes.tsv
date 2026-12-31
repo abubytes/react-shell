@@ -1,0 +1,49 @@
+# scene	module	note
+topbar-laptop	TopBar	laptop bar (eDP-1)
+topbar-main	TopBar	main screen bar, full width
+topbar-left	TopBar	workspace boxes + window list
+topbar-right	TopBar	AI usage, WE quota, CPU/MEM/DSK, mic, idle, clock, date, prayer. Port lacks the "□ <1h 0% 4d" cell, so the AI-usage group shifts ~110 px
+popup-aiusage	TopBar popups	AiUsagePopup (hover)
+popup-wequota	TopBar popups	WeQuotaPopup (hover)
+popup-resource	TopBar popups	ResourcePopup (hover)
+popup-clock	TopBar popups	Clock popup (hover)
+popup-prayer	TopBar popups	PrayerPopup (hover)
+popup-weather	TopBar popups	WeatherPopup (hover; no network: blank both)
+popup-ws	TopBar popups	workspace box hover
+infobar-default	InfoBar	whole InfoBar column
+infobar-header	InfoBar	Active/CompactTimeblock header + date row
+timeline-grid	InfoBar	HourBars / DayTimeline hour grid
+plates	InfoBar	TaskList + PlateAdd + ActionCell (known: add field and icons missing, order)
+workspace-times	InfoBar	WorkstationsStrip column (both '—': no ActivityWatch headless)
+infobar-tabs	InfoBar	InfoWorkspaceNav bottom tabs
+infotab-2	InfoBar	tab 2 (Telegram ws 9002; chat cover)
+infotab-3	InfoBar	tab 3
+infotab-4	InfoBar	tab 4
+infotab-5	InfoBar	tab 5
+infotab-6	InfoBar	tab 6
+infotab-7	InfoBar	tab 7
+infotab-8	InfoBar	tab 8
+infotab-9	InfoBar	tab 9 (bell)
+settings	Settings	tab 10 = ws 9010 SettingsPanel (+ headset, brightness, numpad)
+focus-view	InfoBar	FocusView + RunStrips (focus on)
+task-popover	InfoBar	TaskDetailPopover (click first plate row)
+ws-popover	InfoBar	WorkstationDetailPopover (hover a workstation)
+limbo-laptop	Limbo	LimboDashboard on the laptop
+limbo-main	Limbo	LimboDashboard on main
+week-pattern	Limbo	multi-day HourBars column (known: icons unrotated)
+limbo-habits	Limbo	HabitsTab / HabitsList / chores
+limbo-calendar	Limbo	AppointmentsCalendar + upcoming (port has an extra LAST BLOCK card)
+fingerbite	FingerBite	check-in overlay (frozen lock countdown)
+launcher	Launcher	app launcher
+clipboard	Clipboard	cliphist (empty HOME: no entries)
+wslauncher	WorkstationLauncher	Super+W
+pie	PieMenu	pie at laptop centre
+alarm	Alarm	KLAXON overlay (oalarm toggle)
+noticenter	NotiCenter	notification centre
+voicemail	VoiceInbox	voicemail inbox
+keyboard	Keyboard	keyboard panel toggle
+toast	Toasts	notify-send on the private bus
+volume-osd	VolumeOsd	volume flash (port: no ipc)
+lock	Lock	session lock (port: not possible)
+snip	Snip	snip overlay (port: not possible)
+background	Background	wallpaper only

@@ -140,8 +140,8 @@ open(p, "w").write(s)
 EOF
     # no cursor in captures (hover state still applies)
     printf '\n-- hc: hide the cursor in screenshots\nhl.config({ cursor = { invisible = true } })\n' >>"$D/root/hypr/hyprland.lua"
-    # clipboard: no_screen_share paints it black in grim captures
-    sed -i 's/^hl.layer_rule({ match = { namespace = "clipboard" }, no_screen_share = true })/-- hc: &/' \
+    # no_screen_share (clipboard, snip freeze) paints those layers black in grim captures
+    sed -i -E 's/^(hl.layer_rule\(\{ match = \{ namespace = "[^"]+" \}, no_screen_share = true \}\))/-- hc: \1/' \
         "$D/root/hypr/hyprland/rules.lua"
 }
 
