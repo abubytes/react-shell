@@ -70,7 +70,7 @@ ms = json.load(sys.stdin)
 x0 = min(m["x"] for m in ms); y0 = min(m["y"] for m in ms)
 x1 = max(m["x"] + m["width"] for m in ms); y1 = max(m["y"] + m["height"] for m in ms)
 print(x0, y0, x1 - x0, y1 - y0)'; }
-vi() { printf '%s\n' "$@" | "$HY" "$SIDE" run "$VI"; }
+vi() { "$HY" "$SIDE" vi "$@"; }
 # pointer to monitor-local x y (hover); click adds a left press/release
 point() {
     local m=$1 x=$2 y=$3 mx my mw mh bx by bw bh
@@ -88,12 +88,16 @@ scroll() { point "$1" "$2" "$3"; vi "scroll 0 $4" "sleep 60"; }
 key() { vi "key $1 1" "sleep 30" "key $1 0" "sleep 30"; } # evdev code, e.g. 1 = Esc
 park() { point HDMI-A-1~1 1900 1400; } # pointer somewhere neutral (main screen corner)
 notify() { # notify-send on the instance's private session bus
-    local D pid addr
+    local D p addr=
     D=$("$HY" "$SIDE" dir)
-    pid=$(for p in /proc/[0-9]*; do tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qxF "HC_SHELL=1" &&
-          tr '\0' '\n' <"$p/environ" 2>/dev/null | grep -qxF "RICE_HEADLESS_HYPR_DIR=$D" && { echo "${p#/proc/}"; break; }; done)
-    addr=$(tr '\0' '\n' <"/proc/$pid/environ" | sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p')
-    "$HY" "$SIDE" run env DBUS_SESSION_BUS_ADDRESS="$addr" notify-send "$@"
+    for p in /proc/[0-9]*; do
+        local e
+        e=$(tr '\0' '\n' 2>/dev/null <"$p/environ") || continue
+        grep -qxF "HC_SHELL=1" <<<"$e" && grep -qxF "RICE_HEADLESS_HYPR_DIR=$D" <<<"$e" || continue
+        addr=$(sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p' <<<"$e"); break
+    done
+    [ -n "$addr" ] || { echo "notify: no shell bus" >&2; return 1; }
+    "$HY" "$SIDE" run env DBUS_SESSION_BUS_ADDRESS="$addr" timeout 5 notify-send "$@" || true
 }
 shell_restart() { "$HY" "$SIDE" restart-shell; "$HY" "$SIDE" ready 180 >/dev/null; sleep "${HC_BOOT_SETTLE:-6}"; }
 

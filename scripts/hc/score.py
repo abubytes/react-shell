@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """score.py REF CAND [--diff OUT.png] [--json OUT.json] [--label NAME]
 
-Primary metric (the hill-climb number): pixel similarity
-    px = 100 * (1 - mean(|ref - cand|) / 255)   over all RGB channels
-Identical images give exactly 100.00. Also printed:
+Primary metric (the hill-climb number):
     ssim  mean SSIM of the luma, 8x8 box windows (Wang et al. constants), in %
+Also printed:
+    px    100 * (1 - mean(|ref - cand|) / 255) over all RGB channels (colour errors)
     same  share of pixels whose max channel difference is <= 8, in %
 If sizes differ, both are padded to the larger size with magenta (counted as
 difference), so a size mismatch always costs points.
@@ -87,7 +87,7 @@ def main():
         with open(o.json, "w") as f:
             json.dump(dict(r, label=o.label), f)
     lab = (o.label + " ") if o.label else ""
-    print(f"{lab}px {r['px']:.2f}  ssim {r['ssim']:.2f}  same {r['same']:.2f}"
+    print(f"{lab}ssim {r['ssim']:.2f}  px {r['px']:.2f}  same {r['same']:.2f}"
           + ("" if r["size_match"] else f"  SIZE MISMATCH -> {r['w']}x{r['h']}"))
 
 

@@ -1,0 +1,3 @@
+#!/bin/sh
+# hc fixture: fixed laptop backlight (machine-readable -m form)
+echo "amdgpu_bl1,backlight,128,50%,255"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# hc fixture: fixed disk usage (the real one drifts between ref and cand shots)
+echo "Filesystem     1024-blocks      Used Available Capacity Mounted on"
+echo "/dev/nvme0n1p2   975000000 911000000  64000000      94% /"

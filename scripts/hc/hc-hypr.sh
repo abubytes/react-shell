@@ -60,6 +60,9 @@ sandbox() {
     [ -d /run/dbus ] && args+=(--tmpfs /run/dbus)
     [ -e /run/seatd.sock ] && args+=(--ro-bind /dev/null /run/seatd.sock)
     args+=(--unshare-net)
+    # frozen /proc numbers (CPU/MEM cells would otherwise differ between the two shots)
+    local f
+    for f in stat meminfo; do [ -f "$HC_DIR/fixtures/proc/$f" ] && args+=(--ro-bind "$HC_DIR/fixtures/proc/$f" "/proc/$f"); done
     args+=(--tmpfs /run/user --bind "$D/run" "$XRUN" --bind "$D/tmp" /tmp --)
     hc_low "${args[@]}" "$@"
 }
@@ -95,7 +98,7 @@ kill_pids() {
 stop_all() {
     mapfile -t pids < <(marked_pids "RICE_HEADLESS_HYPR_DIR=$D")
     kill_pids "${pids[@]}"
-    rm -f "$D"/{hypr,host}.pid "$D/sig" "$D/wayland"
+    rm -f "$D"/{hypr,host,vi}.pid "$D/sig" "$D/wayland" "$D/vi.fifo"
     echo "$SIDE: stopped ${#pids[@]} process(es)"
 }
 
@@ -104,6 +107,16 @@ seed_state() {
     rm -rf "$S"
     hc_fixture >/dev/null
     cp -a "$HC_FIXTURE/state" "$S"
+    # finger-bite: next check 6 h after the frozen clock. Its lock countdown is
+    # wall-clock based, so a due check-in would sit on screen and grab all input.
+    python3 - "$S/finger-bite.json" "$HC_EPOCH" <<'PY'
+import json, sys, datetime
+p, e = sys.argv[1], int(sys.argv[2])
+try: d = json.load(open(p))
+except Exception: d = {"schema_version": 1, "running": True}
+d["next_check_at"] = datetime.datetime.fromtimestamp(e + 6 * 3600, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+json.dump(d, open(p, "w"), indent=4)
+PY
 }
 
 copy_root() {
@@ -125,6 +138,8 @@ if old not in s:
 s = s.replace(old, 'hl.exec_cmd("sh " .. Paths.shell_quote(os.getenv("HC_SHELL_SH")) .. " >" .. Paths.shell_quote(log) .. " 2>&1")')
 open(p, "w").write(s)
 EOF
+    # no cursor in captures (hover state still applies)
+    printf '\n-- hc: hide the cursor in screenshots\nhl.config({ cursor = { invisible = true } })\n' >>"$D/root/hypr/hyprland.lua"
     # clipboard: no_screen_share paints it black in grim captures
     sed -i 's/^hl.layer_rule({ match = { namespace = "clipboard" }, no_screen_share = true })/-- hc: &/' \
         "$D/root/hypr/hyprland/rules.lua"
@@ -158,7 +173,7 @@ EOF
 # namespace, network namespace and D-Bus session). HC_SHELL=1 marks it.
 write_shell_sh() {
     hc_build_timeshim
-    local common="export HC_SHELL=1 LD_PRELOAD='$HC_TIMESHIM' HC_EPOCH='$HC_EPOCH' TZ='${HC_TZ}'"
+    local common="export HC_SHELL=1 LD_PRELOAD='$HC_TIMESHIM' HC_EPOCH='$HC_EPOCH' TZ='${HC_TZ}' PATH='$HC_DIR/fixtures/bin':\"\$PATH\""
     if [ "$SIDE" = ref ]; then
         cat >"$D/shell.sh" <<EOF
 $common
@@ -228,7 +243,35 @@ up() {
     sleep 1
     hctl output create headless "${RICE_MON_LAPTOP:-eDP-1}" >/dev/null
     hctl output create headless "${RICE_SPLIT_OUTPUT:-HDMI-A-1}" >/dev/null
+    vi_start
     echo "$SIDE: up (lane $HC_LANE, $D)"
+}
+
+# One long-lived virtual pointer + keyboard per instance, fed through $D/vi.fifo.
+# A pointer that exists only for one click is useless: the seat gains the
+# pointer capability when it appears, and the shell binds wl_pointer only after
+# the first motion already went by, so it never gets enter/button events.
+vi_start() {
+    local vi=$HC_CACHE/lib/virtual-input
+    [ -x "$vi" ] || { echo "no $vi (hc.sh setup builds it)" >&2; return 1; }
+    if [ -f "$D/vi.pid" ] && kill -0 "$(cat "$D/vi.pid")" 2>/dev/null; then return 0; fi
+    rm -f "$D/vi.fifo"; mkfifo "$D/vi.fifo"
+    # holder keeps the fifo open for writing so the reader never sees EOF
+    RICE_HEADLESS_HYPR_DIR="$D" setsid sleep infinity >"$D/vi.fifo" 2>/dev/null &
+    RICE_HEADLESS_HYPR_DIR="$D" setsid bash -c "$(declare -f client wl); D='$D' XRUN='$XRUN'; client '$vi' <'$D/vi.fifo'" >"$D/vi.log" 2>&1 &
+    echo $! >"$D/vi.pid"
+    sleep 0.5
+    # one motion so the seat has a pointer position before the shell maps
+    printf 'move 10 10 100 100\nsleep 50\n' >"$D/vi.fifo"
+}
+vi_send() { # vi_send LINE...: queue lines, wait for their sleeps to pass
+    vi_start
+    local total=0 l
+    for l in "$@"; do
+        printf '%s\n' "$l" >"$D/vi.fifo"
+        case $l in "sleep "*) total=$((total + ${l#sleep })) ;; *) total=$((total + 15)) ;; esac
+    done
+    sleep "$(awk "BEGIN{print $total/1000}")"
 }
 
 restart_shell() {
@@ -284,5 +327,6 @@ case ${1:-} in
     geom) geom "$2" ;;
     run) shift; client env HYPRLAND_INSTANCE_SIGNATURE="$(sig)" "$@" ;;
     dir) echo "$D" ;;
+    vi) shift; vi_send "$@" ;;
     *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
