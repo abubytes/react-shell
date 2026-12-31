@@ -2266,6 +2266,9 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
     /* Breaking lines, Pango counts the spacing after the last letter, which extents leave out.
      * Without room for it, text wouldn't fit its own measured width. */
     double trailing = p->letter_spacing > 0 ? p->letter_spacing : 0;
+    /* An RTL paragraph is right-aligned to the layout width, so the extra room would push its
+     * first letter past the box edge (Qt keeps it inside). */
+    if (text[0] != '\x01' && pango_find_base_dir(text, -1) == PANGO_DIRECTION_RTL) trailing = 0;
     pango_layout_set_width(l, (int)((p->max_w + trailing) * PANGO_SCALE));
     pango_layout_set_wrap(l, PANGO_WRAP_WORD_CHAR);
   }
@@ -2333,6 +2336,8 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
       PangoRectangle rect;
       pango_layout_get_extents(e->layout, NULL, &rect);
       e->w = (double)rect.width / PANGO_SCALE;
+      /* Qt's Text adds the letter spacing after every glyph, the last one too; Pango trims it. */
+      if (p.letter_spacing > 0 && rect.width > 0) e->w += p.letter_spacing;
       e->h = (double)rect.height / PANGO_SCALE;
       e->baseline = (double)pango_layout_get_baseline(e->layout) / PANGO_SCALE;
     } else {

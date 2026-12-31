@@ -14,31 +14,38 @@ const mono = (size: number, color: string, extra: any = {}) => ({ color, fontFam
 function KInput({ value, onChange, placeholder, dimmed, onSubmit, digits }: { value: string; onChange: (s: string) => void; placeholder: string; dimmed?: boolean; onSubmit: () => void; digits?: boolean }) {
   return (
     <View style={{ height: 42, borderWidth: 2, borderColor: C.border, opacity: dimmed ? 0.3 : 1, justifyContent: 'center' }}>
-      {value === '' ? <View pointerEvents="none" style={{ position: 'absolute', left: 12 }}><Text style={mono(12, C.muted, { letterSpacing: 1 })}>{placeholder}</Text></View> : null}
+      {value === '' ? <View pointerEvents="none" style={{ position: 'absolute', left: 10 /* 12 from the outer edge, inside the 2px border */ }}><Text style={mono(12, C.muted, { letterSpacing: 1 })}>{placeholder}</Text></View> : null}
       {dimmed ? null : (
         <Input
           value={value}
           onChangeText={(t) => onChange(digits ? t.replace(/\D/g, '').slice(0, 3) : t.toUpperCase())}
           onSubmit={onSubmit}
-          style={{ height: 38, paddingHorizontal: 12, backgroundColor: 'transparent', color: C.text, fontFamily: F.mono, fontSize: 12 }}
+          style={{ height: 38, paddingHorizontal: 10, backgroundColor: 'transparent', color: C.text, fontFamily: F.mono, fontSize: 12, letterSpacing: 1 }}
         />
       )}
     </View>
   );
 }
 
-function Half({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+// QML item opacity multiplies down to every item (no layer): `op` goes on each painted piece
+function Half({ label, on, op, onPress }: { label: string; on: boolean; op: number; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.text : 'transparent' }}>
-      <Text style={mono(11, on ? C.base : C.muted, { fontWeight: on ? 'bold' : 'normal', letterSpacing: 1.1 })}>{label}</Text>
+    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      {on ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: C.text, opacity: op }} /> : null}
+      <Text style={mono(11, on ? C.base : C.muted, { fontWeight: on ? 'bold' : 'normal', letterSpacing: 1.1, opacity: op })}>{label}</Text>
     </Pressable>
   );
 }
 function KToggle({ left, right, leftOn, dimmed, onChosen }: { left: string; right: string; leftOn: boolean; dimmed?: boolean; onChosen: (left: boolean) => void }) {
+  const op = dimmed ? 0.3 : 1;
+  // KToggle.qml: a 2px border under a Row at margins 2 (the border does not inset it)
   return (
-    <View pointerEvents={dimmed ? 'none' : 'auto'} style={{ height: 40, borderWidth: 2, borderColor: C.border, padding: 2, flexDirection: 'row', opacity: dimmed ? 0.3 : 1 }}>
-      <Half label={left} on={leftOn} onPress={() => onChosen(true)} />
-      <Half label={right} on={!leftOn} onPress={() => onChosen(false)} />
+    <View pointerEvents={dimmed ? 'none' : 'auto'} style={{ height: 40 }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 2, borderColor: C.border, opacity: op }} />
+      <View style={{ position: 'absolute', left: 2, top: 2, right: 2, bottom: 2, flexDirection: 'row' }}>
+        <Half label={left} on={leftOn} op={op} onPress={() => onChosen(true)} />
+        <Half label={right} on={!leftOn} op={op} onPress={() => onChosen(false)} />
+      </View>
     </View>
   );
 }
@@ -119,7 +126,7 @@ export function ComposeForm({ width, height }: { width: number; height: number }
     <Field key="cls" label="CLASS" width={cellW}><KToggle left="WAKEUP" right="REMINDER" leftOn={wakeup} onChosen={setWakeup} /></Field>,
     <Field key="g" label="GUARD · PUZZLE + STAY UP" width={cellW}><KToggle left="OFF" right="GUARDED" leftOn={!guardOn} dimmed={!wakeup} onChosen={(l) => setGuard(!l)} /></Field>,
     <Field key="mic" label="DISCORD MIC · THIS ALARM" width={cellW}><KToggle left="MUTE" right="KEEP ON" leftOn={!keepMic} dimmed={!guardOn} onChosen={(l) => setKeepMic(!l)} /></Field>,
-    <Field key="su" label="STAY UP · MINUTES" width={cellW}><KInput value={stayUp} onChange={setStayUp} placeholder="20" dimmed={!guardOn} digits onSubmit={arm} /></Field>,
+    <Field key="su" label="STAY UP · MINUTES" width={cellW}><KInput value={stayUp} onChange={setStayUp} placeholder="30" dimmed={!guardOn} digits onSubmit={arm} /></Field>,
     <Field key="show" label="SHOW AS" width={cellW}><KToggle left="FULL SCREEN" right="STICKY CARD" leftOn={!stickyOn} dimmed={!canSticky} onChosen={(l) => setSticky(!l)} /></Field>,
     <Field key="tone" label="TONE" width={cellW}><KPicker value={canTone && tone !== '' ? tone.toUpperCase() : 'DEFAULT'} dimmed={!canTone} onStep={(by) => { const n = toneChoices.length; setTone(toneChoices[(Math.max(0, toneChoices.indexOf(tone)) + by + n) % n]!); }} /></Field>,
   ];

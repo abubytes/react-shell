@@ -1,0 +1,111 @@
+{
+ "schema_version": 1,
+ "alarms": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "label": "study block",
+   "raw_when": "16:00",
+   "ring_at": "2026-12-31T16:00:00+02:00",
+   "created_at": "2026-12-30T22:00:00+02:00",
+   "state": "waiting",
+   "kind": "once",
+   "audio": "polite",
+   "wake": "none",
+   "snooze": {
+    "count": 0,
+    "good_naps": 0,
+    "next_nap_check": null,
+    "spacers": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ]
+   },
+   "has_rung": false,
+   "source": null,
+   "disabled_until": null
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "label": "fajr",
+   "raw_when": "05:23",
+   "ring_at": "2027-01-01T05:23:00+02:00",
+   "created_at": "2026-12-30T22:00:00+02:00",
+   "state": "waiting",
+   "kind": "recurring",
+   "audio": "polite",
+   "wake": "none",
+   "snooze": {
+    "count": 0,
+    "good_naps": 0,
+    "next_nap_check": null,
+    "spacers": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ]
+   },
+   "has_rung": false,
+   "source": {
+    "id": "prayers",
+    "key": "fajr"
+   },
+   "disabled_until": null,
+   "tone": "adhan",
+   "gentle": true
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "label": null,
+   "raw_when": "6am",
+   "ring_at": "2027-01-01T06:00:00+02:00",
+   "created_at": "2026-12-30T22:00:00+02:00",
+   "state": "waiting",
+   "kind": "once",
+   "audio": "polite",
+   "wake": "guarded",
+   "snooze": {
+    "count": 0,
+    "good_naps": 0,
+    "next_nap_check": null,
+    "spacers": [
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5,
+     5
+    ]
+   },
+   "has_rung": false,
+   "source": null,
+   "disabled_until": null
+  }
+ ],
+ "last_snooze_at": null,
+ "last_ring_started_at": null
+}

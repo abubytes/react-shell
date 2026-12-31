@@ -153,9 +153,13 @@ const Dot = ({ d = 6, color }: { d?: number; color: string }) => <View style={{ 
 export function WorkstationLauncher({ output, width, height }: { output: string; width: number; height: number }) {
   const s = useStore(ui, (v) => v);
   const here = s.open && s.screen === output;
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <Surface output={output} namespace="workstationLauncher" layer="overlay" anchor={{ top: true, bottom: true, left: true, right: true }} exclusiveZone={-1} keyboardInteractivity={here ? 'on_demand' : 'none'} onPressOutside={here ? hide : undefined}>
-      {here ? <Card sw={width} sh={height} s={s} /> : null}
+    <Surface output={output} namespace="workstationLauncher" layer="overlay" anchor={{ top: true, bottom: true, left: true, right: true }} exclusiveZone={0} keyboardInteractivity={here ? 'on_demand' : 'none'} onPressOutside={here ? hide : undefined}>
+      {/* the surface keeps out of the bars' exclusive zones (QML default exclusionMode): centre in what is left */}
+      <View style={{ flex: 1 }} onLayout={(r) => { if (r.width !== box.w || r.height !== box.h) setBox({ w: r.width, h: r.height }); }}>
+        {here && box.h > 0 ? <Card sw={box.w} sh={box.h} s={s} /> : null}
+      </View>
     </Surface>
   );
 }
@@ -264,7 +268,7 @@ function Card({ sw, sh, s }: { sw: number; sh: number; s: LState }) {
 
   return (
     <View
-      style={{ position: 'absolute', left: x, top: y, width: CARD_W, height: CARD_H, backgroundColor: C.base, borderWidth: 1, borderColor: C.border }}
+      style={{ position: 'absolute', left: x, top: y, width: CARD_W, height: CARD_H, backgroundColor: C.base }}
       onPointerMove={(e) => { if (drag.current) patch({ x: Math.max(0, Math.min(maxX, e.x - drag.current.dx)), y: Math.max(0, Math.min(maxY, e.y - drag.current.dy)) }); }}
       onPointerUp={() => { drag.current = null; }}
     >
@@ -420,6 +424,8 @@ function Card({ sw, sh, s }: { sw: number; sh: number; s: LState }) {
           <Text style={{ position: 'absolute', right: 0, bottom: 0, ...mono(F.small, C.muted) }}>type an app to find its window   ↑↓ pick   ⏎ go   Super+W/esc hide</Text>
         </View>
       </View>
+      {/* QML Rectangle border: over the content, which it does not inset */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderWidth: 1, borderColor: C.border }} />
     </View>
   );
 }
