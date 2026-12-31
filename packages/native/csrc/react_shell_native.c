@@ -2353,85 +2353,91 @@ static const text_entry *text_layout(const char *text, const char *font, text_pa
  * against Qt 6.12 at 10-14 px: alpha ~ coverage^0.76 gray, ^0.85 per subpixel channel. */
 static unsigned char qt_df_curve[2][256]; /* [subpixel] */
 
-static bool device_offset_only(const cairo_matrix_t *m) {
-  return m->xy == 0 && m->yx == 0 && m->xx == 1 && m->yy == 1;
-}
-
-/* Draws the layout at user (x, y) through the Qt curve. Returns false to leave it to Pango. */
+/* Draws the layout at user (x, y) through the Qt curve, in device space (any transform).
+ * Returns false to leave it to Pango. */
 static bool show_layout_qt(cairo_t *cr, PangoLayout *l, double x, double y, bool subpixel,
                            double r, double g, double b, double a) {
   cairo_matrix_t m;
   cairo_get_matrix(cr, &m);
-  if (!device_offset_only(&m)) return false;
   if (!qt_df_curve[0][255])
     for (int i = 0; i < 256; i++) {
       qt_df_curve[0][i] = (unsigned char)lround(255 * pow(i / 255.0, 0.76));
       qt_df_curve[1][i] = (unsigned char)lround(255 * pow(i / 255.0, 0.85));
     }
-  PangoRectangle ink;
-  pango_layout_get_pixel_extents(l, &ink, NULL);
-  double dx = x + m.x0, dy = y + m.y0; /* device position of the layout */
-  int x0 = (int)floor(dx + ink.x) - 2, y0 = (int)floor(dy + ink.y) - 2;
-  int x1 = (int)ceil(dx + ink.x + ink.width) + 2, y1 = (int)ceil(dy + ink.y + ink.height) + 2;
-  double cx0, cy0, cx1, cy1; /* clip extents, device */
-  cairo_clip_extents(cr, &cx0, &cy0, &cx1, &cy1);
-  x0 = x0 > (int)floor(cx0 + m.x0) ? x0 : (int)floor(cx0 + m.x0);
-  y0 = y0 > (int)floor(cy0 + m.y0) ? y0 : (int)floor(cy0 + m.y0);
-  x1 = x1 < (int)ceil(cx1 + m.x0) ? x1 : (int)ceil(cx1 + m.x0);
-  y1 = y1 < (int)ceil(cy1 + m.y0) ? y1 : (int)ceil(cy1 + m.y0);
-  if (x1 <= x0 || y1 <= y0) return true;
-  int w = x1 - x0, h = y1 - y0;
   cairo_surface_t *target = cairo_get_group_target(cr);
-  double tox, toy;
-  cairo_surface_get_device_offset(target, &tox, &toy);
   if (subpixel && (cairo_surface_get_type(target) != CAIRO_SURFACE_TYPE_IMAGE ||
                    cairo_image_surface_get_format(target) != CAIRO_FORMAT_ARGB32))
     return false;
-
+  PangoRectangle ink;
+  pango_layout_get_pixel_extents(l, &ink, NULL);
+  double bx0 = INFINITY, by0 = INFINITY, bx1 = -INFINITY, by1 = -INFINITY;
+  for (int k = 0; k < 4; k++) { /* the ink box's corners, device space */
+    double px = x + ink.x + (k & 1 ? ink.width : 0), py = y + ink.y + (k & 2 ? ink.height : 0);
+    cairo_user_to_device(cr, &px, &py);
+    bx0 = fmin(bx0, px), by0 = fmin(by0, py), bx1 = fmax(bx1, px), by1 = fmax(by1, py);
+  }
+  cairo_save(cr);
+  cairo_identity_matrix(cr); /* user space = device space from here */
+  double cx0, cy0, cx1, cy1;
+  cairo_clip_extents(cr, &cx0, &cy0, &cx1, &cy1);
+  int x0 = (int)floor(fmax(bx0 - 2, cx0)), y0 = (int)floor(fmax(by0 - 2, cy0));
+  int x1 = (int)ceil(fmin(bx1 + 2, cx1)), y1 = (int)ceil(fmin(by1 + 2, cy1));
+  if (x1 <= x0 || y1 <= y0 || !isfinite(bx0)) {
+    cairo_restore(cr);
+    return true;
+  }
+  int w = x1 - x0, h = y1 - y0;
+  cairo_rectangle_list_t *rects = NULL;
+  if (subpixel) { /* blended by hand inside the clip's rectangles; other clips go to Pango */
+    rects = cairo_copy_clip_rectangle_list(cr);
+    if (rects->status != CAIRO_STATUS_SUCCESS) {
+      cairo_rectangle_list_destroy(rects);
+      cairo_restore(cr);
+      return false;
+    }
+  }
   cairo_surface_t *mask = cairo_image_surface_create(subpixel ? CAIRO_FORMAT_ARGB32 : CAIRO_FORMAT_A8, w, h);
   cairo_t *mc = cairo_create(mask);
+  cairo_matrix_t mm = m;
+  mm.x0 -= x0, mm.y0 -= y0;
+  cairo_set_matrix(mc, &mm);
   cairo_set_source_rgba(mc, 1, 1, 1, 1);
-  cairo_move_to(mc, dx - x0, dy - y0);
+  cairo_move_to(mc, x, y);
   pango_cairo_show_layout(mc, l);
   cairo_destroy(mc);
   cairo_surface_flush(mask);
   unsigned char *md = cairo_image_surface_get_data(mask);
   int ms = cairo_image_surface_get_stride(mask);
   if (!md) {
+    if (rects) cairo_rectangle_list_destroy(rects);
     cairo_surface_destroy(mask);
+    cairo_restore(cr);
     return false;
   }
   if (!subpixel) {
     for (int j = 0; j < h; j++)
       for (int i = 0; i < w; i++) md[j * ms + i] = qt_df_curve[0][md[j * ms + i]];
     cairo_surface_mark_dirty(mask);
-    cairo_save(cr);
-    cairo_identity_matrix(cr);
     cairo_set_source_rgba(cr, r, g, b, a);
-    cairo_mask_surface(cr, mask, x0 - m.x0, y0 - m.y0);
-    cairo_restore(cr);
+    cairo_mask_surface(cr, mask, x0, y0);
     cairo_surface_destroy(mask);
+    cairo_restore(cr);
     return true;
   }
-  /* Subpixel: per-channel coverage blended by hand (Cairo has no component-alpha mask),
-   * inside the clip's rectangles. Rounded clips are not rectangles: leave those to Pango. */
-  cairo_rectangle_list_t *rects = cairo_copy_clip_rectangle_list(cr);
-  if (rects->status != CAIRO_STATUS_SUCCESS) {
-    cairo_rectangle_list_destroy(rects);
-    cairo_surface_destroy(mask);
-    return false;
-  }
+  /* Subpixel: Cairo has no component-alpha mask, so each channel is blended by hand. */
+  double tox, toy;
+  cairo_surface_get_device_offset(target, &tox, &toy);
   cairo_surface_flush(target);
   unsigned char *td = cairo_image_surface_get_data(target);
   int ts = cairo_image_surface_get_stride(target);
   int tw = cairo_image_surface_get_width(target), th = cairo_image_surface_get_height(target);
-  /* device space (relative to the cairo_t) -> target pixels */
-  int ox = (int)lround(tox), oy = (int)lround(toy);
+  int ox = (int)lround(tox), oy = (int)lround(toy); /* device -> target pixels */
+  const unsigned char *curve = qt_df_curve[1];
   double col[3] = {r, g, b};
   for (int k = 0; k < rects->num_rectangles; k++) {
-    cairo_rectangle_t *rc = &rects->rectangles[k]; /* user space */
-    int rx0 = (int)lround(rc->x + m.x0), ry0 = (int)lround(rc->y + m.y0);
-    int rx1 = (int)lround(rc->x + rc->width + m.x0), ry1 = (int)lround(rc->y + rc->height + m.y0);
+    cairo_rectangle_t *rc = &rects->rectangles[k];
+    int rx0 = (int)lround(rc->x), ry0 = (int)lround(rc->y);
+    int rx1 = (int)lround(rc->x + rc->width), ry1 = (int)lround(rc->y + rc->height);
     rx0 = rx0 > x0 ? rx0 : x0, ry0 = ry0 > y0 ? ry0 : y0;
     rx1 = rx1 < x1 ? rx1 : x1, ry1 = ry1 < y1 ? ry1 : y1;
     for (int py = ry0; py < ry1; py++) {
@@ -2444,16 +2450,13 @@ static bool show_layout_qt(cairo_t *cr, PangoLayout *l, double x, double y, bool
         if (tx < 0 || tx >= tw) continue;
         uint32_t mv = mrow[px - x0];
         if (!(mv & 0xffffff)) continue;
-        const unsigned char *curve = qt_df_curve[1];
         double cov[3] = {curve[(mv >> 16) & 255] / 255.0 * a, curve[(mv >> 8) & 255] / 255.0 * a,
                          curve[mv & 255] / 255.0 * a};
-        uint32_t t = trow[tx];
+        uint32_t t = trow[tx], out = 0;
         int sh[3] = {16, 8, 0};
-        uint32_t out = 0;
         double amax = 0;
         for (int c = 0; c < 3; c++) {
-          double dv = ((t >> sh[c]) & 255) / 255.0;
-          double v = col[c] * cov[c] + dv * (1 - cov[c]); /* premultiplied */
+          double v = col[c] * cov[c] + ((t >> sh[c]) & 255) / 255.0 * (1 - cov[c]); /* premultiplied */
           out |= (uint32_t)lround(fmin(1, fmax(0, v)) * 255) << sh[c];
           amax = fmax(amax, cov[c]);
         }
@@ -2466,6 +2469,7 @@ static bool show_layout_qt(cairo_t *cr, PangoLayout *l, double x, double y, bool
   cairo_surface_mark_dirty_rectangle(target, x0 + ox, y0 + oy, w, h);
   cairo_rectangle_list_destroy(rects);
   cairo_surface_destroy(mask);
+  cairo_restore(cr);
   return true;
 }
 
