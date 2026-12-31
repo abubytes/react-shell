@@ -2254,18 +2254,6 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
   pango_font_description_set_weight(fd, (PangoWeight)p->weight);
   pango_layout_set_font_description(l, fd);
   pango_font_description_free(fd);
-  if (p->line_height > 0 || p->letter_spacing != 0) {
-    PangoAttrList *attrs = pango_attr_list_new();
-    if (p->line_height > 0) {
-      double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
-      pango_attr_list_insert(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
-    }
-    if (p->letter_spacing != 0)
-      pango_attr_list_insert(attrs,
-                             pango_attr_letter_spacing_new((int)(p->letter_spacing * PANGO_SCALE)));
-    pango_layout_set_attributes(l, attrs);
-    pango_attr_list_unref(attrs);
-  }
   if (p->max_w > 0) {
     /* Breaking lines, Pango counts the spacing after the last letter, which extents leave out.
      * Without room for it, text wouldn't fit its own measured width. */
@@ -2287,6 +2275,21 @@ static PangoLayout *layout_create(const char *text, const char *font, const text
   /* A leading U+0001 marks Pango markup (Text's `markup` prop); the rest is plain text. */
   if (text[0] == '\x01') pango_layout_set_markup(l, text + 1, -1);
   else pango_layout_set_text(l, text, -1);
+  /* After the text: markup replaces the layout's attributes, so the line height and
+   * spacing go into whatever list it left. */
+  if (p->line_height > 0 || p->letter_spacing != 0) {
+    PangoAttrList *had = pango_layout_get_attributes(l);
+    PangoAttrList *attrs = had ? pango_attr_list_copy(had) : pango_attr_list_new();
+    if (p->line_height > 0) {
+      double px = p->line_height <= 4 ? p->line_height * p->size : p->line_height;
+      pango_attr_list_insert_before(attrs, pango_attr_line_height_new_absolute((int)(px * PANGO_SCALE)));
+    }
+    if (p->letter_spacing != 0)
+      pango_attr_list_insert_before(attrs,
+                                    pango_attr_letter_spacing_new((int)(p->letter_spacing * PANGO_SCALE)));
+    pango_layout_set_attributes(l, attrs);
+    pango_attr_list_unref(attrs);
+  }
   return l;
 }
 

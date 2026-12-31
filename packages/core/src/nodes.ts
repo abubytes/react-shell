@@ -644,7 +644,12 @@ export class ShellNode {
       : Math.ceil(size.width);
     if (widthMode === 'exactly') measured = width;
     else if (widthMode === 'at-most') measured = Math.min(measured, width);
-    return { width: measured, height: Math.ceil(size.height) };
+    // Qt rounds a plain Text's height up; rich text (markup) keeps its fractional height:
+    // with a line height in px, whole lines of it.
+    const lh = font.lineHeight;
+    const rich = this.qtText() && text[0] === '\u0001' && lh > 4;
+    const height = rich ? Math.max(1, Math.round(Math.ceil(size.height) / lh)) * lh : Math.ceil(size.height);
+    return { width: measured, height };
   }
 
   /** Measures this text again (the fonts changed). */

@@ -113,6 +113,9 @@ export interface LayoutRect {
   y: number;
   width: number;
   height: number;
+  /** The size before snapping to whole pixels (what Qt's implicitWidth/Height would be). */
+  exactWidth?: number;
+  exactHeight?: number;
 }
 
 export interface ViewProps {

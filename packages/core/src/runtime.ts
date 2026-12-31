@@ -17,10 +17,11 @@ function reportLayouts(surface: ShellNode): void {
     const handler = node.props.onLayout as ((rect: LayoutRect) => void) | undefined;
     if (typeof handler !== 'function') return;
     const { x, y, width, height } = node.rect; // already surface-absolute
-    const key = `${x},${y},${width},${height}`;
+    const { width: exactWidth, height: exactHeight } = node.exactRect;
+    const key = `${x},${y},${width},${height},${exactWidth},${exactHeight}`;
     if (lastLayout.get(node) === key) return;
     lastLayout.set(node, key);
-    calls.push(() => handler({ x, y, width, height }));
+    calls.push(() => handler({ x, y, width, height, exactWidth, exactHeight }));
   });
   if (calls.length > 0) queueMicrotask(() => { for (const call of calls) call(); });
 }
