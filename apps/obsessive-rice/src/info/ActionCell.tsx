@@ -22,5 +22,7 @@ export function ActionCell({ icon, tip, rowHovered, lit, divider, height, hidden
       {coloured ? <Image src={src} width={size} height={size} /> : <TintIcon src={src} color={C.subtext} size={18} />}
     </Pressable>
   );
-  return tip && !hidden ? <Tip text={tip}>{cell}</Tip> : cell;
+  // The Tip's box sits at the row's top like the bare cell (a QML Row child at y 0); centred, it
+  // would land half a pixel (rounded to one) below its siblings.
+  return tip && !hidden ? <View style={{ alignSelf: 'flex-start' }}><Tip text={tip}>{cell}</Tip></View> : cell;
 }
