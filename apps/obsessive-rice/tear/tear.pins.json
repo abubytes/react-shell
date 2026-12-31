@@ -4,8 +4,8 @@
   "outDir": "tests/tear-regressions",
   "pins": [
     {
-      "id": "ipc-race-vs-quickshell-assert-focusmode-status-matches-quickshell-vfbcva",
-      "kind": "bug",
+      "id": "ipc-race-vs-quickshell-pass-vfbcva",
+      "kind": "property",
       "file": "ipc-race.tear.ts",
       "token": "tpbt1_VFBCVAEBsxiADk5zZUMDAAAEAAAAAQADAAABBAAAAAIBAwAABAAAAAQAAAACAQMAAAQA9f9EqQ"
     },

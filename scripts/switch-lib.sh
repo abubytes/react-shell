@@ -30,7 +30,10 @@ MARK='-- react-shell: M.qs runs the port (scripts/switch-to-react-shell.sh; undo
 # Lua long string, so the command needs no escaping
 start_cmd() {
     say "start: $1"
-    hypr dispatch "hl.dsp.exec_cmd([==[$1]==])" >/dev/null
+    hypr dispatch "hl.dsp.exec_cmd([==[$1]==])" >/dev/null && return 0
+    # Hyprland would not take it: start it ourselves, detached, so a shell still runs
+    say "hyprctl dispatch failed; starting it directly"
+    setsid -f bash -c "$1" </dev/null >/dev/null 2>&1
 }
 qs_start_cmd() { echo "bash -lc $(shq "qs -p $(shq "$RICE/quickshell") --no-duplicate | tee /tmp/qs-log")"; }
 
@@ -83,7 +86,7 @@ wait_rs() {
 
 hypr_reload() {
     say "hyprctl reload"
-    hypr reload >/dev/null
+    hypr reload >/dev/null || return 1
     sleep 1
     local errs
     errs=$(hypr configerrors 2>/dev/null || true)

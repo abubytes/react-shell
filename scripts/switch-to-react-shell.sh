@@ -20,7 +20,9 @@
 #
 # Env: RS_RICE_ROOT (default: the -c path of this session's Hyprland, else
 # ~/code/obsessive-rice), RS_BACKUP_DIR (default ~/.cache/rs-hc/backup).
-set -euo pipefail
+# -E: the ERR trap (rollback) must also fire for a failure inside a function
+# (hypr_reload, start_cmd, qs_stop); without it set -e exits with no rollback.
+set -Eeuo pipefail
 
 RS=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 PLAN=0; [ "${1:-}" = --plan ] && PLAN=1
@@ -62,11 +64,15 @@ ln -sfn "$BK" "$BACKUP_ROOT/latest"
 say "backup: $BK"
 
 rollback() {
+    trap - ERR
+    set +e
     say "failed; putting Quickshell back"
     cp -p "$BK/paths.lua" "$PATHS"
     rs_stop
+    # reload before starting qs, as the undo does: a reload during qs startup can segfault it
+    hypr reload >/dev/null 2>&1 || say "hyprctl reload failed"
     pgrep_qs_running || start_cmd "$(qs_start_cmd)"
-    hypr reload >/dev/null 2>&1 || true
+    exit 1
 }
 trap rollback ERR
 
