@@ -63,7 +63,7 @@ ipcHandler('limbo', {
   toggle: () => { limboPeek.set({ ...limboPeek.get(), manual: !limboPeek.get().manual }); return status(); },
   holdShow: () => { limboPeek.set({ ...limboPeek.get(), hold: true }); },
   holdHide: () => { limboPeek.set({ ...limboPeek.get(), hold: false }); },
-  setScreens: (s: string) => setLimboScreens(s),
+  setScreens: (s: string) => { setLimboScreens(s); return status(); }, // Timeline.qml returns the status text
   status,
 });
 // Scroll events carry no modifiers here: the dashboard surface (keyboard on_demand)

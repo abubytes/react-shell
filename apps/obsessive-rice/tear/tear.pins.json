@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "runner": "vitest",
+  "outDir": "tests/tear-regressions",
+  "pins": [
+    {
+      "id": "limbo-ipc-vs-quickshell-pass-vfbcva",
+      "kind": "property",
+      "file": "limbo-ipc.tear.ts",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMBAAYMAAAAABPkepk"
+    }
+  ]
+}

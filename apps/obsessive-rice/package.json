@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "NODE_ENV=production bun run src/entry.wayland.tsx"
+    "start": "NODE_ENV=production bun run src/entry.wayland.tsx",
+    "test:tear": "cd tear && tear test limbo-ipc.tear.ts --runs 40"
   },
   "dependencies": {
     "@react-shell/animation": "workspace:*",

@@ -26,6 +26,7 @@
     "yoga-layout": "3.2.1"
   },
   "devDependencies": {
+    "@anomaly/tear": "^0.4.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "bun-types": "latest",
