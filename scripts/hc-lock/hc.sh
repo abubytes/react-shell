@@ -20,9 +20,9 @@ scene_lock-alarmtab() { _lock HDMI-A-1~1; SETTLE=2.5
     enter() { ipc lock activate; sleep 1.5; click HDMI-A-1~1 104 36; }; }
 # Day closed: the sleep setup (orange), then a bad wake time -> "use HH:MM".
 scene_lock-daydone() { _lock HDMI-A-1~1; SETTLE=2.0; RESTART_AFTER=1
-    enter() { ipc lock dayDone; }; leave() { ipc lock forceDeactivate; }; }
+    enter() { hc_ref_dryrun; ipc lock dayDone; }; leave() { ipc lock forceDeactivate; }; }
 scene_lock-daydone-error() { _lock HDMI-A-1~1 "620,300,680,840"; SETTLE=1.5; RESTART_AFTER=1
-    enter() { ipc lock dayDone; sleep 1.5; key 2; key 2; key 28; }; leave() { ipc lock forceDeactivate; }; }
+    enter() { hc_ref_dryrun; ipc lock dayDone; sleep 1.5; click HDMI-A-1~1 900 814; key 2; key 2; key 28; }; leave() { ipc lock forceDeactivate; }; }
 
 # Snip: frozen screen, full dim; then a held drag (four slabs + accent frame).
 scene_snip-laptop() { OUT=eDP-1; SETTLE=2.0; enter() { ipc snip open; }; leave() { ipc snip close; key 1; }; }
@@ -42,6 +42,10 @@ hc_unshare() { local D; D=$("$HY" "$SIDE" dir)
         sed -i 's/^hl.layer_rule({ match = { namespace = "quickshell:screenshot" }, no_screen_share = true })/-- hc: &/' "$D/root/hypr/hyprland/rules.lua"
         "$HY" "$SIDE" ctl reload >/dev/null; sleep 1
     fi; }
+# The port only logs the timeline CLI's sleep/wake (dry run); make the ref's scratch copy do
+# the same, or a day-done scene really closes the ref's day and every later scene differs.
+hc_ref_dryrun() { [ "$SIDE" = ref ] || return 0; local f; f=$("$HY" ref dir)/root/scripts/timeline/timeline.mjs
+    grep -q 'hc: dry run' "$f" || sed -i '1a if (["sleep", "wake"].includes(process.argv[2])) { console.log("hc: dry run"); process.exit(0); }' "$f"; }
 scene_card() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=0.5; enter() { _card_on; }; leave() { _card_off; }; }
 scene_snip-card() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=1.5
     enter() { hc_unshare; _card_on; ipc snip open; }; leave() { ipc snip close; key 1; _card_off; }; }
