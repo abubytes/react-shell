@@ -29,8 +29,9 @@ export function M({ t, color = C.text, size = F.base, bold, ls = 1, strike, flex
 export function KIconBtn({ icon, tint = C.text, onPress, hidden, dy = 0 }: { icon: string; tint?: string; onPress: () => void; hidden?: boolean; dy?: number }) {
   const [hov, setHov] = useState(false);
   return (
-    <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hov && !hidden ? C.overlay : 'transparent', opacity: hidden ? 0 : 1, transform: dy ? { translateY: dy } : undefined }}>
-      <TintIcon src={iconsPath + icon} color={tint} size={12} />
+    <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hov && !hidden ? C.overlay : 'transparent', opacity: hidden ? 0 : 1 }}>
+      {/* dy: Qt's fractional y; the hover box snaps, the ColorOverlay texture samples between rows */}
+      <TintIcon src={iconsPath + icon} color={tint} size={12} fy={dy} />
     </Pressable>
   );
 }
