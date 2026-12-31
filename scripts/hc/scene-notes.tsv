@@ -4,7 +4,9 @@ topbar-main	TopBar	main screen bar, full width
 topbar-left	TopBar	workspace boxes + window list
 topbar-right	TopBar	AI usage, WE quota, CPU/MEM/DSK, mic, idle, clock, date, prayer. Port lacks the "□ <1h 0% 4d" cell, so the AI-usage group shifts ~110 px
 popup-aiusage	TopBar popups	AiUsagePopup (hover)
-popup-wequota	TopBar popups	WeQuotaPopup (hover)
+popup-wequota	TopBar popups	WeQuotaPopup (hover, laptop bar)
+popup-fingerbite	TopBar popups	FingerBitePopup (hover the laptop bar bell)
+popup-prayer-da	TopBar popups	PrayerPopup for Deir Atiyah (hover, laptop bar)
 popup-resource	TopBar popups	ResourcePopup (hover)
 popup-clock	TopBar popups	Clock popup (hover)
 popup-prayer	TopBar popups	PrayerPopup (hover)
