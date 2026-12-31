@@ -16,7 +16,7 @@ export function ActionCell({ icon, tip, rowHovered, lit, divider, height, hidden
   const coloured = hov || rowHovered || lit;
   const size = hov ? 21 : 18;
   const cell = (
-    <Pressable onPress={onPress} onHoverChange={setHov} disabled={hidden} style={{ width: 26, height, alignItems: 'center', justifyContent: 'center', opacity: hidden ? 0 : 1 }}>
+    <Pressable onPress={onPress} onHoverChange={setHov} disabled={hidden} style={{ width: 26, height, alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', opacity: hidden ? 0 : 1 }}>
       {divider ? <View style={{ position: 'absolute', left: 0, top: 0, width: 1, height, backgroundColor: C.overlay, opacity: 0.6 }} /> : null}
       {hov ? <View style={{ position: 'absolute', left: 1, right: 0, top: 0, bottom: 0, backgroundColor: C.overlay, opacity: 0.7 }} /> : null}
       {coloured ? <Image src={src} width={size} height={size} /> : <TintIcon src={src} color={C.subtext} size={18} />}

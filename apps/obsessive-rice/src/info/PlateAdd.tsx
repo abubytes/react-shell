@@ -20,7 +20,7 @@ export function PlateAdd({ width, output }: { width: number; output: string }) {
   return (
     <View style={{ width, height: 28, borderRadius: 4, borderWidth: 1, borderColor: typing ? C.accent : C.border, backgroundColor: C.base, overflow: 'hidden' }}>
       {text === '' ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 6 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 9, top: 6 }}>
           <T color={C.muted} family={F.mono} size={12}>{typing ? 'one task per line, Enter adds them' : '+ add tasks (type or paste a list)'}</T>
         </View>
       ) : null}
