@@ -34,7 +34,7 @@ function useBlockNumbers(b: any, nowMins: number, nowMs: number) {
 function ActionPill({ label, symbol, accent, onPress }: { label: string; symbol: string; accent: string; onPress: () => void }) {
   const [hov, setHov] = useState(false);
   return (
-    <Pressable onPress={onPress} onHoverChange={setHov} style={{ height: 22, paddingHorizontal: 9, borderRadius: 4, borderWidth: 1, borderColor: accent, backgroundColor: withAlpha(accent, hov ? 0.28 : 0.14), flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <Pressable onPress={onPress} onHoverChange={setHov} style={{ height: 22, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: accent, backgroundColor: withAlpha(accent, hov ? 0.28 : 0.14), flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       {symbol ? <T color={accent} family={F.mono} size={F.small} weight="bold">{symbol}</T> : null}
       <T color={accent} family={F.mono} size={F.small} weight="bold">{label}</T>
     </Pressable>
