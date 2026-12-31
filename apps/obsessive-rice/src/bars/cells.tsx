@@ -203,6 +203,7 @@ export function AiUsageCell() {
         <ProvIcon icon="ai-grok.svg" p={gk} />
         {grokOver ? <T color={C.orange} {...mono()}>{pct(gk.weekly)}</T> : null}
       </View>
+      <ProviderGroup icon="ai-opencode.svg" p={pr.opencodego} />
       <TintIcon src={`${iconsPath}ai-deepseek.svg`} color={deepseekPeak() ? C.orange : C.green} size={Math.round(F.small * 1.15)} />
     </View>
   );
