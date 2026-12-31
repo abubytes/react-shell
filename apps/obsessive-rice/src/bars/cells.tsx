@@ -2,7 +2,10 @@
 import { Image, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
 import { C, F, S, arabicDigits, prayerColor, prayerKeyOf } from '../theme.ts';
-import { T } from '../ui/common.tsx';
+import { T as BaseT } from '../ui/common.tsx';
+
+// Bar text is one line laid out at Qt's Text implicitWidth (see TProps.exact).
+const T = (p: Parameters<typeof BaseT>[0]) => <BaseT exact {...p} />;
 import { TintIcon } from '../ui/TintIcon.tsx';
 import { iconsPath } from '../rice/env.ts';
 import {
