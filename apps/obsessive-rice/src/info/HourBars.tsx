@@ -50,7 +50,7 @@ function Chip({ text, tip, active, allowed = true, onPress }: { text: string; ti
       <Pressable
         onPress={() => { if (allowed) onPress?.(); }}
         onHoverChange={setHov}
-        style={{ minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: active ? C.red : C.overlay, backgroundColor: active ? withAlpha(C.red, 0.22) : hov ? C.overlay : 'transparent', alignItems: 'center', justifyContent: 'center', opacity: allowed ? 1 : 0.35 }}
+        style={{ minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 4, borderWidth: 1, borderColor: active ? C.red : C.overlay, backgroundColor: active ? withAlpha(C.red, 0.22) : hov ? C.overlay : 'transparent', alignItems: 'center', justifyContent: 'center', opacity: allowed ? 1 : 0.35 }}
       >
         <T color={C.text} family={F.mono} size={11} weight="bold">{text}</T>
       </Pressable>
@@ -474,7 +474,7 @@ function RunChip({ lab, running, live }: { lab: any; running: any; live: boolean
   const over = !!clk && clk.overMs > 0;
   const leftSec = clk ? (clk.leftMs - clk.overMs) / 1000 : 0;
   return (
-    <View style={{ height: 18, paddingHorizontal: 6, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' }}>
+    <View style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: over ? C.playhead : accentOf(running), backgroundColor: C.base, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' }}>
       <Image src={pixel(lab.icon)} width={12} height={12} />
       <T color={C.text} family={F.mono} size={10} weight="bold" lines={1}>{lab.label}</T>
       <T color={over ? C.playhead : accentOf(running)} family={F.mono} size={11} weight={900}>
