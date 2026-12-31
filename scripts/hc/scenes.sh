@@ -61,6 +61,9 @@ scene_task-run() { OUT=$INFO; CROP="0,355,590,340"; SETTLE=1.5
 scene_focus-run() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.8
     enter() { ipc focus promote "$(plate_task)"; ipc focus on; }
     leave() { ipc focus off; ipc focus stop "$(plate_task)"; sleep 0.5; }; }
+# PlateAdd open for typing (InfoBar takes the keyboard; Esc gives it back)
+scene_plate-typing() { OUT=$INFO; CROP="0,355,590,120"; SETTLE=1.2
+    enter() { click "$INFO" 300 408; }; leave() { key 1; sleep 0.3; }; }
 # RecordingStrip (above the tabs): a take to Jilad (noman) and a dictation
 scene_rec-noman()   { OUT=$INFO; CROP="0,660,640,70"; SETTLE=1.5
     enter() { tmpf noman-recording 1; }; leave() { tmpf noman-recording 0; sleep 0.8; }; }
