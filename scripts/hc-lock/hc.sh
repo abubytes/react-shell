@@ -53,5 +53,6 @@ scene_snip-card-drag() { OUT=HDMI-A-1~1; CROP="0,40,1920,1400"; SETTLE=1.0
     enter() { hc_unshare; _card_on; ipc snip open; sleep 1.5; point HDMI-A-1~1 500 300; vi "button 272 1" "sleep 80"; point HDMI-A-1~1 900 620; point HDMI-A-1~1 1300 700; }
     leave() { vi "button 272 0" "sleep 80"; key 1; ipc snip close; _card_off; }; }
 
+[ -n "${HC_EXTRA_SCENES:-}" ] && . "$HC_EXTRA_SCENES"
 set -- "$@"
 . "$HC_HARNESS/hc.sh"
