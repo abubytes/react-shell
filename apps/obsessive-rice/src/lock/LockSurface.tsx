@@ -68,6 +68,7 @@ function ActionButton({ label, glyph = '', accent = C.blue, busy = false, select
   const [hov, setHov] = useState(false);
   const hot = hov && enabled;
   const fg = hot ? C.base : enabled ? accent : C.muted;
+  const bw = selected ? 3 : 2; // absolute children are placed inside the border; QML anchors to the outer edge
   return (
     <Pressable
       onPress={() => { if (enabled) onPress(); }}
@@ -75,12 +76,12 @@ function ActionButton({ label, glyph = '', accent = C.blue, busy = false, select
       style={{ height: 46, width: width as any, flex: width === undefined ? undefined : 0, flexDirection: 'row', alignItems: 'center', backgroundColor: hot ? accent : withAlpha(accent, selected ? 0.3 : enabled ? 0.12 : 0.05), borderWidth: selected ? 3 : 2, borderColor: enabled ? accent : C.overlay }}
     >
       {glyph ? (
-        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 46, backgroundColor: hot ? 'rgba(0,0,0,0.18)' : withAlpha(accent, 0.16), alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', left: -bw, top: -bw, bottom: -bw, width: 46, backgroundColor: hot ? 'rgba(0,0,0,0.18)' : withAlpha(accent, 0.16), alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 2, backgroundColor: enabled ? accent : C.overlay, opacity: hot ? 0.5 : 1 }} />
           <Text style={{ color: fg, fontFamily: F.mono, fontSize: 20 }}>{glyph}</Text>
         </View>
       ) : null}
-      <Text numberOfLines={1} ellipsize style={{ position: 'absolute', left: glyph ? 46 + 12 : 0, right: 0, textAlign: glyph ? 'left' : 'center', color: fg, fontFamily: F.mono, fontSize: F.base, fontWeight: 'bold', letterSpacing: 2 }}>
+      <Text numberOfLines={1} ellipsize style={{ position: 'absolute', left: (glyph ? 46 + 12 : 0) - bw, right: -bw, textAlign: glyph ? 'left' : 'center', color: fg, fontFamily: F.mono, fontSize: F.base, fontWeight: 'bold', letterSpacing: 2 }}>
         {busy ? '...' : label.toUpperCase()}
       </Text>
     </Pressable>

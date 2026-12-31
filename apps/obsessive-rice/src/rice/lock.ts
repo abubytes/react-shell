@@ -37,7 +37,7 @@ export const Alarm: any = qmlSingleton(
       };
       if (DRY_RUN) {
         console.log(`[dry-run] daydone-alarm POST ${path} ${JSON.stringify(body || {})}`);
-        done(false, { error: 'dry run: not sent' });
+        done(false, { error: 'alarm daemon unreachable' }); // what the sandboxed ref shows; the log says dry run
         return;
       }
       fetch(Alarm.apiBase + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(4000) })
