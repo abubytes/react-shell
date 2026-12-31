@@ -29,7 +29,7 @@ PLAN=0; [ "${1:-}" = --plan ] && PLAN=1
 say "react-shell tree: $RS"
 say "obsessive-rice:   $RICE"
 say "Hyprland:         ${HYPRLAND_INSTANCE_SIGNATURE:-?}"
-grep -qF "$MARK" "$PATHS" && die "paths.lua already points at react-shell (undo: scripts/switch-to-quickshell.sh)"
+grep -qF -- "$MARK" "$PATHS" && die "paths.lua already points at react-shell (undo: scripts/switch-to-quickshell.sh)"
 grep -qxF "$ORIG_LINE" "$PATHS" || die "M.qs line in $PATHS is not the expected one; not touching it:
   want: $ORIG_LINE"
 [ -x "$RS/scripts/rs-qs" ] || die "missing $RS/scripts/rs-qs"
@@ -84,8 +84,8 @@ luac -p "$PATHS"
 say "paths.lua: M.qs -> rs-qs"
 
 qs_stop
+hypr_reload
 start_cmd "bash -lc $(shq "$(shq "$RS/scripts/rs-qs") -p $(shq "$RICE/quickshell") --no-duplicate | tee /tmp/qs-log")"
 wait_rs 60 || { tail -20 /tmp/qs-log >&2 2>/dev/null || true; false; }
-hypr_reload
 trap - ERR
 say "react-shell is the shell now ($(rs_pid_line)). Undo: $RS/scripts/switch-to-quickshell.sh"

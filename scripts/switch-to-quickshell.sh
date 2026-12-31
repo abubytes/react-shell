@@ -51,8 +51,9 @@ say "paths.lua restored (sha256 $want_sha)"
 
 rs_stop
 say "react-shell port stopped"
-pgrep_qs_running || start_cmd "$(qs_start_cmd)"
+# reload before starting qs: a reload during qs startup can segfault it
 hypr_reload
+pgrep_qs_running || start_cmd "$(qs_start_cmd)"
 wait_qs 60 || die "Quickshell did not answer ipc; see /tmp/qs-log"
 echo "undone_at=$(date -Is)" >>"$BK/manifest"
 say "Quickshell is the shell again (pid $(qs_pids | head -1))."

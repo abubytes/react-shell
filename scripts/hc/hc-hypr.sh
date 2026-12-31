@@ -219,7 +219,7 @@ up() {
     [ -d "$HC_DIR/fixtures/home" ] && cp -a "$HC_DIR/fixtures/home/." "$D/home/"
     [ "$SOFTWARE" = 1 ] || host
     rm -f "$D/sig" "$D/wayland"
-    rm -rf "$D/run/hypr" "$D/qs.log"
+    rm -rf "$D/run/hypr" "$D/run/quickshell" "$D/qs.log"  # stale by-pid + fresh pid ns: qs --no-duplicate exits silently
     find "$D/run" -maxdepth 1 -name 'wayland-*' -delete
     local before host_wl=()
     before=$(ls "$D/run")

@@ -60,8 +60,12 @@ EOF
 }
 rs_ipc() { "$HY" ref run env XDG_RUNTIME_DIR=/run/user/$UIDN "$RS/scripts/rs-qs" ipc call "$@"; }
 qs_ipc() { "$HY" ref run qs -p "$ROOT/quickshell" ipc call "$@"; }
-keys() { local IFS=+ k ks=() l=(); read -ra ks <<<"$1"; for k in "${ks[@]}"; do l+=("key $k 1" "sleep 40"); done; l+=("sleep 80")
-         for ((i = ${#ks[@]} - 1; i >= 0; i--)); do l+=("key ${ks[$i]} 0" "sleep 40"); done; "$HY" ref vi "${l[@]}"; }
+modbit() { case $1 in 125|126) echo 64 ;; 56|100) echo 8 ;; 29|97) echo 4 ;; 42|54) echo 1 ;; *) echo 0 ;; esac; }
+keys() { # "29+125+19": press in order (with `mods`, which virtual-input needs for binds), release in reverse
+    local IFS=+ k ks=() l=() m=0; read -ra ks <<<"$1"
+    for k in "${ks[@]}"; do m=$((m | $(modbit "$k"))); l+=("key $k 1" "mods $m" "sleep 40"); done; l+=("sleep 80")
+    for ((i = ${#ks[@]} - 1; i >= 0; i--)); do m=$((m & ~$(modbit "${ks[$i]}"))); l+=("key ${ks[$i]} 0" "mods $m" "sleep 40"); done
+    "$HY" ref vi "${l[@]}"; }
 autostart() { # execs.lua's normal-branch autostart, evaluated by the (reloaded) config's own Lua
     "$HY" ref ctl eval 'local Paths = require("lib.paths"); hl.exec_cmd("bash -lc " .. Paths.shell_quote(Paths.qs .. " --no-duplicate | tee /tmp/qs-log"))'
 }

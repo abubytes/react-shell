@@ -26,21 +26,24 @@ RS=$HC_CAND_TREE
 
 ipc_out() { "$HY" "$1" ipc "${@:2}" 2>&1 | sed -e 's/[[:space:]]*$//' | grep -v '^$' || true; }
 vi() { "$HY" "$1" vi "${@:2}"; }
+modbit() { case $1 in 125|126) echo 64 ;; 56|100) echo 8 ;; 29|97) echo 4 ;; 42|54) echo 1 ;; *) echo 0 ;; esac; }
+# virtual-input's keyboard does not derive modifier state from key events, and
+# Hyprland matches binds on that state: send `mods MASK` along with each modifier key.
 keys() { # SIDE "29+56" : press in order, release in reverse
-    local s=$1 IFS=+ k ks=() lines=()
+    local s=$1 IFS=+ k ks=() lines=() m=0
     read -ra ks <<<"$2"
-    for k in "${ks[@]}"; do lines+=("key $k 1" "sleep 40"); done
+    for k in "${ks[@]}"; do m=$((m | $(modbit "$k"))); lines+=("key $k 1" "mods $m" "sleep 40"); done
     lines+=("sleep ${3:-80}")
-    for ((i = ${#ks[@]} - 1; i >= 0; i--)); do lines+=("key ${ks[$i]} 0" "sleep 40"); done
+    for ((i = ${#ks[@]} - 1; i >= 0; i--)); do m=$((m & ~$(modbit "${ks[$i]}"))); lines+=("key ${ks[$i]} 0" "mods $m" "sleep 40"); done
     vi "$s" "${lines[@]}"
 }
 hold() { # SIDE "29+56" SHOTFILE OUT : press, shoot while held, release
-    local s=$1 IFS=+ k ks=()
+    local s=$1 IFS=+ k ks=() m=0
     read -ra ks <<<"$2"
-    for k in "${ks[@]}"; do vi "$s" "key $k 1" "sleep 40"; done
+    for k in "${ks[@]}"; do m=$((m | $(modbit "$k"))); vi "$s" "key $k 1" "mods $m" "sleep 40"; done
     sleep "${SETTLE:-1.2}"
     "$HY" "$s" grab "$3" -o "$4"
-    for ((i = ${#ks[@]} - 1; i >= 0; i--)); do vi "$s" "key ${ks[$i]} 0" "sleep 40"; done
+    for ((i = ${#ks[@]} - 1; i >= 0; i--)); do m=$((m & ~$(modbit "${ks[$i]}"))); vi "$s" "key ${ks[$i]} 0" "mods $m" "sleep 40"; done
 }
 trig() { # SIDE KIND ARGS...
     local s=$1 kind=$2; shift 2
