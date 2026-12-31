@@ -4,7 +4,8 @@
 // hover). Owner (2026-12-17): compact rows, ▶ ✓ ✗ buttons explained in tooltips, PB
 // only as a tiny hint. Strategy: presents rice/focus.ts (focusMachine.js) and sends
 // it events; it owns no focus state.
-import { useEffect, useState } from 'react';
+import { useContext, useState } from 'react';
+import { BarContext } from '../ui/HoverPopup.tsx';
 import { Image, Pressable, ScrollView, Text, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
 import { parseColor } from '@react-shell/style';
@@ -19,8 +20,11 @@ import { iconsPath, shellPath } from '../rice/env.ts';
 import { loadQmlJs } from '../rice/qmljs.ts';
 import { clock, type Workstation } from '../rice/services.ts';
 import { timeline, blockClock } from '../rice/timeline.ts';
-import { focusCan, focusFile, focusSend, focusStats, fmtRun, sessionOf } from '../rice/focus.ts';
-import { attemptsFor, lifeView, pendingFile, setGroupByProject, setGroupByStory, setTaskPanelTab } from '../rice/life.ts';
+import { focusFile, focusFlashes, focusRuns, focusStart, focusStats, fmtRun, flashColor, flashText } from '../rice/focus.ts';
+import { RunStrips, runStripsHeight } from './RunStrips.tsx';
+import { PlateAdd } from './PlateAdd.tsx';
+import { ActionCell } from './ActionCell.tsx';
+import { attemptsFor, lifeView, pendingFile, plateNative, setGroupByProject, setGroupByStory, setOnPlate, setTaskPanelTab } from '../rice/life.ts';
 import { lifeFile, storyOrder, matchesPlate, matchesW, projectSlugsFor } from './TaskList.tsx';
 import { Painter, Duration } from '../rice/painter.ts';
 
@@ -42,16 +46,6 @@ export function OutlineText({ children, color, outline, size, weight, lines, ls 
   );
 }
 
-function GlyphButton({ glyph, tone, tip, size = 28, onPress, hidden }: { glyph: string; tone: string; tip: string; size?: number; onPress: () => void; hidden?: boolean }) {
-  const [hov, setHov] = useState(false);
-  const btn = (
-    <Pressable disabled={hidden} onPress={onPress} onHoverChange={setHov} style={{ width: size, height: size, borderRadius: 5, borderWidth: 1, borderColor: withAlpha(tone, 0.7), backgroundColor: withAlpha(tone, hov ? 0.3 : 0.12), alignItems: 'center', justifyContent: 'center', opacity: hidden ? 0 : 1 }}>
-      <T color={tone} family={F.mono} size={Math.round(size * 0.5)} weight={900}>{glyph}</T>
-    </Pressable>
-  );
-  return tip && !hidden ? <Tip text={tip}>{btn}</Tip> : btn;
-}
-
 function MiniToggle({ label, icon, on, dot, tip, onPress }: { label?: string; icon?: string; on: boolean; dot?: boolean; tip: string; onPress: () => void }) {
   const [hov, setHov] = useState(false);
   return (
@@ -65,8 +59,9 @@ function MiniToggle({ label, icon, on, dot, tip, onPress }: { label?: string; ic
   );
 }
 
-function TaskRow({ row, canPromote, onPromote, live }: { row: any; canPromote: boolean; onPromote: (t: any) => void; live: boolean }) {
+function TaskRow({ row, live, width }: { row: any; live: boolean; width: number }) {
   const [hov, setHov] = useState(false);
+  const [plateHov, setPlateHov] = useState(false);
   const kind = row.rowType || '';
   const isHead = kind !== 'task' && kind !== 'op';
   if (isHead) {
@@ -83,42 +78,52 @@ function TaskRow({ row, canPromote, onPromote, live }: { row: any; canPromote: b
   const s = String(task.status || '');
   const prog = s === 'in progress' || s === 'in_progress';
   const st = kind === 'task' ? focusStats(task.id) : null;
-  const canStart = kind === 'task' && !isDone && canPromote;
-  const bg = hov ? C.overlay : withAlpha(C.text, 0.04);
+  const flash = kind === 'task' ? flashText(task.id) : '';
+  const canPlate = kind === 'task' && !isDone && !plateNative(task);
+  const canStart = kind === 'task' && !isDone;
+  const picked = kind === 'task' && !!task.on_plate;
   const hint = st && st.total && st.best_ms !== null ? 'PB ' + fmtRun(st.best_ms) : '';
+  const statsText = flash || hint;
   const attemptTip = () => {
     const list = attemptsFor(task.id).slice(-6).reverse();
     if (!list.length) return '';
-    const lines = list.map((a: any) => { const d = new Date(a.started_at); return (a.outcome === 'done' ? '✓ ' : '✗ ') + fmtRun(a.duration_ms) + '  ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); });
-    return 'Attempts: ' + st.fails + ' failed, ' + st.wins + ' done' + (st.best_ms !== null ? ', best ' + fmtRun(st.best_ms) : '') + '\n' + lines.join('\n');
+    const lines = list.map((a: any) => { const d = new Date(a.started_at); return (a.outcome === 'done' ? '✓ ' : a.outcome === 'stopped' ? '■ ' : '✗ ') + fmtRun(a.duration_ms) + '  ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); });
+    return 'Attempts: ' + st.fails + ' failed, ' + st.wins + ' done, ' + fmtRun(st.spent_ms) + ' in total' + (st.best_ms !== null ? ', best ' + fmtRun(st.best_ms) : '') + '\n' + lines.join('\n');
   };
   return (
-    <View onHoverChange={setHov} style={{ height: 28, flexDirection: 'row', alignItems: 'center' }}>
-      <View style={{ position: 'absolute', left: 8, right: 8, top: 0, bottom: 0, borderRadius: 4, backgroundColor: bg }} />
+    <Pressable onHoverChange={setHov} style={{ width, height: 26, flexDirection: 'row', alignItems: 'center' }}>
+      <View style={{ position: 'absolute', left: 8, right: 8, top: 0, bottom: 0, backgroundColor: hov ? withAlpha(C.overlay, 0.35) : 'transparent' }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1, backgroundColor: C.overlay, opacity: 0.6 }} />
+      </View>
       <View style={{ marginLeft: 18 }}>
         <Tip text={'Status: ' + (s || 'no status')}>
           <T color={isDone ? C.green : prog ? C.yellow : s === 'blocked' ? C.red : C.subtext} family={F.mono} size={12} weight="bold">{isDone ? '✓' : prog ? '◐' : s === 'blocked' ? '■' : '○'}</T>
         </Tip>
       </View>
-      <View style={{ flex: 1, marginLeft: 8, marginRight: hint ? 8 : 4, flexDirection: 'row' }}>
-        <Marquee text={task.title || ''} color={isDone ? C.muted : C.text} size={12} family={F.mono} weight="bold" strike={isDone} scroll={hov && live && !isDone} fadeColor={tint(C.base, hov ? C.overlay : C.text, hov ? 1 : 0.04)} />
+      <View style={{ flex: 1, marginLeft: 8, marginRight: statsText ? 8 : 4, flexDirection: 'row' }}>
+        <Marquee text={task.title || ''} color={isDone ? C.muted : C.text} size={12} family={F.mono} weight="bold" strike={isDone} scroll={hov && live && !isDone} fadeColor={C.base} />
       </View>
-      {hint ? <View style={{ marginRight: 8 }}><Tip text={attemptTip()}><T color={C.muted} family={F.mono} size={10}>{hint}</T></Tip></View> : null}
-      <View style={{ marginRight: 13 }}>
-        <GlyphButton size={22} hidden={!canStart} glyph="▶" tone={C.green} tip="Main focus: make this the one task and start its timer" onPress={() => onPromote(task)} />
+      {statsText ? <View style={{ marginRight: 8 }}><Tip text={kind === 'task' ? attemptTip() : ''}><T color={flash ? flashColor(task.id) : C.muted} family={F.mono} size={10}>{statsText}</T></Tip></View> : null}
+      <View onHoverChange={setPlateHov}>
+        <ActionCell icon="plate" hidden={!(canPlate && (picked || hov || plateHov))} lit={picked} height={25} tip={picked ? 'On your plate (click to take it off)' : 'Put it on your plate'} onPress={() => setOnPlate(task.id, !picked)} />
       </View>
-    </View>
+      <View style={{ marginRight: 8 }}>
+        <ActionCell icon="start" hidden={!canStart} divider rowHovered={hov} height={25} tip="Start this task's timer (others keep running)" onPress={() => focusStart(task)} />
+      </View>
+    </Pressable>
   );
 }
 
 export function FocusView({ width, height, workstation, live = true }: { width: number; height: number; workstation: Workstation | null; live?: boolean }) {
+  const { output } = useContext(BarContext);
   const tl = useStore(timeline);
   const nowMs = useStore(clock, (s) => (live ? s.now.getTime() : 0)) || Date.now();
   const fsData = useStore(focusFile, (s) => s.data);
   useStore(lifeFile, (s) => s.data);
   useStore(pendingFile, (s) => s.data);
   useStore(storyOrder, (s) => s.data);
-  const session = sessionOf(fsData);
+  const runs: any[] = focusRuns(fsData);
+  useStore(focusFlashes, (s) => s.byTask);
   const blocks: any[] = tl.timelineBlocks || [];
   const running = blocks.find((b) => b.state === 'running' && b.kind !== 'waste' && b.kind !== 'sleep') ?? null;
   const following = blocks.filter((b) => b.state === 'scheduled' && b.scheduled_at != null && b.kind !== 'waste' && b.kind !== 'sleep').sort((a, b) => a.scheduled_at - b.scheduled_at);
@@ -134,40 +139,24 @@ export function FocusView({ width, height, workstation, live = true }: { width: 
   const L = lifeView();
   const b = running || tl.active;
   const fromPins = !!(b && b.task_ids && b.task_ids.length);
+  const plateMode = L.tab === 'plate';
   let tasks: any[];
-  if (fromPins) { const byId: Record<string, any> = {}; for (const t of L.tasks) byId[t.id] = t; tasks = b.task_ids.map((id: string) => byId[id]).filter(Boolean); }
+  if (plateMode) tasks = L.tasks.filter(matchesPlate);
+  else if (fromPins) { const byId: Record<string, any> = {}; for (const t of L.tasks) byId[t.id] = t; tasks = b.task_ids.map((id: string) => byId[id]).filter(Boolean); }
   else tasks = projectSlugsFor(workstation).length ? L.tasks.filter((t: any) => matchesW(t, workstation)) : L.tasks.filter(matchesPlate);
   tasks = tasks.filter((t) => t.status !== 'cancelled');
   tasks = tasks.filter((t) => t.status !== 'done').concat(tasks.filter((t) => t.status === 'done'));
 
-  const run = session.run, result = session.result;
-  const showStrip = session.state === 'running' || !!result;
-  const runTaskId = run ? run.task_id : result ? result.attempt.task_id : '';
-  const runTitle = run ? run.title : result ? result.attempt.task_title : '';
-  const runStats = runTaskId ? focusStats(runTaskId) : null;
-  const listTasks = tasks.filter((t) => t.id !== runTaskId);
-  // user intent (owner: CPU) -> the run clock repaints once per second, only during a run.
-  const [tick, setTick] = useState(Date.now());
-  useEffect(() => {
-    if (session.state !== 'running' || !live) return;
-    let t: ReturnType<typeof setTimeout>;
-    const step = () => { const now = Date.now(); setTick(now); const start = run ? run.started_ms : now; t = setTimeout(step, Math.max(200, 1000 - ((now - start) % 1000) + 5)); };
-    step();
-    return () => clearTimeout(t);
-  }, [session.state, live, run?.started_ms]);
-  const elapsedMs = run ? Math.max(0, tick - run.started_ms) : result ? result.attempt.duration_ms : 0;
-  const runTone = result
-    ? (result.attempt.outcome === 'done' ? (result.pb ? C.yellow : C.green) : C.red)
-    : runStats && runStats.best_ms !== null && elapsedMs > runStats.best_ms ? C.red : C.green;
-  const [stripHov, setStripHov] = useState(false);
-
+  // a running task is a strip on top, not a row; the moment its run ends it is a row again
+  const listTasks = tasks.filter((t) => !runs.some((r) => String(r.task_id) === String(t.id)));
+  const stripsMax = Math.max(26, (height - heroH) * 0.5);
+  const stripsH = runStripsHeight(runs.length, stripsMax);
   const opsMode = L.tab === 'ops';
   const rows: any[] = opsMode ? L.openAgentOps.map((op: any) => ({ rowType: 'op', id: 'op-' + op.id, op })) : StoryRows.buildRows(listTasks, L.storiesById, L.storyOrder, L.groupOpts);
   const openCount = opsMode ? L.openAgentOps.length : listTasks.filter((t) => t.status !== 'done').length;
-  const canPromote = focusCan('PROMOTE');
   const end = clk && clk.planEndMs != null ? new Date(clk.planEndMs) : null;
   const hhmm = end ? String(end.getHours()).padStart(2, '0') + ':' + String(end.getMinutes()).padStart(2, '0') : '';
-  const tile = running ? tileSvg(tilePng(Painter.iconFor(running)), width, heroH) : null;
+  const tile = running ? tileSvg(tilePng(Painter.iconFor(running)), width, heroH, 40, true) : null;
 
   return (
     <View onHoverChange={() => {}} style={{ width, height, backgroundColor: C.base, overflow: 'hidden' }}>
@@ -203,53 +192,33 @@ export function FocusView({ width, height, workstation, live = true }: { width: 
           </View>
         ) : null}
       </View>
-      {/* main focus: one compact strip under the banner */}
-      {showStrip ? (
-        <View onHoverChange={setStripHov} style={{ marginLeft: 8, marginTop: 6, width: width - 16, height: 52, borderRadius: 6, borderWidth: 1, borderColor: withAlpha(runTone, 0.55), backgroundColor: withAlpha(runTone, 0.1), flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ marginLeft: 12 }}>
-            <Tip text={result ? (result.attempt.outcome === 'done' ? (result.pb ? 'Done: new personal best' : 'Done') : 'Failed: attempt logged') + (result.prev_best_ms !== null ? ' (best before: ' + fmtRun(result.prev_best_ms) + ')' : '') : 'Main focus timer. Green: faster than your best so far. Red: slower than your best.'}>
-              <T color={runTone} family={F.mono} size={30} weight={900}>{fmtRun(elapsedMs)}</T>
-            </Tip>
-          </View>
-          <View style={{ flex: 1, marginLeft: 12, flexDirection: 'row' }}>
-            <Marquee text={runTitle || ''} color={C.text} size={13} family={F.mono} weight="bold" scroll={stripHov && live} fadeColor={tint(C.base, runTone, 0.1)} />
-          </View>
-          {(() => {
-            const t = result ? (result.attempt.outcome === 'done' ? (result.pb ? 'PB!' : 'done') : 'failed') : runStats && runStats.best_ms !== null ? 'PB ' + fmtRun(runStats.best_ms) : '';
-            return t ? <View style={{ marginLeft: 8, marginRight: 10 }}><T color={result ? runTone : C.muted} family={F.mono} size={10} weight="bold">{t}</T></View> : <View style={{ width: 10 }} />;
-          })()}
-          <View style={{ flexDirection: 'row', gap: 6, marginRight: 10 }}>
-            {/* user intent (owner) -> no tooltips on ✓ / ✗; every other icon keeps one */}
-            {session.state === 'running' ? <GlyphButton glyph="✓" tone={C.green} tip="" onPress={() => focusSend('DONE')} /> : null}
-            {session.state === 'running' ? <GlyphButton glyph="✗" tone={C.red} tip="" onPress={() => focusSend('FAIL')} /> : null}
-            {result ? <GlyphButton glyph="↩" tone={C.subtext} tip="Back to the tasks (happens by itself after a few seconds)" onPress={() => focusSend('DISMISS')} /> : null}
-          </View>
-        </View>
-      ) : null}
+      {/* running tasks: a small table under the banner */}
+      {stripsH ? <View style={{ marginLeft: 8, marginTop: 6 }}><RunStrips width={width - 16} maxHeight={stripsMax} live={live} /></View> : null}
+      {/* plate mode: the add field, above the list */}
+      {plateMode ? <View style={{ marginLeft: 8, marginTop: 6 }}><PlateAdd width={width - 16} output={output} /></View> : null}
       {/* the block's tasks, one line each */}
       <View style={{ flex: 1, marginTop: 4 }}>
         <ScrollView style={{ flex: 1 }}>
           <View style={{ height: 26, flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ marginLeft: 12, flex: 1 }}>
-              <Tip text={opsMode ? "Jilad's own open ops items (agent tasks), apart from yours" : fromPins ? 'Open tasks pinned to this block. ▶ makes one the main focus.' : 'Open tasks of the main workstation (nothing is pinned to this block). ▶ makes one the main focus.'}>
-                <T color={C.muted} family={F.mono} size={10} weight="bold" style={{ letterSpacing: 1 }}>{(opsMode ? 'JILAD OPS' : showStrip ? 'OTHER TASKS' : fromPins ? 'BLOCK TASKS' : 'TASKS') + '  ' + openCount}</T>
+              <Tip text={opsMode ? "Jilad's own open ops items (agent tasks), apart from yours" : plateMode ? 'Everything on your plate. ▶ starts a task; start as many as you want.' : fromPins ? 'Open tasks pinned to this block. ▶ starts a task; start as many as you want.' : 'Open tasks of the main workstation (nothing is pinned to this block). ▶ starts a task; start as many as you want.'}>
+                <T color={C.muted} family={F.mono} size={10} weight="bold" style={{ letterSpacing: 1 }}>{(opsMode ? 'JILAD OPS' : plateMode ? 'PLATE' : runs.length ? 'OTHER TASKS' : fromPins ? 'BLOCK TASKS' : 'TASKS') + '  ' + openCount}</T>
               </Tip>
             </View>
             <View style={{ flexDirection: 'row', gap: 4, marginRight: 12 }}>
               {!opsMode ? <MiniToggle label="P" on={L.groupByProject} tip={L.groupByProject ? 'Grouped by project (click to stop)' : 'Group tasks by project'} onPress={() => setGroupByProject(!L.groupByProject)} /> : null}
               {!opsMode ? <MiniToggle label="S" on={L.groupByStory} tip={L.groupByStory ? 'Grouped by story (click to stop)' : 'Group tasks by story'} onPress={() => setGroupByStory(!L.groupByStory)} /> : null}
+              <MiniToggle icon="plate.svg" on={plateMode} dot={L.tasks.filter(matchesPlate).length > 0 && !plateMode} tip={plateMode ? "Back to the block's tasks" : 'Your plate: see it, add tasks to it'} onPress={() => setTaskPanelTab(plateMode ? 'work' : 'plate')} />
               <MiniToggle icon="bot.svg" on={opsMode} dot={L.openAgentOps.length > 0 && !opsMode} tip={opsMode ? 'Back to your tasks' : "Jilad's ops (agent tasks), apart from yours"} onPress={() => setTaskPanelTab(opsMode ? 'work' : 'ops')} />
             </View>
           </View>
-          <View style={{ gap: 2 }}>
-            {rows.map((r: any) => (
-              <TaskRow key={r.id} row={r} live={live} canPromote={canPromote} onPromote={(t) => focusSend('PROMOTE', { task_id: t.id, title: t.title, block_id: running ? running.id : null })} />
-            ))}
+          <View>
+            {rows.map((r: any) => <TaskRow key={r.id} row={r} live={live} width={width} />)}
           </View>
         </ScrollView>
         {rows.length === 0 ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-            <T color={C.subtext} family={F.mono} size={12}>{opsMode ? 'no open ops' : 'no tasks for this block'}</T>
+            <T color={C.subtext} family={F.mono} size={12}>{opsMode ? 'no open ops' : plateMode ? 'nothing on your plate' : 'no tasks for this block'}</T>
           </View>
         ) : null}
       </View>

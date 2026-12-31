@@ -22,7 +22,8 @@ import { TaskDetailPopover } from './TaskDetailPopover.tsx';
 import { PlateAdd } from './PlateAdd.tsx';
 import { ActionCell } from './ActionCell.tsx';
 import { plateNative, setOnPlate, setTaskStatus } from '../rice/life.ts';
-import { focusSend } from '../rice/focus.ts';
+import { focusFile, focusFlashes, focusRuns, focusStart, flashColor, flashText } from '../rice/focus.ts';
+import { RunStrips, runStripsHeight } from './RunStrips.tsx';
 
 const StoryRows = loadQmlJs<any>(`${shellPath}/services/storyRows.js`);
 export const lifeFile = jsonFile(join(statePath, 'runtime/life.json'), { tasks: [] as any[], agent_ops: [] as any[], stories: [] as any[], projects: [] as any[] });
@@ -133,6 +134,8 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
   const assigns = useStore(slotsFile, (s) => s.data.assignments);
   const [jump, setJump] = useState<{ index: number; n: number } | null>(null);
   const [hovRow, setHovRow] = useState('');
+  const runs: any[] = focusRuns(useStore(focusFile, (s) => s.data));
+  useStore(focusFlashes, (s) => s.byTask);
 
   // Life.qml state
   const overrides: Record<string, string> = {};
@@ -223,12 +226,15 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
   const setStatus = (id: string, status: string) => setTaskStatus(id, status);
   const pendingPlate: Record<string, boolean> = {};
   for (const e of pending || []) if (e && e.kind === 'task-plate' && e.state !== 'failed') pendingPlate[e.page_id] = !!e.value;
-  const startTask = (t: any) => focusSend('PROMOTE', { task_id: t.id, title: t.title, block_id: active ? active.id : null });
+  const startTask = (t: any) => focusStart(t);
 
   const listW = width - 8;
   const idxH = slotsTab && !blockFocus ? 24 : 0;
   const addH = plateTab ? 28 + 2 : 0;
-  const bodyH = Math.max(0, height - 4 - 32 - 2 - (idxH ? idxH + 2 : 0) - addH);
+  const runsMax = Math.max(26, (height - 36) * 0.6);
+  const runsH = runStripsHeight(runs.length, runsMax);
+  const stripsH = runsH ? runsH + 2 : 0;
+  const bodyH = Math.max(0, height - 4 - 32 - 2 - (idxH ? idxH + 2 : 0) - addH - stripsH);
   const showEmpty = opsTab ? openOps.length === 0 : !slotsTab && !blockFocus && projectTaskCount === 0 && !busy;
   const emptyText = opsTab ? 'no open Jilad ops' : plateTab ? 'nothing on your plate' : slotsTab ? 'no tasks in slots' : 'no tasks for ' + projectSlug;
 
@@ -311,7 +317,9 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
       const missing = !!t.missing;
       const st = overrides[t.id] ?? t.status;
       const rank = t.rank == null || t.rank === '' || !Number.isFinite(Number(t.rank)) ? 'no rank' : 'rank ' + Number(t.rank);
-      const meta = missing ? 'not in life.db' : [st || 'no status', rank, t.planned_date || t.due_date || ''].filter(Boolean).join('  ');
+      const running = runs.some((x: any) => String(x.task_id) === String(t.id));
+      const meta = missing ? 'not in life.db' : [flashText(t.id), running ? 'running' : '', st || 'no status', rank, t.planned_date || t.due_date || ''].filter(Boolean).join('  ');
+      const metaColor = running ? C.accent : flashColor(t.id);
       const onPlate = t.id in pendingPlate ? pendingPlate[t.id] : !!t.on_plate;
       const rh = hovRow === t.id;
       const cellH = h - 1;
@@ -322,10 +330,10 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
           <View style={{ width: 7 }} />
           <View style={{ flex: 1, gap: 1 }}>
             <T color={C.text} family={F.mono} size={F.base} lines={1}>{t.title || ''}</T>
-            <T color={C.subtext} family={F.mono} size={F.small} lines={1}>{meta}</T>
+            <T color={metaColor} family={F.mono} size={F.small} lines={1}>{meta}</T>
           </View>
           {!missing && !plateNative(t) ? <ActionCell icon="plate" divider rowHovered={rh} lit={onPlate} height={cellH} tip={onPlate ? 'On your plate (click to take it off)' : 'Put it on your plate'} onPress={() => setOnPlate(t.id, !onPlate)} /> : null}
-          {!missing ? <ActionCell icon="start" divider rowHovered={rh} height={cellH} tip="Start this task's timer (others keep running)" onPress={() => startTask(t)} /> : null}
+          {!missing ? <ActionCell icon="start" hidden={running} divider rowHovered={rh} height={cellH} tip="Start this task's timer (others keep running)" onPress={() => startTask(t)} /> : null}
           {!missing ? <ActionCell icon="progress" divider rowHovered={rh} height={cellH} tip="Mark in progress" onPress={() => setStatus(t.id, 'in progress')} /> : null}
           {!missing ? <ActionCell icon="todo" divider rowHovered={rh} height={cellH} tip="Back to todo" onPress={() => setStatus(t.id, 'todo')} /> : null}
           {!missing ? <ActionCell icon="done" divider rowHovered={rh} height={cellH} onPress={() => setStatus(t.id, 'done')} /> : null}
@@ -365,7 +373,6 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
         <ToolIcon icon="bot.svg" active={opsTab} dot={openOps.length > 0 && !opsTab} onPress={() => setTab(opsTab ? 'work' : 'ops')} />
         <ToolIcon icon="arrow-clockwise.svg" muted={busy} onPress={() => void refreshLife()} />
       </View>
-      {plateTab ? <PlateAdd width={width - 8} output={output} /> : null}
       {idxH ? (
         <View style={{ height: idxH, flexDirection: 'row' }}>
           {slotNums.map((n) => (
@@ -375,6 +382,8 @@ export function TaskList({ width, height, workstation, mainOutput, output = '' }
           ))}
         </View>
       ) : null}
+      {runsH ? <RunStrips width={width - 8} maxHeight={runsMax} /> : null}
+      {plateTab ? <PlateAdd width={width - 8} output={output} /> : null}
       <View style={{ width: listW, height: bodyH }} onLayout={setListRect}>
         <SideAnchor.Provider value={{ output: mainOutput, centerY: listRect ? listRect.y + listRect.height / 2 : 0, topInset: S.barHeight, screenH: 1440 }}>
         <ListBox width={listW} height={bodyH} heights={rows.map((r) => rowHeight(r?.rowType ?? ''))} render={renderRow} scopeKey={[tab, blockFocus, plateTab, workstation?.id ?? ''].join('|')} jump={jump} />
