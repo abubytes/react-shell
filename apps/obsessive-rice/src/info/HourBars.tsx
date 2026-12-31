@@ -59,7 +59,8 @@ function Chip({ text, tip, active, allowed = true, onPress }: { text: string; ti
   );
 }
 
-const LBL_H = 21;
+const LBL_H = 21; // odd, as LBL_HR
+const LBL_HR = 11; // odd: the core centres the text line on a whole pixel
 type Seg = { a: number; b: number; kind: string; colour: string; primary: boolean; label: string; block: any };
 
 // A Qt smooth:false Image as whole device pixels, placed in a parent whose device origin is (ox, oy).
@@ -116,7 +117,7 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot, ox, oy }
             <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="gray" style={{ textAlign: 'right', width: boxLen }}>{s.label}</T>
           </View>
         ) : (
-          <View style={{ position: 'absolute', width: boxLen, height: thick, left: off, top: 0, justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', width: boxLen, height: LBL_HR, left: off, top: Math.floor((thick - LBL_HR) / 2), justifyContent: 'center', transform: { translateY: thick / 2 - (Math.floor((thick - LBL_HR) / 2) + LBL_HR / 2) } }}>
             <T color={labelColor} family={F.mono} size={fs} weight="bold" lines={1} aa="subpixel">{s.label}</T>
           </View>
         )
@@ -403,7 +404,7 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
           return (
             // Qt keeps the column's fractional x (4 + i * colW): its antialiased edges and
             // filtered tiles straddle pixels, where a rounded left would snap them.
-            <View key={i} style={{ position: 'absolute', left: Math.floor(rx), top: ry, width: rw, height: rh, transform: rx % 1 ? { translateX: rx % 1 } : undefined }}>
+            <View key={i} style={{ position: 'absolute', left: Math.floor(rx), top: Math.floor(ry), width: rw, height: rh, transform: rx % 1 || ry % 1 ? { translateX: rx % 1, translateY: ry % 1 } : undefined }}>
               {showNum ? (
                 <View style={vertical ? { position: 'absolute', left: 0, top: 0, width: colW, height: labelH, alignItems: 'center', justifyContent: 'center' } : { position: 'absolute', left: hourW - 22, top: 0, width: 22, height: rowH, alignItems: 'flex-end', justifyContent: 'center' }}>
                   <T color={isNow ? C.green : hot ? C.text : C.muted} family={F.mono} size={numSize} weight={hot || isNow ? 'bold' : 'normal'} aa="subpixel">{(hourOfDay < 10 ? '0' : '') + hourOfDay}</T>
@@ -420,7 +421,7 @@ export function HourBars({ width, height, vertical = true, days = 1, live = true
                     <DashLine length={vertical ? tw : th} vertical={vertical} colour={p.colour} opacity={p.passed ? 0.3 : 0.7} />
                   </View>
                 ))}
-                {segs.map((s, k) => <Segment key={`${s.block.id}:${k}`} s={s} along={along} thick={thick} vertical={vertical} hot={!!hover.id && hover.id === s.block.id} ox={rx + tx} oy={headerH + (vertical ? ry : Math.round(ry)) + ty} />)}
+                {segs.map((s, k) => <Segment key={`${s.block.id}:${k}`} s={s} along={along} thick={thick} vertical={vertical} hot={!!hover.id && hover.id === s.block.id} ox={rx + tx} oy={headerH + ry + ty} />)}
                 {herRows[i]!.map((h, k) => {
                   const a0 = at(h.a), len = Math.max(1, at(h.b) - a0);
                   const hotHer = tip.kind === 'her' && hover.hour === i && tip.text === herTip(h.cls);
