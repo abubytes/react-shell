@@ -50,7 +50,7 @@ function DuckButton() {
           acc.current -= steps * 120;
           patchJson(duckPath, { percent: clampPct(Math.round(pct / 10) * 10 + steps * 10) });
         }}
-        style={{ height: 18, paddingHorizontal: 5, borderRadius: 4, borderWidth: 1, borderColor: on ? C.accent : C.overlay, backgroundColor: on ? withAlpha(C.accent, hov ? 0.32 : 0.2) : hov ? 'rgba(255,255,255,0.10)' : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 3 }}
+        style={{ height: 18, paddingHorizontal: 4, borderRadius: 4, borderWidth: 1, borderColor: on ? C.accent : C.overlay, backgroundColor: on ? withAlpha(C.accent, hov ? 0.32 : 0.2) : hov ? 'rgba(255,255,255,0.10)' : 'transparent', flexDirection: 'row', alignItems: 'center', gap: 3 }}
       >
         <T color={col} family="Material Symbols Rounded" size={14}>{on ? 'volume_down' : 'volume_up'}</T>
         <T color={col} family={F.mono} size={10} weight="bold">{on ? `DUCK ${pct}%` : 'DUCK OFF'}</T>
@@ -165,7 +165,7 @@ function DuckButtonShape() {
   const fallback = Number(machineGet('PROMPT_DUCK_PERCENT', '30')) || 30;
   const pct = d.percent == null || !Number.isFinite(Number(d.percent)) ? fallback : clampPct(Number(d.percent));
   return (
-    <View style={{ height: 18, paddingHorizontal: 5, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+    <View style={{ height: 18, paddingHorizontal: 4, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 3 }}>
       <T family="Material Symbols Rounded" size={14}>{on ? 'volume_down' : 'volume_up'}</T>
       <T family={F.mono} size={10} weight="bold">{on ? `DUCK ${pct}%` : 'DUCK OFF'}</T>
     </View>
