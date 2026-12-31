@@ -108,7 +108,7 @@ export function InfoBar({ output, width, screenHeight }: { output: string; width
     // RICE_PORT_INFO_BOTTOM=1 parks the panel at the screen bottom (no exclusive zone) so the
     // headless comparison can show it whole under the real InfoBar; normal runs anchor top.
     <BarContext.Provider value={{ output, width, height: H }}>
-    <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H} keyboardInteractivity={plateTypingHere ? 'on_demand' : 'none'}>
+    <Surface namespace="obsessive-rice-infobar" output={output} layer={BOTTOM ? 'overlay' : 'top'} anchor={[BOTTOM ? 'bottom' : 'top', 'left', 'right']} height={H} exclusiveZone={BOTTOM ? 0 : H} keyboardInteractivity={plateTypingHere ? 'exclusive' : 'none'}>
       <View style={{ width, height: H, backgroundColor: C.base }}>
         <View style={{ flexDirection: 'row', height: mainPane }}>
           <View style={{ width: leftW, height: mainPane }}>

@@ -1,6 +1,7 @@
 // modules/infoBar/PlateAdd.qml: "add to the plate" field, Enter adds the tasks
 // (one per line, StoryRows.plateLines). A click opens it and the InfoBar takes the
-// keyboard (plateTyping -> keyboardInteractivity on_demand); Esc gives it back.
+// keyboard (plateTyping -> keyboardInteractivity exclusive: QML's OnDemand + focus grab
+// hands it over at once); Esc or Enter on an empty field gives it back.
 // The port's Input is one line, so a pasted list arrives as one line.
 import { useState } from 'react';
 import { Input, Pressable, View } from '@react-shell/core';
