@@ -76,7 +76,7 @@ const Segment = memo(function Segment({ s, along, thick, vertical, hot }: { s: S
   const boxLen = len - off - 3;
   const showLabel = s.primary && boxLen >= 24 && thick >= 10;
   const icon = Painter.iconFor(blk);
-  const tileUrl = !isWaste && !isEsc && k !== 'remain' && len >= 6 ? tileSvg(tile(icon), W, H) : null;
+  const tileUrl = !isWaste && !isEsc && k !== 'remain' && len >= 6 ? tileSvg(tile(icon), W, H, 40, true) : null;
   const fill = { position: 'absolute', left: 0, top: 0, width: W, height: H } as const;
   const labelColor = isWaste ? '#ffd9dd' : isEsc ? C.red : k === 'run' || k === 'bleed' ? C.base : s.colour;
   const fs = Math.min(11, Math.max(7, thick - 4));
