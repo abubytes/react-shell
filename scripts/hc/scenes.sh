@@ -55,6 +55,17 @@ scene_focus-view() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.8
     enter() { ipc focus on; }; leave() { ipc focus off; sleep 0.5; }; }
 scene_task-popover() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.5
     enter() { click "$INFO" 200 434; }; leave() { key 1; click "$INFO" 300 600; }; }
+# a running task: RunStrips on top of the plate (frozen wall clock -> 00:00 elapsed)
+scene_task-run() { OUT=$INFO; CROP="0,355,590,340"; SETTLE=1.5
+    enter() { ipc focus promote "$(plate_task)"; }; leave() { ipc focus stop "$(plate_task)"; sleep 0.5; }; }
+scene_focus-run() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.8
+    enter() { ipc focus promote "$(plate_task)"; ipc focus on; }
+    leave() { ipc focus off; ipc focus stop "$(plate_task)"; sleep 0.5; }; }
+# RecordingStrip (above the tabs): a take to Jilad (noman) and a dictation
+scene_rec-noman()   { OUT=$INFO; CROP="0,660,640,70"; SETTLE=1.5
+    enter() { tmpf noman-recording 1; }; leave() { tmpf noman-recording 0; sleep 0.8; }; }
+scene_rec-dictate() { OUT=$INFO; CROP="0,660,640,70"; SETTLE=1.5
+    enter() { tmpf dictate-recording 1; }; leave() { tmpf dictate-recording 0; sleep 0.8; }; }
 scene_ws-popover() { OUT=$INFO; CROP="0,0,640,760"; SETTLE=1.5
     enter() { hover "$INFO" 615 237; }; }
 

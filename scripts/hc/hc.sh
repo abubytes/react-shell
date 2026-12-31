@@ -86,6 +86,12 @@ click() {
 rclick() { point "$@"; vi "button 273 1" "sleep 60" "button 273 0" "sleep 60"; }
 scroll() { point "$1" "$2" "$3"; vi "scroll 0 $4" "sleep 60"; }
 key() { vi "key $1 1" "sleep 30" "key $1 0" "sleep 30"; } # evdev code, e.g. 1 = Esc
+tmpf() { # NAME VALUE: write a file into the instance's private /tmp (flag files)
+    local D; D=$("$HY" "$SIDE" dir); printf '%s' "$2" >"$D/tmp/$1"; touch -d "@$HC_EPOCH" "$D/tmp/$1"; } # mtime = take start = frozen now
+tmprm() { local D; D=$("$HY" "$SIDE" dir); rm -f "$D/tmp/$1"; }
+plate_task() { # id of the first plate task in the instance's life.json
+    local D; D=$("$HY" "$SIDE" dir)
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); t=[t for t in d.get("tasks",[]) if not t.get("project_ids")]; print(t[0]["id"] if t else "")' "$D/state/runtime/life.json"; }
 park() { point HDMI-A-1~1 1900 1400; } # pointer somewhere neutral (main screen corner)
 notify() { # notify-send on the instance's private session bus
     local D p addr=

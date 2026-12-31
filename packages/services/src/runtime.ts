@@ -190,6 +190,9 @@ interface WallClockTask {
   fn: () => void;
   intervalMs: number;
   due: number;
+  /** monotonic deadline: a QML Timer runs on the monotonic clock, so a wall clock that
+   * stalls (or is pinned, as in the headless harness) must not stop the task. */
+  monoDue: number;
 }
 
 const wallClockTasks = new Set<WallClockTask>();
@@ -202,21 +205,26 @@ function armWallClock(): void {
   cancelWallClock = null;
   if (wallClockTasks.size === 0) return;
   const now = Date.now();
+  const mono = performance.now();
   let next = Infinity;
   for (const task of wallClockTasks) {
     // The clock was set back.
     if (task.due > now + task.intervalMs) task.due = nextBoundary(now, task.intervalMs);
-    next = Math.min(next, task.due);
+    next = Math.min(next, task.due - now, task.monoDue - mono);
   }
-  cancelWallClock = delay(runWallClock, Math.max(0, next - now));
+  cancelWallClock = delay(runWallClock, Math.max(0, next));
 }
 
 function runWallClock(): void {
   const now = Date.now();
+  const mono = performance.now();
   for (const task of [...wallClockTasks]) {
     // Timers may fire a hair early; what isn't due yet waits out the rest.
-    if (task.due > now || !wallClockTasks.has(task)) continue;
-    task.due = nextBoundary(now, task.intervalMs);
+    if ((task.due > now && task.monoDue > mono) || !wallClockTasks.has(task)) continue;
+    // due by the wall clock: the next boundary; due only by the monotonic one (the wall
+    // clock lags or stands still): this boundary counts as done, a full interval on.
+    task.due = task.due <= now ? nextBoundary(now, task.intervalMs) : task.due + task.intervalMs;
+    task.monoDue = mono + Math.max(task.due - now, task.intervalMs);
     try {
       task.fn();
     } catch (error) {
@@ -232,7 +240,8 @@ function runWallClock(): void {
  * Never keeps the process alive. Returns cancel.
  */
 export function onWallClock(fn: () => void, intervalMs: number): () => void {
-  const task = { fn, intervalMs, due: nextBoundary(Date.now(), intervalMs) };
+  const now = Date.now();
+  const task = { fn, intervalMs, due: nextBoundary(now, intervalMs), monoDue: performance.now() + (nextBoundary(now, intervalMs) - now) };
   wallClockTasks.add(task);
   armWallClock();
   return () => {

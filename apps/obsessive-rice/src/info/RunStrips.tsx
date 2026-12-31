@@ -38,7 +38,9 @@ function Strip({ run, tickMs, clockW, planW, planChars, width, live }: { run: an
       <View style={{ position: 'absolute', left: 0, bottom: 0, width, height: 1, backgroundColor: C.overlay, opacity: 0.6 }} />
       <View style={{ width: 10 }} />
       <Tip text={clockTip}>
-        <T color={behind || overPlan ? C.peach : C.accent} family={F.mono} size={14} weight="bold" style={{ width: clockW, textAlign: 'right' }}>{fmtRun(elapsed)}</T>
+        <View style={{ width: clockW, alignItems: 'flex-end' }}>
+          <T color={behind || overPlan ? C.peach : C.accent} family={F.mono} size={14} weight="bold" lines={1}>{fmtRun(elapsed)}</T>
+        </View>
       </Tip>
       {planChars ? <View style={{ width: 6 }} /> : null}
       <View style={{ width: planW, height: STRIP_H, justifyContent: 'center', paddingTop: 2 }}>
