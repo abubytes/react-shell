@@ -59,7 +59,7 @@ scene_infotab-9()  { _tab_scene 9; }
 scene_settings()   { _tab_scene 10; OUT=$INFO; CROP="0,0,640,1440"; }
 scene_focus-view() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.8
     enter() { ipc focus on; }; leave() { ipc focus off; sleep 0.5; }; }
-scene_task-popover() { OUT=$INFO; CROP=$INFO_CROP; SETTLE=1.5
+scene_task-popover() { OUT=HDMI-A-1~1; CROP="1520,436,400,244"; SETTLE=1.5   # opens on the main screen, left of the InfoBar
     enter() { click "$INFO" 200 434; }; leave() { key 1; click "$INFO" 300 600; }; }
 # a running task: RunStrips on top of the plate (frozen wall clock -> 00:00 elapsed)
 scene_task-run() { OUT=$INFO; CROP="0,355,590,340"; SETTLE=1.5

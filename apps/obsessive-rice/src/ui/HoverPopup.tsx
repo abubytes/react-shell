@@ -42,8 +42,10 @@ export function Hover({ widthHint = 0, popup, children, hPad = 14, vPad = 12, si
   return (
     <View onLayout={setRect} onHoverChange={setSrc} style={{ flexDirection: 'row' }}>
       {children}
+      {/* side "left": Qt anchors the popup's right edge to the item's left, which is rect.x into
+          the next screen, so it reaches past this output's edge by that much. */}
       {open && rect && side === 'left' ? (
-        <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: 0 }} exclusiveZone={0}>
+        <Surface namespace="obsessive-rice-popup" output={sideAnchor.output} layer="overlay" anchor={['top', 'right']} margin={{ top: Math.max(0, Math.min(sideAnchor.screenH - sideAnchor.topInset - popH, Math.round(sideAnchor.centerY - popH / 2 - sideAnchor.topInset))), right: -Math.round(rect.x) }} exclusiveZone={0}>
           <View
             onHoverChange={setPop}
             onLayout={(r) => { if (Math.round(r.height) !== popH) setPopH(Math.round(r.height)); }}

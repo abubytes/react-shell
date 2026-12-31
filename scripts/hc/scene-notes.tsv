@@ -28,7 +28,7 @@ infotab-8	InfoBar	tab 8
 infotab-9	InfoBar	tab 9 (bell)
 settings	Settings	tab 10 = ws 9010 SettingsPanel (+ headset, brightness, numpad)
 focus-view	InfoBar	FocusView + RunStrips (focus on)
-task-popover	InfoBar	TaskDetailPopover (click first plate row)
+task-popover	InfoBar	TaskDetailPopover (click first plate row; it opens on the main screen left of the InfoBar)
 ws-popover	InfoBar	WorkstationDetailPopover (hover a workstation)
 limbo-laptop	Limbo	LimboDashboard on the laptop
 limbo-main	Limbo	LimboDashboard on main
