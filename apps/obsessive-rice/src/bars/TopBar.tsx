@@ -288,7 +288,8 @@ export function TopBar({ output, role }: { output: string; role: string }) {
         >
           <WindowList activeWs={activeWs} mode={isLeft ? prefs.window_list_mode : prefs.window_list_mode_main} maxWidth={width * 0.45} accent={accent} />
           <View style={{ flex: 1 }} />
-          <View style={{ marginRight: 10 }}>
+          {/* TopBar.qml: x = rightCluster.x + aiUsageCell.x (1, after its VSep) - 2 - width - 10 on the main bar */}
+          <View style={{ marginRight: isLeft ? 10 : 11 }}>
             <NameTag w={w} extension={isLeft && ext} />
           </View>
         </View>
