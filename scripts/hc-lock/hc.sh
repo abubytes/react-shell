@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Lock/snip lane scenes on top of the shared harness (~/code/rs-wt/harness/scripts/hc/hc.sh):
+# defines extra scene_* functions, then runs hc.sh with the same arguments.
+#   scripts/hc-lock/hc.sh lock-main lock-info ...   (HC_LANE=lock by default)
+set -euo pipefail
+export HC_LANE=${HC_LANE:-lock} HC_CPUS=${HC_CPUS:-4,5}
+export HC_CAND_TREE=${HC_CAND_TREE:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}
+HC_HARNESS=${HC_HARNESS:-$HOME/code/rs-wt/harness/scripts/hc}
+
+# Session lock: every screen; the main (largest) one is the interactive one.
+_lock() { OUT=$1; CROP=${2:-}; SETTLE=2.5; RESTART_AFTER=0
+    enter() { ipc lock activate; }; leave() { ipc lock forceDeactivate; sleep 0.5; }; }
+scene_lock-laptop() { _lock eDP-1; }
+scene_lock-main()   { _lock HDMI-A-1~1; }
+scene_lock-info()   { _lock HDMI-A-1~2; }
+scene_lock-card()   { _lock HDMI-A-1~1 "620,380,680,640"; }
+scene_lock-hover()  { _lock HDMI-A-1~1 "620,380,680,640"
+    enter() { ipc lock activate; sleep 1.5; hover HDMI-A-1~1 960 802; }; }
+scene_lock-alarmtab() { _lock HDMI-A-1~1; SETTLE=2.5
+    enter() { ipc lock activate; sleep 1.5; click HDMI-A-1~1 104 36; }; }
+# Day closed: the sleep setup (orange), then a bad wake time -> "use HH:MM".
+scene_lock-daydone() { _lock HDMI-A-1~1; SETTLE=2.0; RESTART_AFTER=1
+    enter() { ipc lock dayDone; }; leave() { ipc lock forceDeactivate; }; }
+scene_lock-daydone-error() { _lock HDMI-A-1~1 "620,300,680,840"; SETTLE=1.5; RESTART_AFTER=1
+    enter() { ipc lock dayDone; sleep 1.5; key 2; key 2; key 28; }; leave() { ipc lock forceDeactivate; }; }
+
+# Snip: frozen screen, full dim; then a held drag (four slabs + accent frame).
+scene_snip-laptop() { OUT=eDP-1; SETTLE=2.0; enter() { ipc snip open; }; leave() { ipc snip close; key 1; }; }
+scene_snip-main()   { OUT=HDMI-A-1~1; SETTLE=2.0; enter() { ipc snip open; }; leave() { ipc snip close; key 1; }; }
+scene_snip-drag()   { OUT=HDMI-A-1~1; SETTLE=1.0
+    enter() { ipc snip open; sleep 1.5; point HDMI-A-1~1 500 300; vi "button 272 1" "sleep 80"; point HDMI-A-1~1 900 620; point HDMI-A-1~1 1300 700; }
+    leave() { vi "button 272 0" "sleep 80"; key 1; ipc snip close; }; }
+
+set -- "$@"
+. "$HC_HARNESS/hc.sh"

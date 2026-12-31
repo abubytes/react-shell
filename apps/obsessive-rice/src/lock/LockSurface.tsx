@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input, Pressable, Text, View } from '@react-shell/core';
 import { useStore } from '@react-shell/services';
-import { C, F, withAlpha } from '../theme.ts';
+import { C, F, hexToRgb, withAlpha } from '../theme.ts';
+const rgbaOf = (hex: string, a: number) => { const [r, g, b] = hexToRgb(hex); return { r, g, b, a }; };
 import { clock } from '../rice/services.ts';
 import { act } from '../rice/stores.ts';
 import { Alarm, SessionLock, Timeline, lockVersion, onAlarmStateChanged } from '../rice/lock.ts';
@@ -388,7 +389,7 @@ export function LockSurface({ output, width, height, interactive, infoScreen }: 
     <View style={{ width, height, backgroundColor: C.base }}>
       <Grid width={width} height={height} />
       {/* state bloom, top right */}
-      <View pointerEvents="none" style={{ position: 'absolute', right: 0, top: 0, width: 520, height: 520, borderRadius: 260, backgroundGradient: { angleDeg: 180, stops: [{ offset: 0, color: withAlpha(stateColor, 0.1) }, { offset: 1, color: 'rgba(0,0,0,0)' }] } } as any} />
+      <View pointerEvents="none" style={{ position: 'absolute', right: 0, top: 0, width: 520, height: 520, borderRadius: 260, backgroundGradient: { angleDeg: 180, stops: [{ offset: 0, color: rgbaOf(stateColor, 0.1) }, { offset: 1, color: { r: 0, g: 0, b: 0, a: 0 } }] } } as any} />
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 4, backgroundColor: stateColor }} />
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: stateColor, opacity: 0.4 }} />
 
